@@ -23,10 +23,21 @@ class PresentStages(unittest.TestCase):
         result = summarize('a', '0', frames)
         self.assertEqual(result['complete_pairs'], 1)
         self.assertEqual(result['low_1pct_fps'], 50.0)
+        self.assertEqual(result['low_0_1pct_fps'], 50.0)
+        self.assertEqual(result['low_1pct_sample_count'], 1)
+        self.assertFalse(result['low_1pct_representative'])
+        self.assertEqual(result['low_0_1pct_sample_count'], 1)
+        self.assertFalse(result['low_0_1pct_representative'])
         self.assertEqual(result['handoff_ms'], 16.0)
         self.assertEqual(result['delta_acquire_ms'], 6.0)
         self.assertEqual(result['delta_to_display_ms'], -2.0)
         self.assertEqual(result['present_call_ms'], 5.0)
+        self.assertEqual(result['average_display_fps'], 57.143)
+        self.assertEqual(result['display_p95_ms'], 20.0)
+        self.assertEqual(result['display_p99_ms'], 20.0)
+        self.assertEqual(result['handoff_to_display_avg_ms'], 19.333333)
+        self.assertEqual(result['handoff_to_display_p95_ms'], 22.0)
+        self.assertEqual(result['handoff_to_display_p99_ms'], 22.0)
         self.assertEqual(sum(result['delta_'+k+'_ms'] for k in LABELS)+16, result['display_ms'])
 
     def test_missing_stage_keeps_the_original_tail(self):
@@ -35,8 +46,12 @@ class PresentStages(unittest.TestCase):
         frames[2]['acquire_start_ns'] = ''
         result = summarize('a', '0', frames)
         self.assertEqual(result['low_1pct_fps'], 40.0)
+        self.assertEqual(result['low_0_1pct_fps'], 40.0)
         self.assertEqual(result['complete_pairs'], 0)
         self.assertEqual(result['delta_acquire_ms'], '')
+        self.assertEqual(result['average_display_fps'], 50.0)
+        self.assertEqual(result['display_p95_ms'], 25.0)
+        self.assertEqual(result['display_p99_ms'], 25.0)
 
     def test_window_and_id_gaps(self):
         frames = [row(i, 100+i*15) for i in range(6)]

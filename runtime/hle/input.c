@@ -464,9 +464,14 @@ bool input_raw_pad_key(int dev, int keycode, bool down) {
     for (int i = 0; i < MAX_RAW; i++) {
         struct RawPad *p = &raw_pads[i];
         if (p->dev != dev || !p->joy) continue;
-        if (bit >= 0) p->keys = down ? p->keys | 1u << bit : p->keys & ~(1u << bit);
-        else p->trig_key[trig] = down;
-        raw_apply(p);
+        if (bit >= 0) {
+            uint32_t mask = 1u << bit;
+            uint32_t next = down ? p->keys | mask : p->keys & ~mask;
+            if (next != p->keys) p->keys = next, raw_apply(p);
+        } else if (p->trig_key[trig] != down) {
+            p->trig_key[trig] = down;
+            raw_apply(p);
+        }
         took = true;
     }
     pthread_mutex_unlock(&raw_lock);
@@ -480,13 +485,18 @@ void input_raw_pad_axes(int dev, float lx, float ly, float rx, float ry, float l
     for (int i = 0; i < MAX_RAW; i++) {
         struct RawPad *p = &raw_pads[i];
         if (p->dev != dev || !p->joy) continue;
-        // SDL's sticks: down is positive too
-        p->axis[SDL_GAMEPAD_AXIS_LEFTX] = lx, p->axis[SDL_GAMEPAD_AXIS_LEFTY] = ly;
-        p->axis[SDL_GAMEPAD_AXIS_RIGHTX] = rx, p->axis[SDL_GAMEPAD_AXIS_RIGHTY] = ry;
-        p->axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] = lt, p->axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] = rt;
-        p->hat = (hx < -0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_LEFT : 0) | (hx > 0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_RIGHT : 0) |
-                 (hy < -0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_UP : 0) | (hy > 0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_DOWN : 0);
-        raw_apply(p);
+        // SDL's sticks: down is positive too. Android can resend an unchanged
+        // motion snapshot; don't push identical state through the virtual SDL pad.
+        float axes[SDL_GAMEPAD_AXIS_COUNT] = {lx, ly, rx, ry, lt, rt};
+        uint32_t hat = (hx < -0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_LEFT : 0) | (hx > 0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_RIGHT : 0) |
+                       (hy < -0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_UP : 0) | (hy > 0.5f ? 1u << SDL_GAMEPAD_BUTTON_DPAD_DOWN : 0);
+        bool changed = p->hat != hat;
+        p->hat = hat;
+        for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; a++) {
+            if (p->axis[a] != axes[a]) changed = true;
+            p->axis[a] = axes[a];
+        }
+        if (changed) raw_apply(p);
     }
     pthread_mutex_unlock(&raw_lock);
 }
@@ -507,8 +517,16 @@ void input_handle_event(const SDL_Event *e) {
         break;
     case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP:
         if (e->type == SDL_EVENT_KEY_DOWN && e->key.scancode == SDL_SCANCODE_F9 && !e->key.repeat) g_debug_frame_request = 1;
-        if (e->key.scancode < SDL_SCANCODE_COUNT) keys_down[e->key.scancode] = e->type == SDL_EVENT_KEY_DOWN;
-        recompute_keyboard();
+        if (e->key.scancode < SDL_SCANCODE_COUNT) {
+            uint8_t down = e->type == SDL_EVENT_KEY_DOWN;
+            // SDL may deliver repeated key-down events while a key is held. The
+            // binding state is unchanged in that case, so avoid rebuilding the
+            // complete keyboard pad snapshot for every repeat.
+            if (keys_down[e->key.scancode] != down) {
+                keys_down[e->key.scancode] = down;
+                recompute_keyboard();
+            }
+        }
         break;
     case SDL_EVENT_GAMEPAD_ADDED:
         pad_open(e->gdevice.which);
@@ -688,7 +706,16 @@ static uint64_t g_pad_obj;
 volatile int g_inject_plus;  // frames to hold Plus for the game (movie.c: A/B skip a skippable movie)
 RT_ON_RESET(input_reboot_reset) { g_pad_obj = 0; g_inject_plus = 0; }  // (reboot: the controller object was guest memory)
 void input_frame(uint64_t frame) {
-    if (g_pad_obj && getenv("LARECOMP_DUMP_PAD") && frame % 600 == 0) {
+    // Runtime configuration is supplied before the game starts and is not mutated afterwards.
+    // Resolve these diagnostic/test switches once instead of searching the process environment every frame.
+    static bool env_checked;
+    static const char *dump_pad, *input_spec;
+    if (!env_checked) {
+        dump_pad = getenv("LARECOMP_DUMP_PAD");
+        input_spec = getenv("LARECOMP_INPUT");
+        env_checked = true;
+    }
+    if (g_pad_obj && dump_pad && frame % 600 == 0) {
         const uint8_t *m = (const uint8_t *)(uintptr_t)(g_pad_obj - 0x98);
         LOG("[pad] mgr %llx 4e0=%u 4e4=%u 4e8=%u 548=%#x 54c..=%02x %02x %02x 56c=%02x\n", g_pad_obj - 0x98,
             *(uint32_t *)(m + 0x4e0), *(uint32_t *)(m + 0x4e4), *(uint32_t *)(m + 0x4e8), *(uint32_t *)(m + 0x548),
@@ -713,7 +740,7 @@ void input_frame(uint64_t frame) {
         script_buttons = b, script_lx = lx, script_ly = ly, script_rx = rx, script_ry = ry;
         return;
     }
-    const char *spec = getenv("LARECOMP_INPUT");
+    const char *spec = input_spec;
     if (!spec) return;
     static const char *const names[] = {"A", "B", "X", "Y", "LSTICK", "RSTICK", "L", "R", "ZL", "ZR", "PLUS",
                                         "MINUS", "LEFT", "UP", "RIGHT", "DOWN"};
@@ -782,9 +809,28 @@ static void fill_state(Cpu *c) {
     if (id != 0) return;  // docked: only player 1 (FullKey); Handheld stays disconnected
     extern uint64_t g_watch_lo, g_watch_hi;
     if (id == 0 && !g_pad_obj) g_pad_obj = c->x[1] - 8;
-    if (id == 0 && !g_watch_lo && getenv("LARECOMP_WATCH_PAD")) {
+    // These switches are process configuration, not per-poll state. Cache them on
+    // the first player-1 sample so normal controller polling avoids getenv().
+    static _Atomic int input_env_state;
+    static const char *watch_pad_spec, *input_log_spec;
+    if (id == 0) {
+        int state = atomic_load_explicit(&input_env_state, memory_order_acquire);
+        if (state != 2) {
+            int expected = 0;
+            if (atomic_compare_exchange_strong_explicit(&input_env_state, &expected, 1,
+                                                        memory_order_acq_rel, memory_order_acquire)) {
+                watch_pad_spec = getenv("LARECOMP_WATCH_PAD");
+                input_log_spec = getenv("LARECOMP_INPUT");
+                atomic_store_explicit(&input_env_state, 2, memory_order_release);
+            } else {
+                while (atomic_load_explicit(&input_env_state, memory_order_acquire) != 2)
+                    __asm__ volatile("yield");
+            }
+        }
+    }
+    if (id == 0 && !g_watch_lo && watch_pad_spec) {
         unsigned lo = 0x98 + 0x10, hi = 0x98 + 0x48;  // offsets from the controller manager
-        sscanf(getenv("LARECOMP_WATCH_PAD"), "%x,%x", &lo, &hi);
+        sscanf(watch_pad_spec, "%x,%x", &lo, &hi);
         g_watch_lo = c->x[1] - 8 - 0x98 + lo;
         g_watch_hi = c->x[1] - 8 - 0x98 + hi;
         LOG("[input] watching controller object %llx\n", c->x[1] - 8);
@@ -795,7 +841,14 @@ static void fill_state(Cpu *c) {
         extern uint64_t renderer_present_count(void);
         static uint64_t until;
         if (g_inject_plus > 0) { until = renderer_present_count() + 10; g_inject_plus = 0; }
-        if (renderer_present_count() < until) b |= 1ull << BTN_PLUS;
+        // Npad state is polled several times per frame. With no injected Plus
+        // pending, avoid an otherwise unconditional renderer counter load on
+        // every poll; clear the deadline once its short window has elapsed.
+        if (until) {
+            uint64_t frame = renderer_present_count();
+            if (frame < until) b |= 1ull << BTN_PLUS;
+            else until = 0;
+        }
     }
     int32_t lx = clamp_axis((menu ? 0 : key_lx + pad_lx + TOUCH_LX) + script_lx), ly = clamp_axis((menu ? 0 : key_ly + pad_ly + TOUCH_LY) + script_ly);
     int32_t rx = clamp_axis((menu ? 0 : key_rx + pad_rx + TOUCH_RX) + script_rx), ry = clamp_axis((menu ? 0 : key_ry + pad_ry + TOUCH_RY) + script_ry);
@@ -811,7 +864,7 @@ static void fill_state(Cpu *c) {
     if (coop_session_hold()) b &= ~(1ull << BTN_A | 1ull << BTN_PLUS);  // (a co-op guest's title screen: the host isn't in its world)
     *(uint64_t *)(s + 8) = b;
     static uint64_t last_b;
-    if (b != last_b && getenv("LARECOMP_INPUT")) LOG("[input] id %#x buttons %#llx (sampling %lld, lr %llx)\n", id, (unsigned long long)b, (long long)sampling, c->x[30]);
+    if (b != last_b && input_log_spec) LOG("[input] id %#x buttons %#llx (sampling %lld, lr %llx)\n", id, (unsigned long long)b, (long long)sampling, c->x[30]);
     last_b = b;
     *(int32_t *)(s + 16) = lx;
     *(int32_t *)(s + 20) = ly;

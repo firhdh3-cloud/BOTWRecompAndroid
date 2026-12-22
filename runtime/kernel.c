@@ -1,4 +1,6 @@
 // A small Horizon kernel: handles, threads, synchronization, memory, and the SVC dispatcher.
+#include <ctype.h>
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -27,6 +29,28 @@
 
 pthread_mutex_t g_klock = PTHREAD_MUTEX_INITIALIZER;
 static __thread KThread *t_cur;
+
+// Cache immutable kernel environment options once, with safe publication across guest threads.
+static int kernel_env_cached(int *cache, const char *name, int default_value, bool presence_only) {
+    int value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    if (value < 0) {
+        const char *e = getenv(name);
+        int selected = default_value;
+        if (presence_only) {
+            selected = e != NULL;
+        } else if (e) {
+            errno = 0;
+            char *end = NULL;
+            long parsed = strtol(e, &end, 10);
+            if (errno != ERANGE && end != e && !*end && parsed >= 0 && parsed <= 2)
+                selected = (int)parsed;
+        }
+        int expected = -1;
+        __atomic_compare_exchange_n(cache, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    }
+    return value;
+}
 
 // ------------------------------------------------------------------ handle table
 #define MAX_HANDLES 4096
@@ -76,13 +100,31 @@ void kernel_signal(KObject *o) {
 
 // ------------------------------------------------------------------ time
 
+static pthread_once_t tick_scale_once = PTHREAD_ONCE_INIT;
+static double tick_scale_value = 1.0;
+static void tick_scale_init(void) {
+    const char *e = getenv("LARECOMP_TICK_SCALE");
+    if (!e || !*e) return;
+    errno = 0;
+    char *end = NULL;
+    double value = strtod(e, &end);
+    while (end && *end && isspace((unsigned char)*end)) end++;
+    // Keep the diagnostic scale finite and bounded; malformed values leave the normal clock untouched.
+    if (errno != ERANGE && end != e && end && !*end && value >= 0.01 && value <= 1000.0)
+        tick_scale_value = value;
+    else
+        LOG("[kernel] invalid LARECOMP_TICK_SCALE (expected a finite value from 0.01 to 1000); using the normal clock\n");
+}
 uint64_t rt_ticks(void) {
     // 19.2 MHz system tick (running the game's own code: the counter its rewritten reads see, native.c)
     if (native_on()) return native_ticks();
     uint64_t ns = plat_now_ns();
-    static double scale = -1;
-    if (scale < 0) scale = getenv("LARECOMP_TICK_SCALE") ? atof(getenv("LARECOMP_TICK_SCALE")) : 1.0;
-    if (scale != 1.0) ns = (uint64_t)(ns * scale);
+    pthread_once(&tick_scale_once, tick_scale_init);
+    double scale = tick_scale_value;
+    if (scale != 1.0) {
+        long double scaled = (long double)ns * (long double)scale;
+        ns = scaled >= (long double)UINT64_MAX ? UINT64_MAX : (uint64_t)scaled;
+    }
     return (uint64_t)((__uint128_t)ns * 192 / 10000);
 }
 
@@ -95,14 +137,26 @@ uint64_t rt_ticks(void) {
 #define KCLOCK CLOCK_MONOTONIC
 static void kcond_init(pthread_cond_t *c) {
     pthread_condattr_t a;
-    pthread_condattr_init(&a);
-    pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
-    pthread_cond_init(c, &a);
+    int rc = pthread_condattr_init(&a);
+    if (rc != 0)
+        FATAL("[kernel] cannot initialize condition attributes: %d\n", rc);
+    rc = pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
+    if (rc != 0) {
+        pthread_condattr_destroy(&a);
+        FATAL("[kernel] cannot set monotonic condition clock: %d\n", rc);
+    }
+    rc = pthread_cond_init(c, &a);
     pthread_condattr_destroy(&a);
+    if (rc != 0)
+        FATAL("[kernel] cannot initialize monotonic condition: %d\n", rc);
 }
 #else
 #define KCLOCK CLOCK_REALTIME  // (macOS: no pthread_condattr_setclock)
-static void kcond_init(pthread_cond_t *c) { pthread_cond_init(c, NULL); }
+static void kcond_init(pthread_cond_t *c) {
+    int rc = pthread_cond_init(c, NULL);
+    if (rc != 0)
+        FATAL("[kernel] cannot initialize condition: %d\n", rc);
+}
 #endif
 
 static void deadline(struct timespec *ts, int64_t timeout_ns) {
@@ -212,10 +266,16 @@ static uint64_t next_thread_id = 0x50;
 // none of those hold a host lock across a call into the guest, so nothing stays locked. svcExitThread ends a
 // thread the same way.
 volatile int g_rt_unwind;
-static KThread *g_threads;  // every thread of this boot (g_klock)
+static KThread *g_threads;  // immutable forward links, atomically published at the head
+static pthread_mutex_t g_thread_log_lock = PTHREAD_MUTEX_INITIALIZER;  // watchdog traversals vs kernel_reset frees
+static KThread *thread_list_head(void) {
+    return __atomic_load_n(&g_threads, __ATOMIC_ACQUIRE);
+}
+static bool thread_started(const KThread *t);
+static bool thread_finished(const KThread *t);
 
 void rt_unwind_point(void) {
-    if (__builtin_expect(g_rt_unwind, 0) && t_cur) longjmp(t_cur->unwind, 1);
+    if (__builtin_expect(__atomic_load_n(&g_rt_unwind, __ATOMIC_RELAXED), 0) && t_cur) longjmp(t_cur->unwind, 1);
 }
 
 #ifdef __ANDROID__
@@ -294,7 +354,7 @@ static void *core0_slicer(void *arg) {
         struct timespec ts = {0, 2000000};
         nanosleep(&ts, NULL);
         pthread_mutex_lock(&c0_m);
-        if (c0_holder && c0_head && !c0_holder->core0_evicted && plat_now_ns() - c0_since > c0_slice_ns) {
+        if (c0_holder && c0_head && !__atomic_load_n(&c0_holder->core0_evicted, __ATOMIC_ACQUIRE) && plat_now_ns() - c0_since > c0_slice_ns) {
             static uint64_t n;
             if (n++ < 10 || ENV("LARECOMP_LOG_C0"))
                 LOG("[kernel] core 0: t%llu ran %llums without blocking, handoff requested\n", (unsigned long long)c0_holder->id,
@@ -309,25 +369,63 @@ static void *core0_slicer(void *arg) {
     return NULL;
 }
 
+// Strictly parse optional kernel tuning values so malformed overrides cannot silently
+// select a different core mask or create an effectively unbounded time slice.
+static bool core_env_long(const char *name, int base, long min, long max, long fallback, long *out) {
+    const char *e = getenv(name);
+    if (!e || !*e) { *out = fallback; return true; }
+    errno = 0;
+    char *end = NULL;
+    long value = strtol(e, &end, base);
+    if (errno == ERANGE || end == e || *end || value < min || value > max) {
+        *out = fallback;
+        return false;
+    }
+    *out = value;
+    return true;
+}
+
 static pthread_once_t c0_once = PTHREAD_ONCE_INIT;
 static void core0_init(void) {
     c0_on = !getenv("LARECOMP_NO_CORE0");
-    const char *cl = getenv("LARECOMP_CORE_LOCKS");
     extern __attribute__((weak)) bool settings_core_turns(void);  // (settings.c; absent in the tests)
-    if (cl && *cl) core_locks = (unsigned)strtoul(cl, NULL, 0) & 0xF;
-    else if (settings_core_turns && settings_core_turns()) core_locks = 7;  // (Settings > Switch-style core turns)
+    long value = 0;
+    const char *cl = getenv("LARECOMP_CORE_LOCKS");
+    if (cl && *cl) {
+        if (core_env_long("LARECOMP_CORE_LOCKS", 0, 0, 15, 1, &value)) core_locks = (unsigned)value;
+        else LOG("[kernel] invalid LARECOMP_CORE_LOCKS (expected mask 0..15); using core 0 only\n");
+    } else if (settings_core_turns && settings_core_turns()) core_locks = 7;  // (Settings > Switch-style core turns)
     if (!c0_on) core_locks = 0;
     if (core_locks != 1) LOG("[kernel] threads take turns on cores (mask) %#x (LARECOMP_CORE_LOCKS)\n", core_locks);
     const char *tp = getenv("LARECOMP_TURN_PRIO");
-    turn_prio = tp && *tp ? atoi(tp) != 0 : (core_locks & ~1u) != 0;
+    if (tp && *tp) {
+        if (!core_env_long("LARECOMP_TURN_PRIO", 10, 0, 1, 0, &value))
+            LOG("[kernel] invalid LARECOMP_TURN_PRIO (expected 0 or 1); disabling priority handoff\n");
+        turn_prio = (int)value;
+    } else turn_prio = (core_locks & ~1u) != 0;
     if (turn_prio) LOG("[kernel] core turns by priority: a waiter of higher priority takes the turn at the holder's next "
                        "safe point (LARECOMP_TURN_PRIO)\n");
     const char *e = getenv("LARECOMP_C0_SLICE_MS");
-    if (e && atoi(e) > 0) c0_slice_ns = (uint64_t)atoi(e) * 1000000;
+    if (e && *e) {
+        if (core_env_long("LARECOMP_C0_SLICE_MS", 10, 1, 60000, 0, &value))
+            c0_slice_ns = (uint64_t)value * 1000000ull;
+        else LOG("[kernel] invalid LARECOMP_C0_SLICE_MS (expected 1..60000); slicing disabled\n");
+    }
     if (c0_on && c0_slice_ns) {
         pthread_t th;
-        pthread_create(&th, NULL, core0_slicer, NULL);
-        pthread_detach(th);
+        pthread_attr_t attr;
+        int rc = pthread_attr_init(&attr);
+        if (rc == 0) {
+            rc = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+            if (rc == 0) rc = pthread_create(&th, &attr, core0_slicer, NULL);
+            pthread_attr_destroy(&attr);
+        }
+        if (rc != 0) {
+            // Slicing is optional; do not report it as active when its worker
+            // could not be created. Core-turn serialization itself remains on.
+            c0_slice_ns = 0;
+            LOG("[kernel] cannot start core-0 slice worker (%d); cooperative slicing disabled\n", rc);
+        }
     }
 }
 // A thread's priority for its core's turn: its own, or a higher one it inherits while it holds a mutex a thread of
@@ -346,7 +444,7 @@ static void cq_insert(int core, KThread *t) {
     *q = t;
     if (!t->core0_next) cq[core].tail = t;
     KThread *h = cq[core].holder;
-    if (h && h != t && eprio(h) > p && !h->turn_yield) {
+    if (h && h != t && eprio(h) > p && !__atomic_load_n(&h->turn_yield, __ATOMIC_ACQUIRE)) {
         __atomic_store_n(&h->turn_yield, true, __ATOMIC_RELEASE);
         if (c0_nyield++ == 0) __atomic_fetch_or(&g_fnprof, 4, __ATOMIC_SEQ_CST);
         yield_stat.asked++;
@@ -382,7 +480,7 @@ static void turn_inherit(KThread *owner, int p) {
 }
 // A holder's request to give way, done or no longer needed (caller holds c0_m)
 static void yield_clear(KThread *t) {
-    if (!t->turn_yield) return;
+    if (!__atomic_load_n(&t->turn_yield, __ATOMIC_ACQUIRE)) return;
     __atomic_store_n(&t->turn_yield, false, __ATOMIC_RELEASE);
     if (--c0_nyield == 0) __atomic_fetch_and(&g_fnprof, ~4, __ATOMIC_SEQ_CST);
 }
@@ -402,7 +500,7 @@ static void core0_acquire(KThread *t) {
     pthread_once(&c0_once, core0_init);
     if (!t || !c0_on) return;
     pthread_mutex_lock(&c0_m);
-    if (t->core0_evicted) {
+    if (__atomic_load_n(&t->core0_evicted, __ATOMIC_ACQUIRE)) {
         __atomic_store_n(&t->core0_evicted, false, __ATOMIC_RELEASE);
         if (--c0_nevicted == 0) __atomic_fetch_and(&g_fnprof, ~2, __ATOMIC_SEQ_CST);
         core_drop(t);
@@ -427,7 +525,7 @@ static void core0_acquire(KThread *t) {
         } else cq_insert(core, t);
         uint64_t t0 = plat_now_ns();
         while ((cq[core].holder || cq[core].head != t) && __atomic_load_n(&t->core, __ATOMIC_ACQUIRE) == core &&
-               !g_rt_unwind)
+               !__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE))
             pthread_cond_wait(&c0_cv, &c0_m);
         uint64_t now = plat_now_ns(), w = now - t0;
         g_blocked_ns += w;
@@ -437,11 +535,17 @@ static void core0_acquire(KThread *t) {
             c0_stat_log(now);
         }
         KThread **p = &cq[core].head, *prev = NULL;
-        while (*p != t) { prev = *p; p = &(*p)->core0_next; }
+        while (*p && *p != t) { prev = *p; p = &(*p)->core0_next; }
+        // Priority inheritance can reorder waiters while this thread sleeps. The queue lock
+        // makes that reorder atomic; still fail explicitly if its membership invariant is broken
+        // rather than dereferencing a null link and crashing the guest runtime.
+        if (!*p)
+            FATAL("kernel: core %d waiter t%llu disappeared from its turn queue\n",
+                  core, (unsigned long long)t->id);
         *p = t->core0_next;
         if (cq[core].tail == t) cq[core].tail = prev;
         t->core0_next = NULL;
-        if (g_rt_unwind) {
+        if (__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE)) {
             pthread_cond_broadcast(&c0_cv);
             break;
         }
@@ -467,7 +571,7 @@ void kernel_preempt_point(void) {
     // host function the game called (hle_depth: the runtime's own locks may be held there).
     if (__atomic_load_n(&t->turn_yield, __ATOMIC_ACQUIRE) && !t->hle_depth) {
         pthread_mutex_lock(&c0_m);
-        bool go = t->turn_yield && t->core0_held;
+        bool go = __atomic_load_n(&t->turn_yield, __ATOMIC_ACQUIRE) && t->core0_held;
         if (go) yield_stat.given++, core_drop(t);  // (core_drop clears the request too)
         else yield_clear(t);
         pthread_mutex_unlock(&c0_m);
@@ -478,7 +582,7 @@ void kernel_preempt_point(void) {
 static void core0_release(KThread *t) {
     if (!t) return;
     pthread_mutex_lock(&c0_m);
-    if (t->core0_evicted) {
+    if (__atomic_load_n(&t->core0_evicted, __ATOMIC_ACQUIRE)) {
         __atomic_store_n(&t->core0_evicted, false, __ATOMIC_RELEASE);
         if (--c0_nevicted == 0) __atomic_fetch_and(&g_fnprof, ~2, __ATOMIC_SEQ_CST);
     }
@@ -510,7 +614,10 @@ static __thread int blocking_depth;
 // Both are in the KThread (Cpu.thread), not in TLS: native_hle_c runs them for every call into the runtime, and a
 // __thread access in a dlopened library goes through the dynamic TLS resolver - three a call, ~6-8% of the game's
 // threads (simpleperf, POCO F7 Ultra, 1.9.0, 2026-11-30). A thread without a KThread has no turn to take back.
-bool kernel_turns_past_core0(void) { return (core_locks & ~1u) != 0; }
+bool kernel_turns_past_core0(void) {
+    pthread_once(&c0_once, core0_init);
+    return (core_locks & ~1u) != 0;
+}
 __attribute__((visibility("hidden"))) void kernel_hle_enter(Cpu *c) {
     KThread *t = c->thread;
     if (t) t->hle_depth++;
@@ -566,13 +673,18 @@ static void c0_where_handler(int sig, siginfo_t *si, void *ctx) {
 
 // Core 0's holder (id, for how long) and the threads queued for it; false when nobody holds it.
 bool kernel_core0_info(uint64_t *id, uint64_t *held_ns, uint64_t *waiters, int max, int *nwaiters) {
+    pthread_mutex_lock(&c0_m);
     KThread *h = c0_holder;
     *nwaiters = 0;
     for (KThread *w = c0_head; w && *nwaiters < max; w = w->core0_next) waiters[(*nwaiters)++] = w->id;
-    if (!h) return false;
+    if (!h) {
+        pthread_mutex_unlock(&c0_m);
+        return false;
+    }
     *id = h->id;
     uint64_t since = c0_since, now = plat_now_ns();
     *held_ns = now > since ? now - since : 0;
+    pthread_mutex_unlock(&c0_m);
     return true;
 }
 
@@ -580,7 +692,13 @@ bool kernel_core0_info(uint64_t *id, uint64_t *held_ns, uint64_t *waiters, int m
 // within ~200 ms (a thread stuck in the kernel with signals blocked).
 static bool thread_where(KThread *h, uint64_t *pc, uint64_t *lr, uint64_t *frames, int max, int *nframes);
 bool kernel_core0_where(uint64_t *pc, uint64_t *lr, uint64_t *frames, int max, int *nframes) {
-    return thread_where(c0_holder, pc, lr, frames, max, nframes);
+    pthread_mutex_lock(&g_thread_log_lock);
+    pthread_mutex_lock(&c0_m);
+    KThread *holder = c0_holder;
+    pthread_mutex_unlock(&c0_m);
+    bool result = thread_where(holder, pc, lr, frames, max, nframes);
+    pthread_mutex_unlock(&g_thread_log_lock);
+    return result;
 }
 
 // The threads that run but stand still (in a host function, or holding a core's turn) and aren't core 0's holder
@@ -589,12 +707,18 @@ bool kernel_core0_where(uint64_t *pc, uint64_t *lr, uint64_t *frames, int max, i
 // waiting for room in an empty render queue: which host waits they sit in is what this shows. `fmt` names an address.
 void kernel_log_stuck_stacks(void (*fmt)(char *out, size_t cap, uint64_t a)) {
     extern const char *hle_slot_name(uint64_t pc);
-    for (KThread *t = g_threads; t; t = t->anext) {
-        if (!t->started || t->finished || t == c0_holder) continue;
+    pthread_mutex_lock(&g_thread_log_lock);
+    for (KThread *t = thread_list_head(); t; t = t->anext) {
+        if (!thread_started(t) || thread_finished(t)) continue;
+        pthread_mutex_lock(&c0_m);
+        bool is_holder = t == c0_holder;
+        bool holds_turn = t->core0_held;
+        pthread_mutex_unlock(&c0_m);
+        if (is_holder) continue;
         uint32_t n = t->svc_now;
         bool in_host = hle_slot_name(t->cpu.pc) != NULL;
         if (n && !in_host) continue;  // (in an svc: the thread list says which)
-        if (!in_host && !t->core0_held) continue;
+        if (!in_host && !holds_turn) continue;
         uint64_t pc = 0, lr = 0, fr[16];
         int nf = 0;
         if (!thread_where(t, &pc, &lr, fr, 16, &nf)) {
@@ -610,20 +734,22 @@ void kernel_log_stuck_stacks(void (*fmt)(char *out, size_t cap, uint64_t a)) {
             LOG("[watchdog]     #%d %s\n", i, a);
         }
     }
+    pthread_mutex_unlock(&g_thread_log_lock);
 }
 
+static pthread_once_t c0_where_once = PTHREAD_ONCE_INIT;
+static bool c0_where_installed;
+static void c0_where_install(void) {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = c0_where_handler;
+    sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    c0_where_installed = sigaction(SIGUSR2, &sa, NULL) == 0;
+}
 static bool thread_where(KThread *h, uint64_t *pc, uint64_t *lr, uint64_t *frames, int max, int *nframes) {
-    static bool installed;
-    if (!installed) {
-        struct sigaction sa;
-        memset(&sa, 0, sizeof sa);
-        sa.sa_sigaction = c0_where_handler;
-        sa.sa_flags = SA_SIGINFO | SA_RESTART;
-        sigemptyset(&sa.sa_mask);
-        if (sigaction(SIGUSR2, &sa, NULL)) return false;
-        installed = true;
-    }
-    if (!h) return false;
+    pthread_once(&c0_where_once, c0_where_install);
+    if (!c0_where_installed || !h) return false;
     uint64_t before = __atomic_load_n(&c0_where.seq, __ATOMIC_ACQUIRE);
     if (pthread_kill(h->host, SIGUSR2)) return false;
     for (int i = 0; i < 40 && __atomic_load_n(&c0_where.seq, __ATOMIC_ACQUIRE) == before; i++) {
@@ -659,7 +785,7 @@ static void *thread_main(void *arg) {
     if (!setjmp(t->unwind)) guest_call(&t->cpu, t->entry);
 #endif
     pthread_mutex_lock(&g_klock);
-    t->finished = true;
+    __atomic_store_n(&t->finished, true, __ATOMIC_RELEASE);
     kernel_signal(&t->obj);
     pthread_mutex_unlock(&g_klock);
     t_cur = NULL;
@@ -684,8 +810,8 @@ static KThread *thread_new(uint64_t entry, uint64_t arg, uint64_t stack_top, int
     t->cpu.tpidrro = t->tlr;
     t->cpu.thread = t;
     pthread_mutex_lock(&g_klock);
-    t->anext = g_threads;
-    g_threads = t;
+    t->anext = thread_list_head();
+    __atomic_store_n(&g_threads, t, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_klock);
     return t;
 }
@@ -707,7 +833,7 @@ static uint32_t thread_set_core_mask(KThread *t, int ideal, uint64_t mask) {
 #endif
         __atomic_store_n(&t->core, core, __ATOMIC_RELEASE);
 #ifdef __ANDROID__
-        if (core != old_core && t->started && c0_on && !t->core0_evicted) {
+        if (core != old_core && thread_started(t) && c0_on && !__atomic_load_n(&t->core0_evicted, __ATOMIC_ACQUIRE)) {
             __atomic_store_n(&t->core0_evicted, true, __ATOMIC_RELEASE);
             if (c0_nevicted++ == 0) __atomic_fetch_or(&g_fnprof, 2, __ATOMIC_SEQ_CST);
         }
@@ -718,13 +844,40 @@ static uint32_t thread_set_core_mask(KThread *t, int ideal, uint64_t mask) {
     return result;
 }
 
+static bool thread_started(const KThread *t) {
+    return __atomic_load_n(&t->started, __ATOMIC_ACQUIRE);
+}
+static bool thread_finished(const KThread *t) {
+    return __atomic_load_n(&t->finished, __ATOMIC_ACQUIRE);
+}
+
 static void thread_start(KThread *t) {
     pthread_attr_t attr;
-    pthread_attr_init(&attr);
-    pthread_attr_setstacksize(&attr, 256ull << 20);  // guest recursion runs on the host stack
-    t->started = true;
-    pthread_create(&t->host, &attr, thread_main, t);
+    int rc = pthread_attr_init(&attr);
+    if (rc != 0)
+        FATAL("[kernel] cannot initialize host thread attributes: %d\n", rc);
+    // Guest recursion runs on the host stack. Publish the intent before pthread_create:
+    // the new thread may run immediately, before pthread_create returns. Creation failure is
+    // fatal, so no live process can observe a permanently-started but uncreated thread.
+    rc = pthread_attr_setstacksize(&attr, 256ull << 20);
+    if (rc != 0) {
+        pthread_attr_destroy(&attr);
+        FATAL("[kernel] cannot set host thread stack size: %d\n", rc);
+    }
+    // Serialize creation/publication with kernel_stop_threads and kernel_reset. The child may
+    // start immediately, but it cannot enter kernel code needing g_klock until this is published.
+    pthread_mutex_lock(&g_klock);
+    if (__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE)) {
+        pthread_mutex_unlock(&g_klock);
+        pthread_attr_destroy(&attr);
+        return;  // a reboot already began; do not create a thread into the old kernel
+    }
+    __atomic_store_n(&t->started, true, __ATOMIC_RELEASE);
+    rc = pthread_create(&t->host, &attr, thread_main, t);
+    pthread_mutex_unlock(&g_klock);
     pthread_attr_destroy(&attr);
+    if (rc != 0)
+        FATAL("[kernel] cannot start guest host thread: %d\n", rc);
 }
 
 KThread *kernel_create_main_thread(uint64_t entry, uint64_t stack_size, int prio) {
@@ -795,6 +948,23 @@ static void waitlist_remove(KThread *t) {
         if (*p == t) { *p = t->wnext; return; }
 }
 
+#ifdef __ANDROID__
+// Parse the optional short kernel-wait spin once: several guest threads can enter block_current together.
+// Keep the opt-in bounded to 1 ms so malformed or extreme values cannot turn waits into sustained CPU burn.
+static pthread_once_t kwait_spin_once = PTHREAD_ONCE_INIT;
+static long kwait_spin_ns;
+static void kwait_spin_init(void) {
+    const char *e = getenv("LARECOMP_KWAIT_SPIN_US");
+    if (!e || !*e) return;
+    errno = 0;
+    char *end = NULL;
+    long us = strtol(e, &end, 10);
+    while (end && *end && isspace((unsigned char)*end)) end++;
+    if (errno != ERANGE && end != e && end && !*end && us > 0 && us <= 1000)
+        kwait_spin_ns = us * 1000;
+}
+#endif
+
 // Block until wait_kind is cleared by a waker, timeout, or cancel. Caller holds g_klock.
 static uint32_t block_current(int64_t timeout_ns) {
     KThread *t = t_cur;
@@ -808,13 +978,13 @@ static uint32_t block_current(int64_t timeout_ns) {
         // futex and maybe a sleeping core brought back. A/B in one run (LARECOMP_AB=<n>:kspin), 1.9.0 with FSR 1 +
         // FXAA (GPU-bound near 20 ms): 50 us +4%, +1.4%, +0.4% in three runs, 150 us nothing. Off by default: with the
         // default settings the frame sits at the 60 fps cap with the GPU as the limit, where a spin is only CPU heat.
-        static long spin_ns = -1;
-        if (spin_ns < 0) { const char *e = getenv("LARECOMP_KWAIT_SPIN_US"); spin_ns = (e ? atol(e) : 0) * 1000; }
+        pthread_once(&kwait_spin_once, kwait_spin_init);
+        long spin_ns = kwait_spin_ns;
         extern int vk_ab(const char *what);
         if (spin_ns > 0 && (timeout_ns < 0 || timeout_ns > spin_ns) && vk_ab("kspin") != 0) {
             pthread_mutex_unlock(&g_klock);
             for (uint64_t end = plat_now_ns() + (uint64_t)spin_ns; plat_now_ns() < end;) {
-                if (__atomic_load_n(&t->wait_kind, __ATOMIC_ACQUIRE) != kind0 || g_rt_unwind) break;
+                if (__atomic_load_n(&t->wait_kind, __ATOMIC_ACQUIRE) != kind0 || __atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE)) break;
                 __asm__ volatile("yield");
             }
             pthread_mutex_lock(&g_klock);
@@ -822,7 +992,7 @@ static uint32_t block_current(int64_t timeout_ns) {
     }
 #endif
     while (t->wait_kind != WAIT_NONE) {
-        if (g_rt_unwind) {  // reboot: give up the wait (the thread unwinds when its svc returns)
+        if (__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE)) {  // reboot: give up the wait (the thread unwinds when its svc returns)
             t->wait_kind = WAIT_NONE;
             t->wait_result = R_CANCELLED;
             break;
@@ -1044,7 +1214,7 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
             if (o->signaled) { *index = i; r = R_OK; goto out; }
         }
         if (t->cancel) { t->cancel = false; r = R_CANCELLED; goto out; }
-        if (g_rt_unwind) { r = R_CANCELLED; goto out; }
+        if (__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE)) { r = R_CANCELLED; goto out; }
         if (timeout == 0) { r = R_TIMEOUT; goto out; }
         t->in_sync_wait = true;
         t->snext = g_syncwaiters;
@@ -1074,20 +1244,93 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc);
 static _Atomic uint64_t svc_wait_ns[32][0x80], svc_calls[32][0x80];
 static int prof_svc = -1;
 
+/* Optional SVC profiler filters are shared by all guest threads. Resolve them once. */
+static pthread_once_t prof_svc_config_once = PTHREAD_ONCE_INIT;
+static long prof_svc_watch_tid = -1, prof_svc_watch_tid2 = -1;
+static uint64_t prof_svc_start_ns, prof_svc_from_ns, prof_svc_watch_key;
+static void prof_svc_config_init(void) {
+    prof_svc_start_ns = plat_now_ns();
+    const char *e = ENV("LARECOMP_PROF_SVC_TID");
+    if (e && *e) {
+        errno = 0;
+        char *end = NULL;
+        long first = strtol(e, &end, 10);
+        if (errno != ERANGE && end != e) {
+            prof_svc_watch_tid = first;
+            if (*end == '+') {
+                char *second_end = NULL;
+                errno = 0;
+                long second = strtol(end + 1, &second_end, 10);
+                while (second_end && *second_end && isspace((unsigned char)*second_end)) second_end++;
+                if (errno != ERANGE && second_end != end + 1 && second_end && !*second_end)
+                    prof_svc_watch_tid2 = second;
+            } else {
+                while (*end && isspace((unsigned char)*end)) end++;
+                if (*end) prof_svc_watch_tid = -1;
+            }
+        }
+    }
+    e = ENV("LARECOMP_PROF_SVC_FROM");
+    if (e && *e) {
+        errno = 0;
+        char *end = NULL;
+        unsigned long long seconds = strtoull(e, &end, 10);
+        while (end && *end && isspace((unsigned char)*end)) end++;
+        if (errno != ERANGE && end != e && end && !*end && seconds <= UINT64_MAX / 1000000000ull)
+            prof_svc_from_ns = (uint64_t)seconds * 1000000000ull;
+    }
+    e = ENV("LARECOMP_PROF_SVC_KEY");
+    if (e && *e) {
+        errno = 0;
+        char *end = NULL;
+        unsigned long long key = strtoull(e, &end, 16);
+        while (end && *end && isspace((unsigned char)*end)) end++;
+        if (errno != ERANGE && end != e && end && !*end)
+            prof_svc_watch_key = key;
+    }
+    if (prof_svc_from_ns > UINT64_MAX - prof_svc_start_ns)
+        prof_svc_from_ns = UINT64_MAX - prof_svc_start_ns;
+}
+
 static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc);
 
+/* GetInfo memory/core overrides are read by guest threads concurrently. Parse once and
+ * publish immutable values rather than racing function-local static initialization. */
+static pthread_once_t getinfo_env_once = PTHREAD_ONCE_INIT;
+static uint64_t getinfo_core_mask, getinfo_total_mem, getinfo_used_extra;
+static uint64_t parse_env_hex(const char *name, uint64_t fallback) {
+    const char *e = getenv(name);
+    if (!e || !*e) return fallback;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long value = strtoull(e, &end, 16);
+    if (errno == ERANGE || end == e || !end || *end) return fallback;
+    return (uint64_t)value;
+}
+static void getinfo_env_init(void) {
+    getinfo_core_mask = parse_env_hex("LARECOMP_CORE_MASK", 0xF);
+    getinfo_total_mem = parse_env_hex("LARECOMP_TOTAL_MEM", 0xCD500000ull);
+    getinfo_used_extra = parse_env_hex("LARECOMP_USED_EXTRA", 0x4000000ull);
+}
+
 // The game's threads: those in one svc for longer than svc_ns, with its arguments, caller and what they wait on, and
-// where each of the others is (its guest lr; core 0's holder on Android). No lock (a stuck thread may hold g_klock):
-// the list only grows during a boot. Also from the freeze watchdog (vulkan/watchdog.c), once no frame finishes.
+// where each of the others is (its guest lr; core 0's holder on Android). No g_klock (a stuck thread may hold it);
+// the list lifetime lock only excludes kernel_reset, and core ownership is snapshotted under c0_m. Also from the freeze
+// watchdog (vulkan/watchdog.c), once no frame finishes.
 void kernel_log_threads(uint64_t svc_ns) {
+    pthread_mutex_lock(&g_thread_log_lock);
     uint64_t now = plat_now_ns();
     LOG("[watchdog] threads:\n");
-    for (KThread *t = g_threads; t; t = t->anext) {
-        if (t->finished) continue;
+    for (KThread *t = thread_list_head(); t; t = t->anext) {
+        if (thread_finished(t)) continue;
         uint32_t n = t->svc_now;
 #ifdef __ANDROID__
         char c0[24] = "";
-        if (t->core0_held) snprintf(c0, sizeof c0, ", holds core %d", t->lock_core);
+        pthread_mutex_lock(&c0_m);
+        bool holds_turn = t->core0_held;
+        int held_core = t->lock_core;
+        pthread_mutex_unlock(&c0_m);
+        if (holds_turn) snprintf(c0, sizeof c0, ", holds core %d", held_core);
 #else
         const char *c0 = "";
 #endif
@@ -1105,6 +1348,7 @@ void kernel_log_threads(uint64_t svc_ns) {
                 fn ? " in " : "", fn ? fn : "", (unsigned long long)t->cpu.x[30], c0);
         }
     }
+    pthread_mutex_unlock(&g_thread_log_lock);
 }
 
 // LARECOMP_WATCHDOG=<seconds>: every that many seconds, kernel_log_threads - for hangs.
@@ -1117,27 +1361,52 @@ static void *watchdog_main(void *arg) {
     return NULL;
 }
 
-static void watchdog_start(void) {
-    static int started;
+static pthread_once_t watchdog_once = PTHREAD_ONCE_INIT;
+static void watchdog_start_once(void) {
     const char *e = getenv("LARECOMP_WATCHDOG");
-    if (started || !e || atoi(e) <= 0) return;
-    started = 1;
+    if (!e || !*e) return;
+    errno = 0;
+    char *end = NULL;
+    long seconds = strtol(e, &end, 10);
+    if (errno == ERANGE || end == e || *end || seconds < 1 || seconds > 86400) {
+        LOG("[watchdog] invalid LARECOMP_WATCHDOG (expected 1..86400 seconds); disabled\n");
+        return;
+    }
     pthread_t th;
-    pthread_create(&th, NULL, watchdog_main, (void *)(uintptr_t)atoi(e));
-    pthread_detach(th);
+    int rc = pthread_create(&th, NULL, watchdog_main, (void *)(uintptr_t)seconds);
+    if (rc != 0) {
+        LOG("[watchdog] cannot start worker (%d); disabled\n", rc);
+        return;
+    }
+    rc = pthread_detach(th);
+    if (rc != 0) LOG("[watchdog] cannot detach worker (%d)\n", rc);
+}
+static void watchdog_start(void) {
+    pthread_once(&watchdog_once, watchdog_start_once);
 }
 
 // LARECOMP_TEST_CRASH=<seconds> (a test of the crash report, dispatch.c rt_fatal_trace): that long after start, the
 // next two of the game's threads to make an SVC write to address 0 - a fault with a guest context, as a crash in the
 // game's code would be, and two at once as in issue #24 (the report gate).
+static pthread_once_t test_crash_once = PTHREAD_ONCE_INIT;
+static uint64_t test_crash_at;
+static void test_crash_init(void) {
+    const char *e = getenv("LARECOMP_TEST_CRASH");
+    if (!e || !*e) return;
+    errno = 0;
+    char *end = NULL;
+    long seconds = strtol(e, &end, 10);
+    while (end && *end && isspace((unsigned char)*end)) end++;
+    if (errno == ERANGE || end == e || !end || *end || seconds <= 0) return;
+    uint64_t now = plat_now_ns();
+    if ((uint64_t)seconds > (UINT64_MAX - now) / 1000000000ull) return;
+    test_crash_at = now + (uint64_t)seconds * 1000000000ull;
+}
 static void test_crash(void) {
-    static int64_t at = -1;
-    static int n;
-    if (at < 0) {
-        const char *e = getenv("LARECOMP_TEST_CRASH");
-        at = e && atoi(e) > 0 ? (int64_t)(plat_now_ns() + (uint64_t)atoi(e) * 1000000000ull) : 0;
-    }
-    if (!at || plat_now_ns() < (uint64_t)at || __atomic_fetch_add(&n, 1, __ATOMIC_SEQ_CST) >= 2) return;
+    static _Atomic int n;
+    pthread_once(&test_crash_once, test_crash_init);
+    uint64_t at = test_crash_at;
+    if (!at || plat_now_ns() < at || atomic_fetch_add_explicit(&n, 1, memory_order_seq_cst) >= 2) return;
     LOG("[kernel] LARECOMP_TEST_CRASH: a write to address 0 on t%llu\n", (unsigned long long)(t_cur ? t_cur->id : 0));
     *(volatile uint32_t *)(uintptr_t)0 = 0;
 }
@@ -1167,27 +1436,18 @@ void rt_svc(Cpu *c, uint32_t imm, uint64_t pc) {
 }
 
 static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc) {
-    if (prof_svc < 0) prof_svc = ENV("LARECOMP_PROF_SVC") != NULL;
-    if (prof_svc && imm < 0x80) {
+    if (kernel_env_cached(&prof_svc, "LARECOMP_PROF_SVC", 0, true) && imm < 0x80) {
         uint64_t a0 = c->x[0], a1 = c->x[1], a2 = c->x[2], a3 = c->x[3], lr = c->x[30];
         uint32_t h0 = imm == 0x18 && a2 ? *(uint32_t *)(uintptr_t)a1 : 0;
         uint64_t t0 = plat_now_ns();
         svc_impl(c, imm, pc);
         uint64_t dt = plat_now_ns() - t0;
         static _Atomic int nslow;
-        static long watch_tid = -2, watch_tid2 = -1;  // LARECOMP_PROF_SVC_TID=<id>[+<id>]: those threads' every SVC
-        if (watch_tid == -2) {
-            const char *e = ENV("LARECOMP_PROF_SVC_TID");
-            watch_tid = e ? strtol(e, (char **)&e, 10) : -1;
-            if (e && *e == '+') watch_tid2 = atol(e + 1);
-        }
-        static uint64_t from = ~0ull;  // LARECOMP_PROF_SVC_FROM=<s>: the watched threads from that many seconds in
-        if (from == ~0ull) from = t0 + (ENV("LARECOMP_PROF_SVC_FROM") ? (uint64_t)atol(ENV("LARECOMP_PROF_SVC_FROM")) * 1000000000ull : 0);
-        bool watched = t_cur && ((long)t_cur->id == watch_tid || (long)t_cur->id == watch_tid2) && t0 >= from;
-        static uint64_t watch_key = ~0ull;  // LARECOMP_PROF_SVC_KEY=<hex>: who signals that condition variable key
-        if (watch_key == ~0ull) watch_key = ENV("LARECOMP_PROF_SVC_KEY") ? strtoull(ENV("LARECOMP_PROF_SVC_KEY"), NULL, 16) : 0;
-        bool sig = watch_key && imm == 0x1d && a0 == watch_key;
-        if ((watched || sig || (watch_tid < 0 && !watch_key && dt > 10000000 && imm != 0x0b && imm != 0x1c)) && nslow < 20000) {
+        pthread_once(&prof_svc_config_once, prof_svc_config_init);
+        bool watched = t_cur && ((long)t_cur->id == prof_svc_watch_tid || (long)t_cur->id == prof_svc_watch_tid2) &&
+                       t0 >= prof_svc_start_ns + prof_svc_from_ns;
+        bool sig = prof_svc_watch_key && imm == 0x1d && a0 == prof_svc_watch_key;
+        if ((watched || sig || (prof_svc_watch_tid < 0 && !prof_svc_watch_key && dt > 10000000 && imm != 0x0b && imm != 0x1c)) && nslow < 20000) {
             nslow++;
             uint64_t st[4] = {0}, fp = c->x[29];  // (callers: the frame pointer chain, 4 deep)
             for (int k = 0; k < 4 && fp >= GUEST_LO && fp < GUEST_HI && !(fp & 7); k++) {
@@ -1219,8 +1479,7 @@ static void svc_entry(Cpu *c, uint32_t imm, uint64_t pc) {
         }
         return;
     }
-    if (trace_svc < 0) trace_svc = getenv("LARECOMP_TRACE_SVC") != NULL;
-    if (!trace_svc) return svc_impl(c, imm, pc);
+    if (!kernel_env_cached(&trace_svc, "LARECOMP_TRACE_SVC", 0, true)) return svc_impl(c, imm, pc);
     uint64_t in[4] = {c->x[0], c->x[1], c->x[2], c->x[3]};
     svc_impl(c, imm, pc);
     LOG("[svc] %02x(%llx, %llx, %llx, %llx) -> %llx %llx %llx  @%llx\n", imm, in[0], in[1], in[2], in[3], c->x[0],
@@ -1310,16 +1569,16 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
             // LARECOMP_HOST_YIELD=1: the host's yield as before; =2: skipped off core 0 only. LARECOMP_AB=<n>:yield.
 #ifdef __ANDROID__
             static int host_yield = -1;
-            if (host_yield < 0) host_yield = getenv("LARECOMP_HOST_YIELD") ? atoi(getenv("LARECOMP_HOST_YIELD")) : 0;
+            int yield_mode = kernel_env_cached(&host_yield, "LARECOMP_HOST_YIELD", 0, false);
             extern int vk_ab(const char *what);
             int ab = vk_ab("yield");
             bool c0 = t_cur && __atomic_load_n(&t_cur->core, __ATOMIC_ACQUIRE) == 0;
-            if (ab >= 0 ? ab == 1 : host_yield == 0 || (host_yield == 2 && !c0)) break;
+            if (ab >= 0 ? ab == 1 : yield_mode == 0 || (yield_mode == 2 && !c0)) break;
 #endif
             sched_yield();
             break;
         }
-        for (uint64_t end = plat_now_ns() + (uint64_t)ns, now; !g_rt_unwind && (now = plat_now_ns()) < end;) {
+        for (uint64_t end = plat_now_ns() + (uint64_t)ns, now; !__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE) && (now = plat_now_ns()) < end;) {
             uint64_t d = end - now < 50000000 ? end - now : 50000000;
             struct timespec ts = {(time_t)(d / 1000000000), (long)(d % 1000000000)};
             nanosleep(&ts, NULL);
@@ -1477,10 +1736,8 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         uint32_t r = R_OK;
         switch (id0) {
         case 0: {  // core mask (the NPDM says cores 0-2, 0x7; 0x7 changed none of BOTW's heap budgets).
-                   // LARECOMP_CORE_MASK=<hex> (test)
-            static uint64_t m;
-            if (!m) m = getenv("LARECOMP_CORE_MASK") ? strtoull(getenv("LARECOMP_CORE_MASK"), NULL, 16) : 0xF;
-            v = m;
+            pthread_once(&getinfo_env_once, getinfo_env_init);
+            v = getinfo_core_mask;
             break;
         }
         case 1: v = 0xFFFFFFFFFFFFFFFFull; break;
@@ -1488,20 +1745,20 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
         case 3: v = ALIAS_SIZE; break;
         case 4: v = HEAP_BASE; break;
         case 5: v = HEAP_MAX; break;
-        case 6: case 21: {  // application memory (3.2 GB, as on hardware); LARECOMP_TOTAL_MEM=<hex bytes> (test)
-            static uint64_t tot = 0;
-            if (!tot) tot = getenv("LARECOMP_TOTAL_MEM") ? strtoull(getenv("LARECOMP_TOTAL_MEM"), NULL, 16) : 0xCD500000ull;
-            v = tot;
-            static int nlog;
-            if (nlog++ < 8) LOG("[kernel] GetInfo total memory -> %#llx\n", (unsigned long long)v);
+        case 6: case 21: {  // application memory (3.2 GB, as on hardware)
+            pthread_once(&getinfo_env_once, getinfo_env_init);
+            v = getinfo_total_mem;
+            static _Atomic int nlog;
+            if (atomic_fetch_add_explicit(&nlog, 1, memory_order_relaxed) < 8)
+                LOG("[kernel] GetInfo total memory -> %#llx\n", (unsigned long long)v);
             break;
         }
-        case 7: case 22: {  // used: the heap + the rest (code, data, stacks); LARECOMP_USED_EXTRA=<hex bytes> (test)
-            static uint64_t extra = ~0ull;
-            if (extra == ~0ull) extra = getenv("LARECOMP_USED_EXTRA") ? strtoull(getenv("LARECOMP_USED_EXTRA"), NULL, 16) : 0x4000000;
-            v = heap_size + extra;
-            static int nlog;
-            if (nlog++ < 8) LOG("[kernel] GetInfo used memory -> %#llx (heap %#llx)\n", (unsigned long long)v, (unsigned long long)heap_size);
+        case 7: case 22: {  // used: the heap + the rest (code, data, stacks)
+            pthread_once(&getinfo_env_once, getinfo_env_init);
+            v = heap_size + getinfo_used_extra;
+            static _Atomic int nlog;
+            if (atomic_fetch_add_explicit(&nlog, 1, memory_order_relaxed) < 8)
+                LOG("[kernel] GetInfo used memory -> %#llx (heap %#llx)\n", (unsigned long long)v, (unsigned long long)heap_size);
             break;
         }
         case 8: v = 0; break;
@@ -1550,13 +1807,13 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
 
 // Reboot, step 1: stop every guest thread (see rt_unwind_point) and join it. `idle` keeps the window responsive.
 void kernel_stop_threads(void (*idle)(void)) {
-    g_rt_unwind = 1;
+    __atomic_store_n(&g_rt_unwind, 1, __ATOMIC_RELEASE);
     uint64_t t0 = plat_now_ns(), logged = t0;
     for (;;) {
         int live = 0;
         pthread_mutex_lock(&g_klock);
-        for (KThread *t = g_threads; t; t = t->anext)
-            if (t->started && !t->finished) { live++; wake(t); }
+        for (KThread *t = thread_list_head(); t; t = t->anext)
+            if (thread_started(t) && !thread_finished(t)) { live++; wake(t); }
         pthread_once(&g_nothread_once, nothread_cond_init);
         pthread_cond_broadcast(&g_nothread_cond);
         pthread_mutex_unlock(&g_klock);
@@ -1570,8 +1827,8 @@ void kernel_stop_threads(void (*idle)(void)) {
         if (now - logged > 3000000000ull) {  // (a thread that never reaches a safe point: who and where)
             logged = now;
             LOG("[reboot] still waiting for %d guest threads after %llums:\n", live, (unsigned long long)((now - t0) / 1000000));
-            for (KThread *t = g_threads; t; t = t->anext)
-                if (t->started && !t->finished)
+            for (KThread *t = thread_list_head(); t; t = t->anext)
+                if (thread_started(t) && !thread_finished(t))
                     LOG("[reboot]   thread %llu (entry %llx) pc %llx lr %llx wait %d sync %d\n", (unsigned long long)t->id,
                         (unsigned long long)t->entry, (unsigned long long)t->cpu.pc, (unsigned long long)t->cpu.x[30],
                         t->wait_kind, t->in_sync_wait);
@@ -1580,8 +1837,8 @@ void kernel_stop_threads(void (*idle)(void)) {
         usleep(2000);
     }
     int n = 0;
-    for (KThread *t = g_threads; t; t = t->anext)
-        if (t->started) { pthread_join(t->host, NULL); n++; }
+    for (KThread *t = thread_list_head(); t; t = t->anext)
+        if (thread_started(t)) { pthread_join(t->host, NULL); n++; }
     LOG("[reboot] %d guest threads stopped in %llums\n", n, (unsigned long long)((plat_now_ns() - t0) / 1000000));
 }
 
@@ -1596,7 +1853,8 @@ void kernel_reset(void) {
     __atomic_fetch_and(&g_fnprof, ~6, __ATOMIC_SEQ_CST);
     pthread_mutex_unlock(&c0_m);
 #endif
-    for (KThread *t = g_threads, *next; t; t = next) {
+    pthread_mutex_lock(&g_thread_log_lock);
+    for (KThread *t = thread_list_head(), *next; t; t = next) {
         next = t->anext;
         pthread_cond_destroy(&t->cond);
 #ifdef __ANDROID__
@@ -1604,7 +1862,8 @@ void kernel_reset(void) {
 #endif
         free(t);
     }
-    g_threads = NULL;
+    __atomic_store_n(&g_threads, NULL, __ATOMIC_RELEASE);
+    pthread_mutex_unlock(&g_thread_log_lock);
     g_waitlist = NULL;
     g_syncwaiters = NULL;
     memset(handles, 0, sizeof handles);
@@ -1612,7 +1871,7 @@ void kernel_reset(void) {
     heap_size = 0;
     tls_next = TLS_BASE;
     next_thread_id = 0x50;
-    g_rt_unwind = 0;
+    __atomic_store_n(&g_rt_unwind, 0, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&g_klock);
 }
 

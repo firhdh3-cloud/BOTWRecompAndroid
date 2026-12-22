@@ -13,6 +13,7 @@
 // 16-byte slot jumps to native_hle_gate with its index. A stub finds the thread's Cpu from TPIDR_EL0 through
 // g_native_tab (native_gate.S). Everything the runtime does with a Cpu (kernel.c, services, NVN) is unchanged.
 #if defined(__aarch64__) && defined(__ANDROID__)
+#include <ctype.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,14 @@ typedef struct { uint64_t tp; Cpu *cpu; } NativeTabEnt;
 #define TAB_N 4096
 #define TAB_PROBES 64
 __attribute__((visibility("hidden"), aligned(64))) NativeTabEnt g_native_tab[TAB_N + TAB_PROBES];
+// native_gate.S indexes this table with a 16-byte stride and reads Cpu at +8.
+// Keep the C layout and the assembly's fixed offsets in lockstep at compile time.
+_Static_assert(__builtin_offsetof(NativeTabEnt, tp) == 0, "native gate: thread key must be at offset 0");
+_Static_assert(__builtin_offsetof(NativeTabEnt, cpu) == 8, "native gate: Cpu pointer must be at offset 8");
+_Static_assert(sizeof(NativeTabEnt) == 16, "native gate: table entries must have a 16-byte stride");
+_Static_assert(TAB_N == (1u << 12), "native gate: hash mask assumes 4096 base slots");
+_Static_assert(sizeof(g_native_tab) / sizeof(g_native_tab[0]) == TAB_N + TAB_PROBES,
+               "native gate: trailing probe slots must match the C table");
 static pthread_mutex_t tab_lock = PTHREAD_MUTEX_INITIALIZER;
 
 void native_enter(Cpu *c, uint64_t addr);  // native_gate.S
@@ -41,7 +50,20 @@ extern char native_svc_gate[], native_hle_gate[];
 static bool g_on;
 bool native_wanted(void) {
     const char *e = getenv("LARECOMP_NATIVE");
-    return e ? atoi(e) != 0 : g_settings.native_code;
+    if (!e || !*e) return g_settings.native_code;
+
+    // Only explicit 0/1 overrides are accepted. atoi() treated strings such as
+    // "1garbage" as enabled, making a prototype execution path easy to enable
+    // accidentally through a malformed launcher/environment setting.
+    errno = 0;
+    char *end = NULL;
+    long value = strtol(e, &end, 10);
+    while (end && *end && isspace((unsigned char)*end)) end++;
+    if (errno == ERANGE || end == e || (end && *end) || (value != 0 && value != 1)) {
+        LOG("[native] invalid LARECOMP_NATIVE (expected 0 or 1); using the saved setting\n");
+        return g_settings.native_code;
+    }
+    return value == 1;
 }
 void native_begin_boot(void) { g_on = native_wanted(); }
 bool native_on(void) { return g_on; }
@@ -52,22 +74,40 @@ static unsigned tab_idx(uint64_t tp) { return (unsigned)(((tp ^ (tp >> 12)) >> 1
 // The calling host thread runs guest code with this Cpu (its slot: the thread's TPIDR_EL0)
 static NativeTabEnt *tab_find(uint64_t tp) {
     NativeTabEnt *e = &g_native_tab[tab_idx(tp)];
-    for (int k = 0; k < TAB_PROBES && e[k].tp; k++)
-        if (e[k].tp == tp) return &e[k];
+    for (int k = 0; k < TAB_PROBES; k++) {
+        // cpu is published before tp with release ordering in native_bind().
+        // Acquire the key before reading cpu; plain reads race with slot reuse.
+        uint64_t key = __atomic_load_n(&e[k].tp, __ATOMIC_ACQUIRE);
+        if (!key) break;
+        if (key == tp) return &e[k];
+    }
     return NULL;
 }
 static void native_bind(Cpu *c) {
     uint64_t tp = tp_now();
     NativeTabEnt *e = tab_find(tp);
-    if (e && e->cpu == c) return;
+    // A thread can retire its slot and another thread can reuse it between
+    // tab_find() and this comparison. Keep the Cpu pointer atomic as well as
+    // the key: otherwise the lock-free fast path races with slot publication.
+    if (e && __atomic_load_n(&e->cpu, __ATOMIC_ACQUIRE) == c) return;
     pthread_mutex_lock(&tab_lock);
+    // The lock-free lookup above is only a hint: another thread may have
+    // retired and reused that slot before this writer acquired tab_lock.
+    // Revalidate under the writer lock before updating or selecting a slot.
+    e = tab_find(tp);
     if (!e) {
         NativeTabEnt *s = &g_native_tab[tab_idx(tp)];
         for (int k = 0; k < TAB_PROBES && !e; k++)
-            if (s[k].tp <= 1) e = &s[k];  // (never used, or a thread that ended)
+            if (__atomic_load_n(&s[k].tp, __ATOMIC_ACQUIRE) <= 1) e = &s[k];  // (never used, or a thread that ended)
         if (!e) FATAL("[native] no free slot for a thread (%d probes)\n", TAB_PROBES);
     }
-    e->cpu = c;
+    // Invalidate the old key before changing its Cpu pointer. If this thread
+    // already occupied the slot with a different Cpu, publishing cpu first
+    // would let a lock-free gate observe the old matching tp with the new Cpu.
+    // Use the tombstone key (1), not zero: zero terminates the assembly
+    // probe chain and could hide later colliding threads during this update.
+    __atomic_store_n(&e->tp, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&e->cpu, c, __ATOMIC_RELAXED);
     __atomic_store_n(&e->tp, tp, __ATOMIC_RELEASE);
     pthread_mutex_unlock(&tab_lock);
 }
@@ -102,11 +142,39 @@ void native_hle_c(Cpu *c, uint32_t i) {
 
 // ---- the rewriter
 static uint32_t enc_b(uint64_t from, uint64_t to) {
-    int64_t d = (int64_t)(to - from);
-    if (d & 3 || d < -(1ll << 27) || d >= (1ll << 27)) FATAL("[native] branch %llx -> %llx out of range\n", from, to);
-    return 0x14000000u | ((uint32_t)(d >> 2) & 0x3FFFFFFu);
+    if ((from | to) & 3)
+        FATAL("[native] unaligned branch %llx -> %llx\n", from, to);
+    int64_t imm;
+    if (to >= from) {
+        uint64_t delta = to - from;
+        if (delta >= (1ull << 27))
+            FATAL("[native] branch %llx -> %llx out of range\n", from, to);
+        imm = (int64_t)(delta >> 2);
+    } else {
+        uint64_t delta = from - to;
+        if (delta > (1ull << 27))
+            FATAL("[native] branch %llx -> %llx out of range\n", from, to);
+        imm = -(int64_t)(delta >> 2);
+    }
+    return 0x14000000u | ((uint32_t)imm & 0x3FFFFFFu);
 }
-static uint32_t enc_ldr_lit(int rt, uint64_t from, uint64_t to) { return 0x58000000u | (((uint32_t)((to - from) >> 2) & 0x7FFFF) << 5) | rt; }
+static uint32_t enc_ldr_lit(int rt, uint64_t from, uint64_t to) {
+    if (rt < 0 || rt > 31 || ((from | to) & 3))
+        FATAL("[native] invalid literal load register/alignment at %llx -> %llx\n", from, to);
+    int64_t imm;
+    if (to >= from) {
+        uint64_t delta = to - from;
+        if (delta >= (1ull << 20))
+            FATAL("[native] literal load %llx -> %llx out of range\n", from, to);
+        imm = (int64_t)(delta >> 2);
+    } else {
+        uint64_t delta = from - to;
+        if (delta > (1ull << 20))
+            FATAL("[native] literal load %llx -> %llx out of range\n", from, to);
+        imm = -(int64_t)(delta >> 2);
+    }
+    return 0x58000000u | (((uint32_t)imm & 0x7FFFFu) << 5) | (uint32_t)rt;
+}
 static uint32_t enc_stp_pre(int t1, int t2, int n, int off) { return 0xA9800000u | (((uint32_t)(off / 8) & 0x7F) << 15) | (t2 << 10) | (n << 5) | t1; }
 static uint32_t enc_ldp_post(int t1, int t2, int n, int off) { return 0xA8C00000u | (((uint32_t)(off / 8) & 0x7F) << 15) | (t2 << 10) | (n << 5) | t1; }
 static uint32_t enc_stp(int t1, int t2, int n, int off) { return 0xA9000000u | (((uint32_t)(off / 8) & 0x7F) << 15) | (t2 << 10) | (n << 5) | t1; }
@@ -120,7 +188,7 @@ static uint32_t enc_ldr(int t, int n, int off) { return 0xF9400000u | ((uint32_t
 #define MRS_CNTPCT 0xD53BE020u
 #define MRS_CNTVCT 0xD53BE040u
 
-// One stub per site, 80 bytes (16-aligned: the literal at +40 / +72). The svc's frame: [sp] x16, x17, [sp + 16] x30,
+// SVC and fix stubs are 80 / 128 bytes; TLS stubs are 100 bytes (literal at +92). The svc's frame: [sp] x16, x17, [sp + 16] x30,
 // [sp + 24] the svc number, [sp + 32] a third register for native_svc_gate.
 static uint64_t stub_svc(uint32_t *s, uint64_t at, uint64_t site, uint32_t imm) {
     s[0] = 0xD100C3FFu;                    // sub sp, sp, #48
@@ -136,34 +204,39 @@ static uint64_t stub_svc(uint32_t *s, uint64_t at, uint64_t site, uint32_t imm) 
     memcpy(&s[10], &(uint64_t){(uint64_t)(uintptr_t)native_svc_gate}, 8);
     return 80;
 }
-// mrs xN, tpidr_el0 / tpidrro_el0 (load) or msr tpidr_el0, xN (store): xN <-> [Cpu + off], the Cpu from g_native_tab
+// mrs xN, tpidr_el0 / tpidrro_el0 (load) or msr tpidr_el0, xN (store): xN <-> [Cpu + off], the Cpu from g_native_tab.
+// Preserve x12 and x23 too: they participate in the hash calculation but are ordinary guest registers.
 static uint64_t stub_tls(uint32_t *s, uint64_t at, uint64_t site, int n, int off, bool store) {
-    int t[3], k = 0;  // (three temporaries, none of them xN)
-    for (int r = 14; r <= 17 && k < 3; r++)
+    int t[4], k = 0;  // four temporaries, none of them xN
+    for (int r = 13; r <= 17 && k < 4; r++)
         if (r != n) t[k++] = r;
-    int a = t[0], b = t[1], c = t[2];
-    s[0] = enc_stp_pre(a, b, SP, -32);
-    s[1] = enc_str(c, SP, 16);
-    s[2] = MRS_TPIDR | a;                                        // mrs xa, tpidr_el0 (the host's: the key)
-    s[3] = 0xCA400000u | (a << 16) | (12 << 10) | (a << 5) | b;  // eor xb, xa, xa, lsr #12
-    s[4] = 0xD3400000u | (12 << 16) | (23 << 10) | (b << 5) | b;  // ubfx xb, xb, #12, #12
-    s[5] = enc_ldr_lit(c, at + 20, at + 72);                    // ldr xc, =g_native_tab
-    s[6] = 0x8B000000u | (b << 16) | (4 << 10) | (c << 5) | b;   // add xb, xc, xb, lsl #4
-    s[7] = enc_ldr(c, b, 0);                                    // 1: ldr xc, [xb] (the slot's thread)
-    s[8] = 0xCA000000u | (a << 16) | (c << 5) | c;              // eor xc, xc, xa
-    s[9] = 0xB4000000u | (3 << 5) | c;                          // cbz xc, 2f (+12)
-    s[10] = 0x91004000u | (b << 5) | b;                         // add xb, xb, #16
-    s[11] = 0x17FFFFFCu;                                        // b 1b (-16)
-    s[12] = enc_ldr(a, b, 8);                                   // 2: ldr xa, [xb, #8] (the Cpu)
-    s[13] = store ? enc_str(n, a, off) : enc_ldr(n, a, off);
-    s[14] = enc_ldr(c, SP, 16);
-    s[15] = enc_ldp_post(a, b, SP, 32);
-    s[16] = enc_b(at + 64, site + 4);
-    s[17] = 0xD503201Fu;                                        // nop (the literal 8-aligned)
-    memcpy(&s[18], &(uint64_t){(uint64_t)(uintptr_t)g_native_tab}, 8);
-    return 80;
+    int a = t[0], b = t[1], c = t[2], d = t[3];
+    s[0] = enc_stp_pre(a, b, SP, -48);
+    s[1] = enc_stp(c, d, SP, 16);
+    s[2] = enc_stp(12, 23, SP, 32);
+    s[3] = MRS_TPIDR | a;
+    s[4] = 0xCA400000u | (a << 16) | (12 << 10) | (a << 5) | b;
+    s[5] = 0xD3400000u | (12 << 16) | (23 << 10) | (b << 5) | b;
+    s[6] = enc_ldr_lit(c, at + 24, at + 92);
+    s[7] = 0x8B000000u | (b << 16) | (4 << 10) | (c << 5) | b;
+    s[8] = 0xD2800000u | (64u << 5) | d;                       // movz xd, #64
+    s[9] = 0xC8DFFC00u | (b << 5) | c;                       // ldar xc, [xb] (acquire the published key)
+    s[10] = 0xCA000000u | (a << 16) | (c << 5) | c;
+    s[11] = 0xB4000000u | (5 << 5) | c;                        // cbz xc, match
+    s[12] = 0x91004000u | (b << 5) | b;
+    s[13] = 0xD1000400u | (d << 5) | d;                        // sub xd, xd, #1; NZCV unchanged
+    s[14] = 0xB5FFFF60u | d;                                   // cbnz xd, lookup
+    s[15] = 0xD4200000u;                                       // brk #0: no slot in 64 probes
+    s[16] = enc_ldr(a, b, 8);
+    s[17] = enc_ldp(c, d, SP, 16);
+    s[18] = enc_ldp(12, 23, SP, 32);
+    s[19] = enc_ldp_post(a, b, SP, 48);
+    s[20] = store ? enc_str(n, a, off) : enc_ldr(n, a, off);
+    s[21] = enc_b(at + 84, site + 4);
+    s[22] = 0xD503201Fu;
+    memcpy(&s[23], &(uint64_t){(uint64_t)(uintptr_t)g_native_tab}, 8);
+    return 100;
 }
-
 // ---- the Switch's tick rate. The game counts the system counter at 19.2 MHz (the sdk reads it inline, svc
 // GetSystemTick answers it: rt_ticks). Snapdragon's counter runs at that rate, MediaTek's at 13 MHz (POCO X8 Pro Max's
 // Dimensity, 2026-11-13 log): read as they are, every span the game measured came out 0.68 of its length. Where the
@@ -177,8 +250,19 @@ static void tick_init(void) {
     uint64_t f;
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(f));
     const char *e = getenv("LARECOMP_TICK_HZ");
-    bool forced = e && strtoull(e, NULL, 0) > 0;
-    if (forced) f = strtoull(e, NULL, 0);
+    bool forced = false;
+    if (e && *e) {
+        errno = 0;
+        char *end = NULL;
+        unsigned long long value = strtoull(e, &end, 0);
+        while (end && *end && isspace((unsigned char)*end)) end++;
+        if (errno != ERANGE && end != e && end && !*end && value > 0) {
+            f = (uint64_t)value;
+            forced = true;
+        } else {
+            LOG("[native] invalid LARECOMP_TICK_HZ; using the device counter frequency\n");
+        }
+    }
     g_tick_mul = forced || (f && f != SWITCH_HZ) ? (uint64_t)(((__uint128_t)SWITCH_HZ << 32) / (f ? f : SWITCH_HZ)) : 0;
     LOG("[native] the game's code runs on the CPU (counter %llu Hz%s%s)\n", (unsigned long long)f,
         f == SWITCH_HZ ? ", as the Switch's" : ": not the Switch's 19.2 MHz - its reads are scaled to it",
@@ -808,6 +892,31 @@ static bool lock_without_acquire(const uint32_t *t, uint64_t i, uint64_t n) {
     return lock;
 }
 
+// The native lock rewrite is enabled by default. Only an explicit 0 disables it; reject
+// malformed values instead of letting atoi("garbage") silently disable acquire ordering.
+static bool native_locks_enabled(void) {
+    static int enabled = -1;
+    int cached = __atomic_load_n(&enabled, __ATOMIC_ACQUIRE);
+    if (cached >= 0) return cached != 0;
+
+    const char *e = getenv("LARECOMP_NATIVE_LOCKS");
+    int selected = 1;
+    if (e) {
+        errno = 0;
+        char *end = NULL;
+        long value = strtol(e, &end, 10);
+        while (end && *end && isspace((unsigned char)*end)) end++;
+        if (errno == ERANGE || end == e || (end && *end) || (value != 0 && value != 1)) {
+            LOG("[native] invalid LARECOMP_NATIVE_LOCKS (expected 0 or 1); keeping acquire ordering enabled\n");
+        } else {
+            selected = (int)value;
+        }
+    }
+    int expected = -1;
+    __atomic_compare_exchange_n(&enabled, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+    return __atomic_load_n(&enabled, __ATOMIC_ACQUIRE) != 0;
+}
+
 static void prepare_module(Module *m) {
     uint32_t *text = (uint32_t *)(uintptr_t)(m->base + m->text_off);
     uint64_t nw = m->text_size / 4, nsites = 0;
@@ -820,28 +929,51 @@ static void prepare_module(Module *m) {
     }
     bool is_main = m->base == MAIN_BASE;
     uint64_t nfix = sizeof fixes / sizeof *fixes;
-    uint64_t asize = (nsites * 80 + nfix * 128 + 0x3FFF) & ~0x3FFFull;
+    if (nsites > (UINT64_MAX - nfix * 128 - 0x3FFF) / 104)
+        FATAL("[native] generated code size overflow for module at %llx\n", (unsigned long long)m->base);
+    uint64_t raw_size = nsites * 104 + nfix * 128;
+    uint64_t asize = (raw_size + 0x3FFF) & ~0x3FFFull;
     if (!asize) asize = 0x4000;
     // After the module - and after code mods' modules, which sit right after main (runtime/codemods.h) - and clear of
     // the areas already placed this boot
     static struct { uint64_t lo, hi; } taken[8];
     static int ntaken;
     if (m == &g_modules[0]) ntaken = 0;
+    if (m->size > UINT64_MAX - m->base)
+        FATAL("[native] module address range overflow at %llx\n", (unsigned long long)m->base);
     uint64_t end = m->base + m->size;
-    for (int k = 0; k < g_nmodules; k++)
-        if (g_modules[k].base >= end && g_modules[k].base < end + 0x100000) end = g_modules[k].base + g_modules[k].size;
+    for (int k = 0; k < g_nmodules; k++) {
+        uint64_t other_base = g_modules[k].base;
+        if (other_base >= end && other_base - end < 0x100000) {
+            if (g_modules[k].size > UINT64_MAX - other_base)
+                FATAL("[native] adjacent module address range overflow at %llx\n", (unsigned long long)other_base);
+            end = other_base + g_modules[k].size;
+        }
+    }
+    if (end > UINT64_MAX - 0xFFFF)
+        FATAL("[native] code area alignment overflow at %llx\n", (unsigned long long)end);
     uint64_t area = (end + 0xFFFF) & ~0xFFFFull;
     for (bool moved = true; moved;) {
         moved = false;
-        for (int k = 0; k < ntaken; k++)
-            if (area < taken[k].hi && area + asize > taken[k].lo) area = (taken[k].hi + 0xFFFF) & ~0xFFFFull, moved = true;
+        for (int k = 0; k < ntaken; k++) {
+            if (area < taken[k].hi && (area > UINT64_MAX - asize || area + asize > taken[k].lo)) {
+                if (taken[k].hi > UINT64_MAX - 0xFFFF)
+                    FATAL("[native] reserved code area alignment overflow\n");
+                area = (taken[k].hi + 0xFFFF) & ~0xFFFFull;
+                moved = true;
+            }
+        }
     }
-    if (ntaken < 8) taken[ntaken].lo = area, taken[ntaken++].hi = area + asize;
+    if (area > UINT64_MAX - asize)
+        FATAL("[native] generated code address range overflow at %llx\n", (unsigned long long)area);
+    if (ntaken >= (int)(sizeof taken / sizeof taken[0]))
+        FATAL("[native] too many generated-code reservations (limit %zu)\n", sizeof taken / sizeof taken[0]);
+    taken[ntaken].lo = area;
+    taken[ntaken++].hi = area + asize;
     plat_commit(area, asize);
     uint64_t at = area;
     unsigned nsvc = 0, ntls = 0, ncnt = 0, nfrq = 0, nlock = 0;
-    static int acq = -1;  // (LARECOMP_NATIVE_LOCKS=0: the locks left as they are)
-    if (acq < 0) acq = getenv("LARECOMP_NATIVE_LOCKS") ? atoi(getenv("LARECOMP_NATIVE_LOCKS")) != 0 : 1;
+    bool acq = native_locks_enabled();  // (LARECOMP_NATIVE_LOCKS=0: the locks left as they are)
     for (uint64_t i = 0; i < nw; i++) {
         uint32_t w = text[i];
         uint64_t site = (uint64_t)(uintptr_t)&text[i];

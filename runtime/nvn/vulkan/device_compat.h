@@ -1,8 +1,10 @@
 // Features already requested unconditionally by this backend. Diagnose them before vkCreateDevice.
 #pragma once
 #include <stdbool.h>
+#include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 #if !defined(VK_VERSION_1_0)
 #include <vulkan/vulkan_core.h>
 #endif
@@ -13,7 +15,7 @@ static inline uint32_t vk_backend_read_le32(const uint8_t *p) {
 }
 // Only the public header is checked; opaque driver payload integrity is not established here.
 static inline VkBool32 vk_backend_cache_compatible(const uint8_t *p, size_t size, const VkPhysicalDeviceProperties *gpu) {
-    if (!p || size < 32 || size > VK_BACKEND_PIPELINE_CACHE_MAX) return VK_FALSE;
+    if (!p || !gpu || size < 32 || size > VK_BACKEND_PIPELINE_CACHE_MAX) return VK_FALSE;
     if (vk_backend_read_le32(p) != 32 || vk_backend_read_le32(p + 4) != VK_PIPELINE_CACHE_HEADER_VERSION_ONE ||
         vk_backend_read_le32(p + 8) != gpu->vendorID || vk_backend_read_le32(p + 12) != gpu->deviceID) return VK_FALSE;
     for (unsigned i = 0; i < VK_UUID_SIZE; i++) if (p[16 + i] != gpu->pipelineCacheUUID[i]) return VK_FALSE;
@@ -37,18 +39,19 @@ static inline VkImageUsageFlags vk_backend_swapchain_usage(VkImageUsageFlags sup
 
 static inline VkBool32 vk_backend_queue_supported(const VkQueueFamilyProperties *queue, VkResult result, VkBool32 present) {
     const VkQueueFlags required = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT;
-    return result == VK_SUCCESS && present && queue->queueCount && (queue->queueFlags & required) == required;
+    return queue && result == VK_SUCCESS && present && queue->queueCount && (queue->queueFlags & required) == required;
 }
 
 // Samplers use VK_FORMAT_UNDEFINED, so both bits are needed for the existing custom-border path.
 static inline VkBool32 vk_backend_border_supported(const VkPhysicalDeviceCustomBorderColorFeaturesEXT *features) {
-    return features->customBorderColors && features->customBorderColorWithoutFormat;
+    return features && features->customBorderColors && features->customBorderColorWithoutFormat;
 }
 
 static inline const char *vk_missing_backend_feature(const VkPhysicalDeviceVulkan11Features *v11,
                                                      const VkPhysicalDeviceVulkan12Features *v12,
                                                      const VkPhysicalDeviceVulkan13Features *v13) {
     (void)v11;  // (16-bit storage is optional: no shader declares it, and the Adreno 610 under Turnip lacks it)
+    if (!v12 || !v13) return "feature query unavailable";
     if (!v12->timelineSemaphore) return "timelineSemaphore";
     if (!v12->samplerMirrorClampToEdge) return "samplerMirrorClampToEdge";
     // (scalarBlockLayout: optional - no shader of ours needs it, device.c OPT_SBL; dynamicRendering: optional -
@@ -56,6 +59,35 @@ static inline const char *vk_missing_backend_feature(const VkPhysicalDeviceVulka
     // OPT_SYNC2 / OPT_DEMOTE / OPT_TERM)
     if (!v13->maintenance4) return "maintenance4";
     return 0;
+}
+
+// The Turnip guest heap commits about 3.1 GB at once. Keep it off automatically on Adreno 6xx/7xx
+// devices with 8 GB physical RAM or less (Android reports roughly 7.3-7.7 GiB as MemTotal).
+static inline int vk_backend_adreno_number(const char *name) {
+    const char *a = name ? strstr(name, "Adreno") : NULL;
+    if (!a) return 0;
+    a += sizeof("Adreno") - 1;
+    while (*a == ' ' || (*a >= '\t' && *a <= '\r')) a++;
+    if (!strncmp(a, "(TM)", 4)) {
+        a += 4;
+        while (*a == ' ' || (*a >= '\t' && *a <= '\r')) a++;
+    }
+    // Only accept a model number immediately after the brand/optional trademark.
+    // Scanning arbitrary later digits can misread driver versions as GPU model IDs.
+    if (*a < '0' || *a > '9') return 0;
+    // Device/driver strings are external input. Parse with saturation rather than atoi(),
+    // whose out-of-range conversion is not defined by the C standard.
+    int number = 0;
+    while (*a >= '0' && *a <= '9') {
+        int digit = *a++ - '0';
+        if (number > (INT_MAX - digit) / 10) return INT_MAX;
+        number = number * 10 + digit;
+    }
+    return number;
+}
+static inline bool vk_backend_turnip_heap_ram_guard(const char *name, long total_mb) {
+    int n = vk_backend_adreno_number(name);
+    return n >= 600 && n < 800 && total_mb > 0 && total_mb < 9L * 1024;
 }
 
 static inline bool vk_compat_is_digit(char c) { return c >= '0' && c <= '9'; }

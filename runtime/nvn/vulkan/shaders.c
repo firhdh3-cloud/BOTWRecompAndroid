@@ -159,9 +159,22 @@ uint32_t *vk_glsl_to_spirv_ex(const char *src, int stage, const char *name, size
     uint32_t *out = nocache ? NULL : cache_load(h, nwords);
     if (!out) spirv_misses++;
     if (out) return out;
+    // Keep Shaderc's compiler and options alive per worker thread. Shader compilation can happen
+    // in bursts while a scene is loading; allocating and releasing an options object for every
+    // shader adds avoidable allocator work to that burst. All options used here are reset below
+    // on every compile, so a worker never carries settings from a previous shader.
     static __thread shaderc_compiler_t comp;
+    static __thread shaderc_compile_options_t o;
     if (!comp) comp = shaderc_compiler_initialize();
-    shaderc_compile_options_t o = shaderc_compile_options_initialize();
+    if (!comp) {
+        LOG("[shader] shaderc_compiler_initialize failed\n");
+        return NULL;
+    }
+    if (!o) o = shaderc_compile_options_initialize();
+    if (!o) {
+        LOG("[shader] shaderc_compile_options_initialize failed\n");
+        return NULL;
+    }
 #ifdef __ANDROID__  // (SPIR-V 1.6 for 1.3; 1.5 / 1.3 for a device below it, device.c COMPAT_EXT)
     shaderc_compile_options_set_target_env(o, shaderc_target_env_vulkan,
                                            api >= VK_API_VERSION_1_3 ? shaderc_env_version_vulkan_1_3
@@ -179,7 +192,6 @@ uint32_t *vk_glsl_to_spirv_ex(const char *src, int stage, const char *name, size
 #ifdef __ANDROID__
     vk_fp_put(fpcr);
 #endif
-    shaderc_compile_options_release(o);
     if (!r) { LOG("[shader] %s: compiler returned no result\n", name); return NULL; }
     if (shaderc_result_get_compilation_status(r) != shaderc_compilation_status_success) {
         static int nlog;
@@ -339,42 +351,33 @@ static const char *builtin_src(const char *name, int *stage) {
     // shares one read placed by their weights, so the sampler blends them (Sigg & Hadwiger, GPU Gems 2 ch. 20; written
     // from the formula). Its negative lobes overshoot at hard edges (a light rim around the HUD's text): the result is
     // kept inside the 2x2 texels around uv, so the edge stays steep and no halo is drawn.
-    if (!strcmp(name, "present_bicubic.frag") || !strcmp(name, "scene_bicubic.frag")) {
+    if (!strcmp(name, "present_bicubic.frag")) {
         *stage = STAGE_FRAGMENT;
-        // (scene_bicubic: the same as a post pass, for the Upscaler - uv from the pixel, a.xy = 1 / the output's size - with
-        // the scene's own alpha)
-        const bool scene = !strcmp(name, "scene_bicubic.frag");
-#define BICUBIC(IN, UV, ALPHA) \
-        "#version 450\n" \
-               "layout(set = 0, binding = 0) uniform sampler2D t;\n" \
-               IN \
-               "layout(location = 0) out vec4 o;\n" \
-               "vec3 rd(float x, float y) { return textureLod(t, vec2(x, y), 0.0).rgb; }\n" \
-               "void main() {\n" \
-               UV \
-               "  vec2 size = vec2(textureSize(t, 0)), inv = 1.0 / size;\n" \
-               "  vec2 p = uv * size - 0.5, c = floor(p), f = p - c;\n" \
-               "  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));\n" \
-               "  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);\n" \
-               "  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));\n" \
-               "  vec2 w3 = f * f * (-0.5 + 0.5 * f);\n" \
-               "  vec2 w12 = w1 + w2;\n" \
-               "  vec2 a = (c - 0.5) * inv, m = (c + 0.5 + w2 / w12) * inv, b = (c + 2.5) * inv;\n" \
-               "  vec3 r = (rd(a.x, a.y) * w0.x + rd(m.x, a.y) * w12.x + rd(b.x, a.y) * w3.x) * w0.y\n" \
-               "         + (rd(a.x, m.y) * w0.x + rd(m.x, m.y) * w12.x + rd(b.x, m.y) * w3.x) * w12.y\n" \
-               "         + (rd(a.x, b.y) * w0.x + rd(m.x, b.y) * w12.x + rd(b.x, b.y) * w3.x) * w3.y;\n" \
-               /* Exact texel centers via textureLod (no texelFetch + texture mixing and no implicit LOD derivatives across */ \
-               /* floor(p) jumps, which flickered on Mali-G720 r49p1 AFBC targets, #784) */ \
-               "  vec2 hi = size - 1.0;\n" \
-               "  vec2 c0 = (clamp(c, vec2(0.0), hi) + 0.5) * inv;\n" \
-               "  vec2 c1 = (clamp(c + 1.0, vec2(0.0), hi) + 0.5) * inv;\n" \
-               "  vec3 t00 = rd(c0.x, c0.y), t10 = rd(c1.x, c0.y), t01 = rd(c0.x, c1.y), t11 = rd(c1.x, c1.y);\n" \
-               "  o = vec4(clamp(r, min(min(t00, t10), min(t01, t11)), max(max(t00, t10), max(t01, t11))), " ALPHA ");\n" \
-               "}\n"
-        return scene ? BICUBIC("layout(push_constant) uniform P { vec4 a; vec4 b; } pc;\n", "  vec2 uv = gl_FragCoord.xy * pc.a.xy;\n",
-                               "textureLod(t, uv, 0.0).a")
-                     : BICUBIC("layout(location = 0) in vec2 uv;\n", "", "1.0");
-#undef BICUBIC
+        return "#version 450\n"
+               "layout(set = 0, binding = 0) uniform sampler2D t;\n"
+               "layout(location = 0) in vec2 uv;\n"
+               "layout(location = 0) out vec4 o;\n"
+               "vec3 rd(float x, float y) { return textureLod(t, vec2(x, y), 0.0).rgb; }\n"
+               "void main() {\n"
+               "  vec2 size = vec2(textureSize(t, 0)), inv = 1.0 / size;\n"
+               "  vec2 p = uv * size - 0.5, c = floor(p), f = p - c;\n"
+               "  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));\n"
+               "  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);\n"
+               "  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));\n"
+               "  vec2 w3 = f * f * (-0.5 + 0.5 * f);\n"
+               "  vec2 w12 = w1 + w2;\n"  // (1 + f/2 - f^2/2: never 0)
+               "  vec2 a = (c - 0.5) * inv, m = (c + 0.5 + w2 / w12) * inv, b = (c + 2.5) * inv;\n"
+               "  vec3 r = (rd(a.x, a.y) * w0.x + rd(m.x, a.y) * w12.x + rd(b.x, a.y) * w3.x) * w0.y\n"
+               "         + (rd(a.x, m.y) * w0.x + rd(m.x, m.y) * w12.x + rd(b.x, m.y) * w3.x) * w12.y\n"
+               "         + (rd(a.x, b.y) * w0.x + rd(m.x, b.y) * w12.x + rd(b.x, b.y) * w3.x) * w3.y;\n"
+               // Exact texel centers via textureLod (no texelFetch + texture mixing and no implicit LOD derivatives across
+               // floor(p) jumps, which flickered on Mali-G720 r49p1 AFBC targets, #784)
+               "  vec2 hi = size - 1.0;\n"
+               "  vec2 c0 = (clamp(c, vec2(0.0), hi) + 0.5) * inv;\n"
+               "  vec2 c1 = (clamp(c + 1.0, vec2(0.0), hi) + 0.5) * inv;\n"
+               "  vec3 t00 = rd(c0.x, c0.y), t10 = rd(c1.x, c0.y), t01 = rd(c0.x, c1.y), t11 = rd(c1.x, c1.y);\n"
+               "  o = vec4(clamp(r, min(min(t00, t10), min(t01, t11)), max(max(t00, t10), max(t01, t11))), 1.0);\n"
+               "}\n";
     }
     // ---- post passes before the present (Video tab "Anti-aliasing" / "Upscaler"): exec.c vk_present_draw.
     // Each draws a fullscreen triangle into an image the size of its output; push constants: two vec4.
