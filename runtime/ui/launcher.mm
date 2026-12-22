@@ -1865,6 +1865,27 @@ static bool launcher_pad_event(const SDL_Event &e) {
 // Returns when PLAY is chosen; QUIT exits.
 // Settings' first tab, on the start screen only: the extracted game files (size, delete) and the user's own Switch
 // fonts (import / back to the substitute)
+// Show hardware and driver names in Arabic without changing the raw Vulkan identifiers used by detection.
+static std::string gpu_desc_for_ui(const char *raw) {
+    std::string value = raw ? raw : "";
+    if (!i18n_is_rtl()) return value;
+    const std::pair<const char *, const char *> names[] = {
+        {"Adreno (TM)", "أدرينو"}, {"Adreno", "أدرينو"}, {"Snapdragon", "سناب دراغون"},
+        {"Qualcomm", "كوالكوم"}, {"Turnip", "تيرنيب"}, {"Mesa", "ميسا"},
+        {"Mali", "مالي"}, {"Maleoon", "ماليُون"}, {"Xclipse", "إكسكليبس"},
+        {"ARM", "آرم"}, {"Vulkan", "فولكان"}, {"OpenGL", "أوبن جي إل"},
+        {"PowerVR", "باور في آر"}, {"Imagination", "إماجينيشن"}
+    };
+    for (const auto &name : names) {
+        size_t at = 0, n = strlen(name.first);
+        while ((at = value.find(name.first, at)) != std::string::npos) {
+            value.replace(at, n, name.second);
+            at += strlen(name.second);
+        }
+    }
+    return value;
+}
+
 // Open a folder in Finder / Explorer (relative paths are in the data root, the working directory)
 static void reveal_folder(const std::string &dir) {
     std::string path = dir;
@@ -2012,7 +2033,8 @@ static void prelaunch_tab(float sc) {
             gpu_d += std::string("\n\n") + tr(vk_driver_is_mali()
                 ? "These options are for Turnip: on Mali only draw-target reads in place and dynamic rendering apply."
                 : "These options are for Turnip: the driver in use takes the safer paths anyway.");
-        opt_info("This GPU", vk_gpu_desc(), gpu_d.c_str());
+        const std::string gpu_desc = gpu_desc_for_ui(vk_gpu_desc());
+        opt_info("This GPU", gpu_desc.c_str(), gpu_d.c_str());
         std::string heap_d = tr("On: the game's memory is mapped straight into the GPU's, the fastest way. Off: what each "
                                 "frame uses is copied instead - it draws right where the fast way doesn't, but this game "
                                 "runs at about half the frame rate (15 fps instead of 35 on an Adreno 830). Automatic: on "
