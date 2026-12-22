@@ -9,6 +9,8 @@ on:
       - 'android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java'
       - 'tools/test_i18n_ar.py'
       - 'tools/test_mod_zip_import.py'
+      - 'runtime/hle/input.c'
+      - 'tools/test_mouse_camera_input.py'
       - '.github/workflows/launcher-regression.yml'
   workflow_dispatch:
 permissions:
@@ -29,3 +31,5 @@ jobs:
         run: python tools/test_i18n_ar.py
       - name: Validate Android mod import safety and formats
         run: python tools/test_mod_zip_import.py
+      - name: Validate mouse camera input without button press
+        run: python tools/test_mouse_camera_input.py
