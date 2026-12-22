@@ -12,6 +12,7 @@ on:
       - 'runtime/hle/input.c'
       - 'runtime/settings.c'
       - 'runtime/settings.h'
+      - 'runtime/codemods.c'
       - 'runtime/nvn/output_scale.c'
       - 'runtime/nvn/cmdbuf.c'
       - 'tools/test_command_snapshot.py'
