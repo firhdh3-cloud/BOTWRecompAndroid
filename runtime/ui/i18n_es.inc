@@ -1465,3 +1465,6 @@
 
 {"Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo que contenga una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles.",
  "Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo con una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles."},
+{"App language", "Idioma de la aplicación"},
+{"Menu language", "Idioma del menú"},
+{"Arabic", "Árabe"},
