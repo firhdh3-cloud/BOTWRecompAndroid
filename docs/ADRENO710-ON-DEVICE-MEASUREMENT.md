@@ -28,6 +28,7 @@ experimental overrides:
 - Vulkan async render queue: enabled, one frame ahead.
 - Pipeline prewarming: enabled.
 - Sync lag: disabled.
+- GPU clock floor: Auto on Turnip; it may boost only after repeated missed frames with GPU time at least 70% of the frame budget. It does not activate on non-Turnip drivers.
 - Frame generation: disabled for baseline measurements.
 - Keep the same graphics options and driver for every run.
 
