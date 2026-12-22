@@ -26,6 +26,9 @@ _Static_assert(BTN_DOWN == BIND_DOWN && BTN_ZL == BIND_ZL, "bindings follow the 
 
 static _Atomic uint64_t key_buttons, pad_buttons;
 static _Atomic int32_t key_lx, key_ly, key_rx, key_ry, pad_lx, pad_ly, pad_rx, pad_ry;
+// Relative mouse movement is accumulated by the SDL event thread and consumed once by the game's right-stick poll.
+// Scale: 512 Switch-stick units per mouse pixel; the bounded accumulator prevents event bursts from overflowing.
+static _Atomic int32_t mouse_camera_x, mouse_camera_y;
 static uint8_t keys_down[SDL_SCANCODE_COUNT];
 // Every connected controller is open and read together (a phone may list a built-in device as a gamepad before the
 // player's own: reading only the first one left the real controller unread); pad: the first, for the button prompts.
@@ -110,6 +113,8 @@ static void recompute_pad(void) {
 // Forget held keys (the menu took focus); the gamepad is re-read on its next event.
 void input_reset(void) {
     memset(keys_down, 0, sizeof keys_down);
+    atomic_store_explicit(&mouse_camera_x, 0, memory_order_relaxed);
+    atomic_store_explicit(&mouse_camera_y, 0, memory_order_relaxed);
     recompute_keyboard();
 }
 
@@ -501,6 +506,19 @@ void input_raw_pad_axes(int dev, float lx, float ly, float rx, float ry, float l
     pthread_mutex_unlock(&raw_lock);
 }
 
+static void mouse_camera_add(_Atomic int32_t *axis, float delta) {
+    int32_t add = (int32_t)lrintf(delta * 512.0f);
+    if (add > 32767) add = 32767;
+    if (add < -32767) add = -32767;
+    int32_t old = atomic_load_explicit(axis, memory_order_relaxed);
+    for (;;) {
+        int32_t next = old + add;
+        if (next > 65534) next = 65534;
+        if (next < -65534) next = -65534;
+        if (atomic_compare_exchange_weak_explicit(axis, &old, next, memory_order_relaxed, memory_order_relaxed)) break;
+    }
+}
+
 void input_handle_event(const SDL_Event *e) {
     static bool scanned;  // pads present at startup: their ADDED event may have gone to the start screen's loop
     if (!scanned) {
@@ -512,6 +530,13 @@ void input_handle_event(const SDL_Event *e) {
     }
     extern void motion_event(const SDL_Event *e);  // runtime/hle/motion.c
     switch (e->type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        // No mouse button is required. Ignore pointer movement while an overlay/menu owns input.
+        if (!menu_input_captured()) {
+            mouse_camera_add(&mouse_camera_x, e->motion.xrel);
+            mouse_camera_add(&mouse_camera_y, e->motion.yrel);
+        }
+        break;
     case SDL_EVENT_SENSOR_UPDATE: case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
         motion_event(e);
         break;
@@ -850,8 +875,11 @@ static void fill_state(Cpu *c) {
             else until = 0;
         }
     }
+    // Consume relative mouse deltas once per Npad poll. Positive mouse Y points down, opposite to the stick's up-positive convention.
+    int32_t mx = menu ? 0 : atomic_exchange_explicit(&mouse_camera_x, 0, memory_order_relaxed);
+    int32_t my = menu ? 0 : atomic_exchange_explicit(&mouse_camera_y, 0, memory_order_relaxed);
     int32_t lx = clamp_axis((menu ? 0 : key_lx + pad_lx + TOUCH_LX) + script_lx), ly = clamp_axis((menu ? 0 : key_ly + pad_ly + TOUCH_LY) + script_ly);
-    int32_t rx = clamp_axis((menu ? 0 : key_rx + pad_rx + TOUCH_RX) + script_rx), ry = clamp_axis((menu ? 0 : key_ry + pad_ry + TOUCH_RY) + script_ry);
+    int32_t rx = clamp_axis((menu ? 0 : key_rx + pad_rx + TOUCH_RX + mx) + script_rx), ry = clamp_axis((menu ? 0 : key_ry + pad_ry + TOUCH_RY - my) + script_ry);
     // stick directions also appear as buttons (bits 16-23)
     if (lx < -16000) b |= 1ull << 16;
     if (ly > 16000) b |= 1ull << 17;
