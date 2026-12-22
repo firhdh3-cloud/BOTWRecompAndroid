@@ -53,6 +53,7 @@
 #include "../../platform.h"
 #include "../../rt.h"
 #include "../../settings.h"
+#include "../../framepace.h"
 
 // msm_kgsl.h (uapi), the parts used here
 struct kgsl_dc { unsigned int type, context_id; void *data; size_t size; };
@@ -327,7 +328,7 @@ void vk_gpu_floor_frame(uint64_t frame) {
     static unsigned win_n, win_miss;
     static int boost, cur_mode = -1;
     uint64_t now = plat_now_ns();
-    if (last_ns && mode == 2) {
+    if (last_ns && mode == 2 && !framepace_thermal_hot()) {
         uint64_t dt = now - last_ns, period = framepace_period_ns();
         double gpu_ms = vk_frame_gpu_ms();
         // A clock floor cannot fix CPU-bound frames. Require a valid GPU timestamp near the frame budget
@@ -352,6 +353,9 @@ void vk_gpu_floor_frame(uint64_t frame) {
         if (boost && frame >= hold_until) boost = 0, dropped_at = frame;
     }
     last_ns = now;
+    // Do not fight Android's thermal governor: an automatic GPU clock floor adds heat
+    // instead of solving a sustainable frame-time bottleneck. Explicit On remains an override.
+    if (mode == 2 && framepace_thermal_hot()) boost = 0, win_n = win_miss = 0;
     if (mode != 2) boost = 0, win_n = win_miss = 0;
     bool want = mode == 1 || (mode == 2 && boost);
 
