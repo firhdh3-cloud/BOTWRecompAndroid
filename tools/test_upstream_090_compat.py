@@ -79,6 +79,7 @@ assert "#define DL_DUMP 400" in vk
 assert "GPU operations from submission" in vk
 assert r"oldest first):\\n" not in vk
 assert r'LOG("[vk]   %llu %s\\n"' not in vk
+assert r'level %d region %d %d %d %d %d %d\\n"' not in vk
 readback_fn = vk[vk.index("static void copy_texture_to_buffer"): ]
 assert readback_fn.index("invalid or overflowing layout") < readback_fn.index("VkCommandBuffer cb = vk_cmd();")
 assert "vmaDestroyImage(g_vk.vma, srcimg, small_mem)" not in readback_fn[:readback_fn.index("VkSpan out = vk_readback(readback_size);")]
