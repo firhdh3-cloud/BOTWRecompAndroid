@@ -2182,7 +2182,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             }
             File mod = findZipModRoot(unpacked, 0, new int[] {5000});
             if (mod == null) throw new IOException("لم يتم العثور على مجلد موارد اللعبة أو ملفات التنفيذ داخل الأرشيف.");
-            String name = archiveName.replaceFirst("(?i)\\.(zip|7z)$", "").replaceAll("[^A-Za-z0-9 ._()\\-]", "_").trim();
+            String name = archiveName.replaceFirst("(?i)\\.(zip|7z)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?\\"<>|]", "_").trim();
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
