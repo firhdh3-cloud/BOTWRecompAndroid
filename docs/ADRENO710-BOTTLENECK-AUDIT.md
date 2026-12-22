@@ -1,0 +1,97 @@
+# Adreno 710 / Low-End Android Bottleneck Audit
+
+Audit branch: `contrib/adreno710-launcher-arabic-only`
+Audit basis: source tree at commit `5a7c9158cf05cbf4926d0312697367488d21c2aa`
+Scope: Android runtime, Vulkan backend, frame pacing, shader compilation, guest CPU execution, texture upload, memory policy, and existing benchmark tooling.
+
+## Executive conclusion
+
+The source contains several credible performance limits, but the repository does not contain an on-device Adreno 710 capture for the current build. Therefore no single root cause can honestly be called proven for the user's phone yet. The most important candidates, in priority order, are:
+
+1. **CPU-side guest execution and Vulkan command translation.** The guest game, a dedicated Maxwell shader translator, the Vulkan render thread, and shader compiler workers all compete for a mid-range mobile CPU. The translator is intentionally single-threaded because its translation state is not re-entrant. The source documents historical area-entry translation spikes of up to about 90 ms per frame; that is a cold/scene-entry observation, not a steady-state Adreno 710 measurement.
+2. **Per-draw constant-buffer copying.** The normal fallback copies guest constant-buffer ranges into transient Vulkan memory and caches repeated ranges only within a submission. The opt-in `LARECOMP_UBO_DIRECT=1` path can bind eligible buffers directly when the guest heap is placed in GPU memory and update-marked ranges are excluded. Existing notes report about 8,000 copies / roughly 3 ms per 60-FPS frame in a BOTW 1.8.2 test on a different Adreno device. This is a high-value Adreno 710 experiment, not yet a safe default change.
+3. **CPU/GPU serialization and fence waits.** The asynchronous render queue defaults to one frame ahead, but game synchronization and guest fence waits can still prevent full overlap. The renderer uses a separate GPU-progress waiter on Turnip, avoiding a blocking timeline query on the render thread, but this does not remove all guest-visible GPU waits.
+4. **GPU workload / bandwidth.** BOTW's deferred G-buffer, shadow, upscale and final composition passes can be expensive. Historical Adreno 8xx measurements show thousands of draws and significant G-buffer work. Those values must not be transferred to Adreno 710 as if measured there.
+5. **Shader/pipeline compilation bursts.** The shader translator is one thread; Vulkan pipeline compilation is parallel. Android worker count is normally half the logical core count, capped at four. The new two-worker cap only applies when `vk_low_ram()` is true, so it is not automatically active on an 8-GB phone. It matters mainly during shader/pipeline creation, not necessarily after a warm cache.
+6. **Thermal and memory pressure.** Thermal status is sampled from Android and can cap higher frame-rate modes. The current default is 30 FPS, so the thermal cap is not a general explanation for low steady-state 30-FPS performance. The low-RAM classification uses total `MemTotal < 4 GiB`, not current `MemAvailable`; it is a device-class profile, not a live memory-pressure detector.
+
+## Findings by subsystem
+
+### A. Frame pacing and presentation
+
+- Android defaults to a fixed 30-FPS mode. A 30-FPS frame budget is about 33.3 ms.
+- The pacer tracks game-thread busy time, render-thread work (when async rendering is enabled), and GPU work separately. It uses the longest of these as the effective work estimate.
+- Dynamic resolution only lowers the scale when GPU timestamps are sufficiently available and indicate GPU pressure. If timestamp samples are missing, it deliberately does not lower resolution based on total frame time alone, because that could soften the image without fixing a CPU bottleneck.
+- Output Auto is 1080 lines when RAM-saving mode is off and 720 lines when it is on. The Adreno 710 default dynamic floor is 85%; the 900p floor is a configured policy, not proof that the GPU can sustain it at 30 FPS.
+
+**Interpretation:** if GPU time is well below 33.3 ms while the frame misses cadence, resolution reductions are unlikely to fix the primary bottleneck. The game thread, render thread, synchronization, or thermal scheduling must be investigated.
+
+### B. Vulkan submission and GPU completion
+
+- Android uses up to 16 submission slots; non-Android uses 8.
+- Turnip, Mali, and low-RAM devices default to a dedicated GPU-progress waiter. It waits on per-submission fences, so the render thread can read cached completion state without repeatedly querying an emulated/blocking timeline.
+- The asynchronous queue defaults to one frame ahead and allows a maximum of three. Its producer waits when the queue is full or the configured present lead is reached.
+- Every Vulkan submission still performs command-buffer finalization, optional upload submission, synchronization, queue submission, retirement, and cache/pipeline cleanup. The code includes timing hooks for submit and GPU waits.
+
+**Interpretation:** increasing queue depth is not a free fix; it can add input-to-display latency and may not help if a guest fence or per-frame dependency serializes the workload.
+
+### C. Constant buffers and draw submission CPU cost
+
+- The default constant-buffer path copies guest ranges to transient Vulkan memory. Repeated identical ranges can share a copy within the current submission.
+- Direct UBO binding is opt-in and only eligible when the guest heap is actually placed as a GPU buffer, the range meets Vulkan alignment/size constraints, and the affected 256-byte blocks were not modified by an in-list update.
+- The direct path is not enabled by default. The code also has a separate constant-buffer window path for copy-mode Adreno 7xx devices; that path is selected only when the heap is not placed and the renderer is in copy mode.
+
+**Interpretation:** for a Turnip Adreno 710 using a placed guest heap, the default may still copy eligible constant buffers unless the direct path is enabled. This is a strong profiling/A-B candidate. Do not enable it globally until visual correctness and performance are compared on the target device.
+
+### D. Shader translation and pipeline compilation
+
+- Maxwell translation is serialized through one dedicated translator because its internal translation state is not re-entrant.
+- SPIR-V disk caching avoids repeating GLSL compilation for known shaders; the Vulkan pipeline cache covers the later driver compilation stage.
+- Pipeline prewarming learns pipelines and schedules work on a lower-priority warm lane, subject to memory availability.
+- Normal Android compiler workers are `logical_cores / 2`, capped at four. Low-RAM devices are capped at two by the recent change. `LARECOMP_SHADER_WORKERS` can override the count for controlled experiments.
+- A cold shader cache or first entry into an area can cause stalls that should not be confused with steady-state frame cost.
+
+**Interpretation:** test both a cold run and a warmed repeat. If only the cold run stutters, prioritize cache/prewarm behavior. If warm runs remain slow, worker count is unlikely to be the whole cause.
+
+### E. Textures, memory and uploads
+
+- BC texture CPU decoding is only relevant on drivers where BC textures are unavailable/disabled. Adreno's supported BC path should avoid this decode path when the driver reports BC support.
+- Texture upload/decode time, upload bytes, guest file reads and pipeline waits are already tracked by the benchmark counters.
+- The low-RAM profile is decided once from total system RAM or an explicit setting/environment override. It is not dynamically switched on when Android reports low free memory.
+- The low-RAM profile reduces transient chunk size/ring retention and skips selected expensive graphics passes. These choices can reduce memory pressure and GPU work on low-memory devices, but do not automatically optimize an 8-GB device.
+
+**Interpretation:** inspect the startup log's RAM-saving line and Vulkan capability line. Do not assume the profile is active merely because the phone has limited free memory.
+
+### F. Guest CPU and job scheduling
+
+- Guest code executes on host threads; indirect dispatch has a per-thread cache, while guest HLE calls and kernel synchronization cross into runtime code.
+- Core 0 has a Switch-style cooperative turn mechanism to preserve guest scheduling semantics. Optional core-turn settings can extend this to other cores, but they are not enabled by default.
+- The game's job queue has a spin-lock contention mitigation path with telemetry. The source includes measurements on another device showing substantial 1% low improvements, but those results are not an Adreno 710 result.
+- Android thread scheduling and CPU affinity can change the observed bottleneck. The repository includes a `threadstat.sh` helper for run-time runnable/waiting percentages.
+
+**Interpretation:** if the game thread or render thread spends much of the interval runnable-but-waiting-to-run, CPU contention or thermal frequency limits are likely. If it is actively running and consumes the frame budget, guest execution or translation is the stronger suspect.
+
+## Required target-device measurements
+
+The project already has the necessary diagnostic harness. A valid diagnosis needs the same game version, save, scene, driver and settings for each run.
+
+1. Warm the same outdoor scene for two minutes.
+2. Capture three 60-second repeats with the normal overlay.
+3. Run the benchmark scene harness with `LARECOMP_BENCHMARK=<scene-file>` and collect `report.json`, `report.csv`, and `frames.csv`.
+4. Compare frame period, CPU, game-thread, render-thread and GPU percentiles, 1% low, long-frame causes, pipeline waits, GPU waits, texture decode/upload, file reads, and thermal state.
+5. If display intervals are the issue, run the separate presentation-stage capture with `LARECOMP_BENCHMARK_PRESENT_STAGES=1`. This adds clock reads to the presentation path, so compare against a baseline without it.
+6. If CPU contention is suspected, collect `/proc/<pid>/task/*/schedstat` using the supplied `android/threadstat.sh` helper.
+7. Test `LARECOMP_UBO_DIRECT=1` as a separate A/B run only if the startup log confirms the guest heap is placed. Keep all other variables unchanged and inspect for rendering corruption.
+
+At 30 FPS, classify a frame as CPU-bound only when GPU time has headroom but CPU/game/render work or scheduling prevents the frame from meeting 33.3 ms. Classify it as GPU-bound only when GPU busy time approaches/exceeds the frame budget. If neither accounts for the hitch, inspect queue waits, presentation stages, file I/O, compilation and thermal changes.
+
+## Changes deliberately not made during this audit
+
+No speculative change was made to queue depth, fence lifetime, command submission order, memory placement, direct UBO binding, shader compiler worker policy for all Adreno devices, or internal resolution. These can affect correctness, latency, or stability. They require the target-device A/B data above before being promoted to defaults.
+
+## Current validation status
+
+- The launcher regression workflow passed at the audit base commit.
+- The Android native and Java compile-only workflow passed at an earlier commit before the last launcher-language-only commits.
+- No APK was assembled.
+- No current Adreno 710 on-device FPS or frame-time capture was available during this source audit.
