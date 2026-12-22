@@ -21,6 +21,7 @@
 #define SHADOW_K 8                                                  // shadow bytes per byte of the game's memory
 #define SHADOW_PAGE 0x10000ull                                      // (game bytes)
 #define JUMP_RESERVE ((sizeof(CmdRec) + SHADOW_K - 1) / SHADOW_K)  // (game bytes) the chaining jump at a chunk's end
+_Static_assert(SHADOW_K == 8, "command snapshot bulk copy requires 8-byte shadow scaling");
 
 static NvnCmdBuf *cb_of(uint64_t guest) { return HOST(NvnCmdBuf, guest); }
 
@@ -166,10 +167,9 @@ static void add_host_memory(NvnCmdBuf *cb, uint32_t need) {
     set_chunk(cb, 0, (uint64_t)(uintptr_t)mem, size);
 }
 
-// Reserve a record. May call back into the guest for more memory, so callers snapshot their
-// arguments first.
-static CmdRec *rec(Cpu *c, NvnCmdBuf *cb, uint32_t op, uint32_t extra) {
-    uint32_t real = (uint32_t)((sizeof(CmdRec) + extra + 7) & ~7u);
+// Reserve a record-sized region without initializing its contents. May call back into
+// the guest for more memory, so callers must snapshot their arguments first.
+static CmdRec *rec_reserve(Cpu *c, NvnCmdBuf *cb, uint32_t real) {
     uint32_t size = (real + SHADOW_K - 1) / SHADOW_K;  // (game bytes)
     for (int tries = 0; (!cb->gmem && !cb->mem) || cb->used + size + JUMP_RESERVE > cb->size; tries++) {
         if (!cb->callback || tries == 2) {
@@ -179,13 +179,13 @@ static CmdRec *rec(Cpu *c, NvnCmdBuf *cb, uint32_t op, uint32_t extra) {
         uint64_t saved[8];
         memcpy(saved, c->x, sizeof saved);
         c->x[0] = cb->guest;
-        c->x[1] = cb->has_ctrl;  // NVN_COMMAND_BUFFER_MEMORY_EVENT_OUT_OF_COMMAND_MEMORY / _CONTROL_MEMORY
+        c->x[1] = cb->has_ctrl;
         c->x[2] = size + JUMP_RESERVE;
         c->x[3] = cb->callback_data;
         guest_call(c, cb->callback);
         memcpy(c->x, saved, sizeof saved);
     }
-    if (cb->gmem) {  // (a record doesn't cross a shadow page: the rest of the page is skipped)
+    if (cb->gmem) {
         uint64_t in_page = (cb->gmem + cb->used) % SHADOW_PAGE;
         if (in_page + size + JUMP_RESERVE > SHADOW_PAGE) {
             uint64_t skip = SHADOW_PAGE - in_page;
@@ -197,9 +197,15 @@ static CmdRec *rec(Cpu *c, NvnCmdBuf *cb, uint32_t op, uint32_t extra) {
             }
         }
     }
-    CmdRec *r = raw_rec(write_at(cb), op, real);
+    CmdRec *r = (CmdRec *)(uintptr_t)write_at(cb);
     cb->used += size;
     return r;
+}
+
+static CmdRec *rec(Cpu *c, NvnCmdBuf *cb, uint32_t op, uint32_t extra) {
+    uint32_t real = (uint32_t)((sizeof(CmdRec) + extra + 7) & ~7u);
+    CmdRec *r = rec_reserve(c, cb, real);
+    return raw_rec((uint64_t)(uintptr_t)r, op, real);
 }
 
 NVN(nvnCommandBufferBeginRecording) {
@@ -831,16 +837,62 @@ static void copy_lists(Cpu *c, NvnCmdBuf *cb, int n, const uint64_t *handles) {
         }
         if (guard == 10000000) FATAL("nvn: copied command list contains a cycle\n");
     }
-    for (size_t offset = 0; offset < used;) {
-        const CmdRec *r = (const CmdRec *)(snapshot + offset);
-        uint32_t size = r->size;
-        CmdRec *d = rec(c, cb, r->op, size - (uint32_t)sizeof(CmdRec));
-        memcpy(d, r, size);
-        offset += size;
-    }
+    copy_snapshot_to_cb(c, cb, snapshot, used);
     if (scratch) copy_release();
     else if (snapshot != (uint8_t *)local) free(snapshot);
 }
+// Copy a validated snapshot in contiguous runs where the current command-memory chunk
+// and (when guest-backed) shadow page have room. Fall back to per-record reservation at
+// boundaries and whenever the fast path is disabled.
+static void copy_snapshot_to_cb(Cpu *c, NvnCmdBuf *cb, const uint8_t *snapshot, size_t used) {
+    static _Atomic int no_bulk = -1;
+    int disabled = atomic_load_explicit(&no_bulk, memory_order_relaxed);
+    if (disabled < 0) {
+        const char *e = getenv("LARECOMP_NO_CMDBUF_BULK");
+        disabled = e && atoi(e) != 0;
+        atomic_store_explicit(&no_bulk, disabled, memory_order_relaxed);
+    }
+    for (size_t offset = 0; offset < used;) {
+        if (!disabled && (cb->gmem || cb->mem) && cb->size > JUMP_RESERVE &&
+            cb->used < cb->size - JUMP_RESERVE) {
+            uint64_t avail = cb->size - cb->used - JUMP_RESERVE;
+            if (cb->gmem) {
+                uint64_t in_page = (cb->gmem + cb->used) % SHADOW_PAGE;
+                uint64_t page_avail = SHADOW_PAGE > in_page + JUMP_RESERVE
+                    ? SHADOW_PAGE - in_page - JUMP_RESERVE : 0;
+                if (page_avail < avail) avail = page_avail;
+            }
+            if (avail > 0) {
+                size_t remaining = used - offset;
+                size_t max_bytes = avail <= SIZE_MAX / SHADOW_K
+                    ? (size_t)(avail * SHADOW_K) : SIZE_MAX;
+                if (remaining <= max_bytes) {
+                    memcpy((void *)(uintptr_t)write_at(cb), snapshot + offset, remaining);
+                    cb->used += (uint32_t)(remaining / SHADOW_K);
+                    break;
+                }
+                size_t chunk = 0;
+                while (offset + chunk < used) {
+                    uint32_t record_size = ((const CmdRec *)(snapshot + offset + chunk))->size;
+                    if (chunk + record_size > max_bytes) break;
+                    chunk += record_size;
+                }
+                if (chunk) {
+                    memcpy((void *)(uintptr_t)write_at(cb), snapshot + offset, chunk);
+                    cb->used += (uint32_t)(chunk / SHADOW_K);
+                    offset += chunk;
+                    continue;
+                }
+            }
+        }
+        const CmdRec *r = (const CmdRec *)(snapshot + offset);
+        uint32_t size = r->size;
+        CmdRec *d = rec_reserve(c, cb, size);
+        memcpy(d, r, size);
+        offset += size;
+    }
+}
+
 // CallCommands too: the lists it calls live in control memory, which NVN reads as this is recorded; BOTW records
 // over them before this list is submitted. (LARECOMP_CALL_REFS=1: refer to them, as before)
 NVN(nvnCommandBufferCallCommands) {
