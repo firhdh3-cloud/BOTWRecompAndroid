@@ -1459,5 +1459,5 @@
 {"Could not open the archive picker.",
  "Could not open the archive picker."},
 
-{"Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.",
+{"Supported mod inputs: extracted mod folders, ZIP and 7z archives, and BCML BNP files. PCHTXT code patches, RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.",
  "Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler."},
