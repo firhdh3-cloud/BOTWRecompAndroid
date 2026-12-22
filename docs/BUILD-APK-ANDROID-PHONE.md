@@ -40,6 +40,10 @@ branch-push trigger avoids needing to modify `main`.
 - Do not upload game dumps, extracted Nintendo files, generated game code, or game assets to
   this repository or to workflow artifacts.
 
+## Measure Adreno 710 performance
+
+Before comparing builds, follow [`docs/ADRENO710-ON-DEVICE-MEASUREMENT.md`](ADRENO710-ON-DEVICE-MEASUREMENT.md) for a repeatable baseline, frame-time/1% low/RAM/thermal recording, and touch-response observations. Source checks are not device benchmarks.
+
 ## If the workflow fails
 
 Open the failed step and copy the first actual compiler or Gradle error (not only the final
