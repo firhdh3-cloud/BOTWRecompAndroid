@@ -10,7 +10,8 @@ import sys
 root = Path(__file__).resolve().parents[1]
 source = (root / 'runtime/nvn/cmdbuf.c').read_text()
 start = source.index('#define COPY_SCRATCH_MIN ')
-helper = source[start:source.index('// CallCommands too:', start)]
+bulk_marker = source.index('// Copy a validated snapshot', start)
+helper = source[start:bulk_marker]
 prefix = r'''
 #include <assert.h>
 #include <pthread.h>
@@ -28,6 +29,7 @@ typedef struct {
 } NvnCmdBuf;
 typedef struct { uint32_t op, size; uint64_t x[7]; float f[4]; uint8_t extra[]; } CmdRec;
 enum { CMD_END, CMD_JUMP, CMD_CALL, CMD_BARRIER, CMD_TEST, CMD_COUNT };
+static void copy_snapshot_to_cb(Cpu *c, NvnCmdBuf *cb, const uint8_t *snapshot, size_t used);
 #define FATAL(...) abort()
 #define LOG(...) ((void)0)
 #define ENV(...) 0
@@ -76,6 +78,15 @@ static void large_copy(unsigned count, bool nested) {
     copy_lists(&c, &cb, 1, &handle);
     assert(cb.written == count && !memcmp(dst, expected, size));
     free(expected); free(dst); free(src);
+}
+
+static void copy_snapshot_to_cb(Cpu *c, NvnCmdBuf *cb, const uint8_t *snapshot, size_t used) {
+    for (size_t offset = 0; offset < used;) {
+        const CmdRec *r = (const CmdRec *)(snapshot + offset);
+        CmdRec *d = rec(c, cb, r->op, r->size - (uint32_t)sizeof(CmdRec));
+        memcpy(d, r, r->size);
+        offset += r->size;
+    }
 }
 
 static void item(CmdRec *r, unsigned value) {
