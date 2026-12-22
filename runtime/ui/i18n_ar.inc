@@ -728,3 +728,5 @@
 {"Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.", "اختر ملفاً مضغوطاً بصيغة زيب، أو مجلد تعديل مفكوك الضغط، أو ملف تعديل بي سي إم إل بصيغة بي إن بي."},
 {"PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.", "ملفات التصحيح النصية بي سي إتش تي إكس تي تستهدف وحدات تنفيذ خاصة بنظام سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. اختر تعديلاً متوافقاً يحتوي على موارد اللعبة أو ملفات الشيفرة المدعومة."},
 {"Could not open the archive picker.", "تعذر فتح نافذة اختيار الملف المضغوط."},
+
+{"Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.", "صيغ الاستيراد المدعومة: مجلدات التعديلات بعد فك ضغطها، وأرشيفات زيب، وملفات بي إن بي الخاصة ببي سي إم إل. تصحيحات بي سي إتش تي إكس تي، وأرشيفات 7z ورار العامة، وحزم وي يو/سيمو غير متوافقة مع نسخة أندرويد المعاد بناؤها."},
