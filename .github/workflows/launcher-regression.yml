@@ -44,6 +44,7 @@ on:
       - 'tools/test_adreno710_runtime_guards.py'
       - 'tools/analyze_adreno710_log.py'
       - 'tools/test_adreno710_log_analyzer.py'
+      - 'tools/test_android_deps_cache.py'
       - 'docs/ADRENO710-RUNTIME-DIAGNOSTICS.md'
       - 'runtime/nvn/vulkan/async.c'
       - 'runtime/nvn/vulkan/exec.c'
@@ -93,6 +94,8 @@ jobs:
         run: python3 tools/test_adreno710_runtime_guards.py
       - name: Test Adreno 710 runtime log analyzer
         run: python3 tools/test_adreno710_log_analyzer.py
+      - name: Validate incremental Android dependency build cache
+        run: python3 tools/test_android_deps_cache.py
       # Keep the analyzer fixture tests in the same job as the source guards.
       - name: Validate upstream 0.9.0 compatibility and Adreno safety guards
         run: python tools/test_upstream_090_compat.py
