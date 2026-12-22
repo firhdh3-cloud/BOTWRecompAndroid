@@ -97,7 +97,11 @@ static void wake(KThread *t) { pthread_cond_signal(&t->cond); }
 void kernel_signal(KObject *o) {
     // caller holds g_klock
     o->signaled = true;
-    for (KThread *t = g_syncwaiters; t; t = t->snext) wake(t);
+    for (KThread *t = g_syncwaiters; t; t = t->snext) {
+        if (t->sync_overflow) { wake(t); continue; }
+        for (int i = 0; i < t->sync_nobjs; i++)
+            if (t->sync_objs[i] == o) { wake(t); break; }
+    }
 }
 
 // ------------------------------------------------------------------ time
@@ -1219,6 +1223,9 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
         if (t->cancel) { t->cancel = false; r = R_CANCELLED; goto out; }
         if (__atomic_load_n(&g_rt_unwind, __ATOMIC_ACQUIRE)) { r = R_CANCELLED; goto out; }
         if (timeout == 0) { r = R_TIMEOUT; goto out; }
+        t->sync_nobjs = count > 0 ? (count < 8 ? count : 8) : 0;
+        t->sync_overflow = count > 8;
+        for (int i = 0; i < t->sync_nobjs; i++) t->sync_objs[i] = handle_get(hs[i]);
         t->in_sync_wait = true;
         t->snext = g_syncwaiters;
         g_syncwaiters = t;
@@ -1226,6 +1233,8 @@ static uint32_t svc_wait_synchronization(uint64_t handles_ptr, int32_t count, in
         for (KThread **p = &g_syncwaiters; *p; p = &(*p)->snext)
             if (*p == t) { *p = t->snext; break; }
         t->in_sync_wait = false;
+        t->sync_nobjs = 0;
+        t->sync_overflow = false;
         if (!ok) { r = R_TIMEOUT; goto out; }
     }
 out:
