@@ -2177,7 +2177,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             }
             File mod = findZipModRoot(unpacked, 0, new int[] {5000});
             if (mod == null) throw new IOException("No Switch romfs/ or exefs/ folder was found in this ZIP.");
-            String name = archiveName.replaceFirst("(?i)\\.zip$", "").replaceAll("[^A-Za-z0-9 ._()\\-]", "_").trim();
+            String name = archiveName.replaceFirst("(?i)\\.zip$", "").replaceAll("[^\\p{L}\\p{N} ._()\\-]", "_").trim();
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
