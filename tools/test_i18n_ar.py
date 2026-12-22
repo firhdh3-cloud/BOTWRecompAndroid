@@ -40,6 +40,8 @@ assert any("\u0627" <= ch <= "\u064a" for _, value in arabic for ch in value), "
 visible_values = [value for _, value in arabic if not any(token in value for token in ("/", ".dll", ".txt", ".sav", ".bfttf", ".ttf", "botwcoop://"))]
 for brand in ("Snapdragon", "Adreno", "Qualcomm", "Vulkan", "Turnip", "Mesa", "Nintendo", "Switch", "Android", "GPU", "CPU", "RAM", "DLC", "Cemu", "Yuzu", "Ryujinx", "ZIP", "Wii U", "romfs", "exefs", "OpenGL", "AMD", "FSR", "TAR", "GZIP"):
     assert not any(brand in value for value in visible_values), f"Untranslated technical name in Arabic UI: {brand}"
+for word in ("Auto", "Game version", "Import failed", "In use", "Log folder", "Controller", "Text:", "button names", "Connected through", "Folder:", "Can't run", "Installing the DLC", "Wrong game version", "ZIP or 7z mods"):
+    assert not any(word in value for value in visible_values), f"Untranslated English UI word in Arabic launcher: {word}"
 theme = (root / "runtime/ui/ui_theme.mm").read_text(encoding="utf-8")
 assert "if (i18n_is_rtl()) fs *= 1.24f;" in theme, "Arabic launcher font size boost is missing"
 assert not any("ملف موارد اللعبة.bin" in value for _, value in arabic), "Untranslated internal ROMFS filename suffix remains in Arabic UI"
