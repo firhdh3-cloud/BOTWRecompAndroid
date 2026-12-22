@@ -82,7 +82,7 @@
 {"How would you like to play?", "كيف تريد اللعب؟"},
 {"Import a mod folder", "استيراد مجلد تعديل"},
 {"Import a ZIP mod", "استيراد تعديل مضغوط بصيغة زيب"},
-{"ZIP mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "اختر أرشيفاً مضغوطاً يحتوي على مجلد romfs أو exefs الخاص بإصدار سويتش؛ سيفك التطبيق ضغطه ويستورد ملفات اللعبة المتوافقة بأمان."},
+{"ZIP mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "اختر ملفاً مضغوطاً يحتوي على موارد اللعبة أو ملفات الشيفرة المتوافقة مع إصدار سويتش؛ سيفك التطبيق ضغطه ويستورد الملفات بأمان."},
 {"Import cancelled.", "تم إلغاء الاستيراد."},
 {"Import failed: %s", "فشل الاستيراد: %s"},
 {"Import fonts", "استيراد الخطوط"},
@@ -724,3 +724,7 @@
 {"The touch controls leave the screen while a cutscene plays. Touch the screen to bring them back for a few seconds, to skip it for example. Needs game version 1.8.2 or 1.9.0.", "تختفي عناصر التحكم باللمس أثناء عرض المشهد السينمائي. المس الشاشة لإظهارها مجدداً لبضع ثوانٍ، مثلاً لتجاوز المشهد. يتطلب إصدار اللعبة 1.8.2 أو 1.9.0."},
 {"While moving, a tap on the sprint button (B) keeps Link sprinting until the next tap or until the stick is let go. Held longer, it works as before.", "أثناء الحركة، تُبقي الضغطة على زر الركض (B) لينك راكضاً حتى الضغطة التالية أو حتى إفلات العصا. أما الضغط المطوّل فيعمل كما كان من قبل."},
 {"How the 3D image is scaled up to the screen when it renders at a lower resolution. AMD FSR 1: edge-aware upscaling and sharpening, the sharpest, two passes. Snapdragon GSR 1: one light pass, softer and more natural, the faster (made for phones, works on any GPU). Bicubic: one pass, smooth, a little sharper than bilinear. Bicubic, sharpened: the same with FSR 1's sharpening after it. Bilinear: plain and soft.", "طريقة تكبير صورة المشهد ثلاثي الأبعاد لتناسب الشاشة عند عرضها بدقة أقل. إيه إم دي إف إس آر 1: تكبير يراعي الحواف مع زيادة الحدة، وهو الأوضح ويستخدم مرحلتين. سناب دراغون جي إس آر 1: مرحلة خفيفة واحدة، أنعم وأكثر طبيعية وأسرع (مصمم للهواتف ويعمل مع أي معالج رسومي). ثنائي التكعيب: مرحلة واحدة ناعمة وأوضح قليلاً من ثنائي الخطية. ثنائي التكعيب, sharpened: الطريقة نفسها مع زيادة الحدة باستخدام إف إس آر 1 بعدها. ثنائي الخطية: بسيط وناعم."},
+
+{"Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.", "اختر ملفاً مضغوطاً بصيغة زيب، أو مجلد تعديل مفكوك الضغط، أو ملف تعديل بي سي إم إل بصيغة بي إن بي."},
+{"PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.", "ملفات التصحيح النصية بي سي إتش تي إكس تي تستهدف وحدات تنفيذ خاصة بنظام سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. اختر تعديلاً متوافقاً يحتوي على موارد اللعبة أو ملفات الشيفرة المدعومة."},
+{"Could not open the archive picker.", "تعذر فتح نافذة اختيار الملف المضغوط."},
