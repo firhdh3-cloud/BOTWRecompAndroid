@@ -35,6 +35,13 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** capture guest function-entry counts with `LARECOMP_FNPROF`, then map hot addresses and compare them with the generated heavy-file list. The safe long-term fix would be a measured code-generation / function-splitting improvement that allows hot portions to compile at `-O1/-O2`, not simply changing every heavy file to `-O2` and risking multi-hour builds or compiler failure.
 
+### Presentation mode on Adreno 7xx
+
+- The automatic present-mode policy selects FIFO on Adreno 7xx. The source records a previous Adreno 730 issue where MAILBOX could freeze the displayed image for seconds while the game and audio continued.
+- FIFO can expose swapchain/presentation backpressure, but switching to MAILBOX blindly is not a safe performance fix for this GPU family.
+
+**Interpretation:** use the presentation-stage benchmark to determine whether slot wait, acquire, submit, or actual presentation is stretching frames. Do not force MAILBOX without target-device visual and pacing validation.
+
 ### B. Vulkan submission and GPU completion
 
 - Android uses up to 16 submission slots; non-Android uses 8.
@@ -44,13 +51,15 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** increasing queue depth is not a free fix; it can add input-to-display latency and may not help if a guest fence or per-frame dependency serializes the workload.
 
-### C. Constant buffers and draw submission CPU cost
+### C. Guest heap placement, constant buffers and draw submission CPU cost
 
 - The default constant-buffer path copies guest ranges to transient Vulkan memory. Repeated identical ranges can share a copy within the current submission.
-- Direct UBO binding is opt-in and only eligible when the guest heap is actually placed as a GPU buffer, the range meets Vulkan alignment/size constraints, and the affected 256-byte blocks were not modified by an in-list update.
-- The direct path is not enabled by default. The code also has a separate constant-buffer window path for copy-mode Adreno 7xx devices; that path is selected only when the heap is not placed and the renderer is in copy mode.
+- Automatic placed-heap policy is conservative on Adreno 6xx/7xx: it requires more than 8 GB of total RAM. On an 8-GB device such as the target Motorola, the normal automatic choice is therefore copy mode. This guard exists because placing the full BOTW heap can leave insufficient device memory for driver pipelines on 8-GB phones; a previous Adreno 640 report saw out-of-device-memory failures with the placed heap.
+- Copy mode uses dirty-page tracking and GPU-visible copies for guest memory. The exact cost depends on how many guest pages are dirtied each frame; it cannot be inferred from the total heap size alone.
+- The constant-buffer window path is selected by default for Adreno 7xx in copy mode. It snapshots a base range and patches the changing rows, reducing repeated full-range copies.
+- Direct UBO binding is opt-in and only eligible when the guest heap is actually placed as a GPU buffer, the range meets Vulkan alignment/size constraints, and the affected 256-byte blocks were not modified by an in-list update. It is therefore not the normal automatic path on an 8-GB Adreno 710.
 
-**Interpretation:** for a Turnip Adreno 710 using a placed guest heap, the default may still copy eligible constant buffers unless the direct path is enabled. This is a strong profiling/A-B candidate. Do not enable it globally until visual correctness and performance are compared on the target device.
+**Interpretation:** the first check is the startup log: confirm whether the heap is placed or copy mode and whether the constant-buffer window is active. Do not force placed-heap mode merely to enable direct UBO binding; memory stability and glyph correctness take priority until a controlled A/B run proves otherwise.
 
 ### D. Shader translation and pipeline compilation
 
