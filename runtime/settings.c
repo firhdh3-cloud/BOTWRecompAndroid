@@ -100,8 +100,8 @@ Settings g_settings = {
     .pipe_prewarm = true,       // (Android: warm recorded Vulkan pipelines during loading screens to reduce first-use shader stutter)
     .core_turns = false,        // (an experiment for #401: kernel.c core0_init)
     .sync_lag = false,          // (low-latency default: avoid reading GPU write-backs a frame late; Sync lag remains opt-in)
-    .out_lines = 1080,          // (Adreno 710 target: retain the 900p scene at the 85% Dynamic floor;
-                                // reduces scene and post-processing pixel cost on mid-range Adreno GPUs)
+    .out_lines = OUT_AUTO,     // (Auto: 720p output with RAM saving on (<=4 GB); 1080p otherwise.
+                                // Gives low-memory Mali phones a lighter default without lowering Adreno 710 output.)
     .scale_filter = SCALE_FILTER_BILINEAR,  // (the present's bilinear sampling, as it always was)
 #else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
