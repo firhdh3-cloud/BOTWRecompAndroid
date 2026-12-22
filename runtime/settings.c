@@ -134,14 +134,6 @@ const char *settings_menu_language(void) {
         char l[16] = "", country[16] = "";
         const char *e = getenv("LARECOMP_HOST_LANG");
         int chosen = g_settings.language;
-        // Arabic is an Android app-menu locale only; never change the game's text language.
-        if (!(e && *e)) {
-            int n = 0;
-            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-            bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
-            SDL_free(loc);
-            if (arabic) return lang = "ar";
-        }
         if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
             static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
                                                           "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
@@ -162,7 +154,6 @@ const char *settings_menu_language(void) {
         }
         static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
         lang = "en";
-        if (!strcmp(l, "ar")) lang = "ar";
         for (size_t i = 0; i < sizeof own / sizeof *own; i++)
             if (!strcmp(l, own[i])) lang = own[i];
         if (!strcmp(l, "zh"))  // (Taiwan, Hong Kong, Macau: traditional characters)
