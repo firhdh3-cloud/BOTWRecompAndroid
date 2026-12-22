@@ -77,6 +77,31 @@ jobs:
           export ANDROID_NDK_LINUX="$ANDROID_HOME/ndk/30.0.16248370"
           bash android/deps/build_ffmpeg.sh
 
+      - name: Validate native build inputs before Gradle
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEPS="android/deps/out"
+          for file in \
+            "$DEPS/lib/libSDL3.so" \
+            "$DEPS/lib/libshaderc_shared.so" \
+            "$DEPS/lib/libopus.a" \
+            "$DEPS/volk/volk.c" \
+            "$DEPS/include/vulkan/vulkan.h" \
+            "$DEPS/include/vma/vk_mem_alloc.h" \
+            "$DEPS/gen/python/libpymain.so" \
+            "$DEPS/gen/python/libpython3.14.so" \
+            "$DEPS/gen/zig/libzig.so" \
+            "$DEPS/gen/lib/libcapstone.so" \
+            "$DEPS/gen/lib/libunicorn.so" \
+            "$DEPS/gen/lib/liblz4.so"; do
+            if [[ ! -s "$file" ]]; then
+              echo "::error file=$file::Required Android native build input is missing or empty"
+              exit 1
+            fi
+          done
+          echo "All required arm64-v8a dependency outputs are present."
+
       - name: Build standard debug APK
         working-directory: android/botwrecompandroid
         run: |
