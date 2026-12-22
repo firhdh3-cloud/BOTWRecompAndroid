@@ -54,11 +54,12 @@ checks = {
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
-print(f"{len(checks) - len(failed)}/{len(checks)} Adreno 710 default checks passed")
-raise SystemExit(bool(failed))
 
 # Adreno 7xx shader compilation must leave CPU headroom for guest execution and
 # Vulkan translation. The explicit environment override remains available.
 vk_exec = (root / "runtime/nvn/vulkan/exec.c").read_text()
 assert 'vk_adreno_7xx(g_vk.props.deviceName)' in vk_exec
 assert 'if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;' in vk_exec
+
+print(f"{len(checks) - len(failed)}/{len(checks)} Adreno 710 default checks passed")
+raise SystemExit(bool(failed))
