@@ -57,6 +57,7 @@ jobs:
           python3 tools/test_menu_event_coalescing.py
           python3 tools/test_adreno710_async_queue.py
           python3 tools/test_i18n_ar.py
+          python3 tools/test_mod_zip_import.py
 
       - name: Build native Android dependencies
         run: |
