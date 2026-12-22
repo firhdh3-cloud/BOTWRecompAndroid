@@ -128,7 +128,7 @@ out.mkdir(parents=True, exist_ok=True)
 cfile = out / 'test_command_snapshot.c'
 cfile.write_text(prefix + helper + suffix)
 host = len(sys.argv) > 2 and sys.argv[2] == '--host'
-compiler_arg = Path(sys.argv[1])
+compiler_arg = Path(sys.argv[1].strip().strip('\\\"').strip("'"))
 if host:
     compiler = compiler_arg
     if compiler.is_dir():
