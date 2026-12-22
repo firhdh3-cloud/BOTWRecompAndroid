@@ -49,6 +49,15 @@ gfast_header = (root / "runtime/nvn/vulkan/gfast_win.h").read_text(encoding="utf
 assert "ranges[i].hi > full_reach" in gfast_header
 assert "if (!complete || k == 0)" in gfast_header
 
+# PR #741: render-pass compatibility must use the exact realized attachment-view format,
+# including fixed-format fallbacks and Android BC/ASTC-decoded views.
+textures = (root / "runtime/nvn/vulkan/textures.c").read_text(encoding="utf-8")
+vk_header = (root / "runtime/nvn/vulkan/vk.h").read_text(encoding="utf-8")
+assert "VkFormat vk_view_format(const NvnTexture *t, const TexBackend *b, const NvnTextureView *v)" in textures
+assert "return view_format(b->format, bc_vf, bc_am, b->aspect, b->fixed_fmt, b->view_alt, t, v, v != NULL, false);" in textures
+assert "VkFormat vk_view_format(const NvnTexture *t, const TexBackend *b, const NvnTextureView *v);" in vk_header
+assert "vf = vk_view_format(t, b, st.rt.has_cview[i] ? &st.rt.cview[i] : NULL);" in vk
+
 # PR #817: Turnip feedback copies remain opt-in.
 assert "snap_large = e && atoi(e) != 0;" in vk, "Turnip feedback copies must stay opt-in"
 
