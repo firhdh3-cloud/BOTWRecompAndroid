@@ -34,6 +34,10 @@ static inline int readback_to_guest(uint8_t *dst, const uint8_t *staging, Readba
                                     uint64_t guest_row, uint64_t guest_slice) {
     uint64_t span;
     if (!dst || !staging || !readback_guest_span(row_bytes, rows, slices, guest_row, guest_slice, &span)) return 0;
+    if (l.row < row_bytes || (rows && l.row > UINT64_MAX / rows)) return 0;
+    uint64_t staging_slice = l.row * rows;
+    if (l.slice < staging_slice || (slices && l.slice > UINT64_MAX / slices) ||
+        l.size < l.slice * slices) return 0;
     for (uint32_t z = 0; z < slices; z++)
         for (uint32_t y = 0; y < rows; y++)
             memcpy(dst + (uint64_t)z * guest_slice + (uint64_t)y * guest_row,
