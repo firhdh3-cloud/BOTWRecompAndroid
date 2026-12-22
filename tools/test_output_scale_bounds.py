@@ -11,6 +11,9 @@ checks = {
     "final scene scale has lower and upper bounds": "hs = fmin(fmax(hs, 0.1), MAX_TEX / SCENE_LINES);" in source,
     "scene texture cap remains enforced after aspect scaling": "double scap = fmin(MAX_TEX / (1920.0 * o->scene_sx), MAX_TEX / (1080.0 * o->scene_sy));" in source,
     "invalid display dimensions still return finite fallback": "if (!(dw > 0 && dh > 0 && isfinite(dw) && isfinite(dh)))" in source,
+    "invalid timestamps are ignored": "if (!isfinite(now) || now < 0) return;" in source,
+    "non-monotonic timestamps reset the sample window": "if (g_dyn_have_time && now <= g_last_t)" in source,
+    "dynamic downscale requires GPU evidence": "g_dyn_gpu_n * 4 >= g_dyn_n * 3" in source and "bool slow = avg_gpu >= 0 &&" in source,
 }
 for name, ok in checks.items():
     if not ok:
