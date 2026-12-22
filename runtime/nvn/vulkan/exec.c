@@ -2369,9 +2369,14 @@ static void start_workers(void) {
     // Mid-range Adreno 7xx phones have limited CPU headroom while the guest game,
     // Maxwell translation and Vulkan render thread are active. Keep background
     // pipeline compilation to two workers on this family to reduce frame-time
-    // contention; users can still A/B tune it with LARECOMP_SHADER_WORKERS.
+    // contention. Adreno 710 gets one worker: its Turnip driver can spend many
+    // seconds in vk-compile during a cold scene; serializing pipeline creation
+    // avoids overlapping driver compiler bursts on this 4+4 mid-range CPU.
+    // Users can still A/B tune the worker count with LARECOMP_SHADER_WORKERS.
     extern bool vk_adreno_7xx(const char *name);
-    if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;
+    int adreno_model = vk_backend_adreno_number(g_vk.props.deviceName);
+    if (adreno_model == 710 && n > 1) n = 1;
+    else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;
 #endif
     n = env_int_cached(&shader_workers_env, "LARECOMP_SHADER_WORKERS", n);
     if (n < 1) n = 1;
