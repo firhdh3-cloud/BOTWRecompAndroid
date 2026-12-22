@@ -34,6 +34,12 @@ enum { LANG_AUTO = 0, N_LANGUAGES = 15 };
 extern const char *const g_language_codes[N_LANGUAGES];  // what the game is told: "ja", "en-US", "es", ...
 extern const char *const g_language_names[N_LANGUAGES];  // for the menu ("Auto", "Japanese", ..., "Spanish")
 
+ // Android launcher language, independent of the game's in-game text language.
+enum { MENU_LANG_EN, MENU_LANG_AR, MENU_LANG_PT, MENU_LANG_ES, MENU_LANG_FR, MENU_LANG_DE, MENU_LANG_IT,
+       MENU_LANG_NL, MENU_LANG_RU, MENU_LANG_JA, MENU_LANG_KO, MENU_LANG_ZH_HANS, MENU_LANG_ZH_HANT, N_MENU_LANGUAGES };
+extern const char *const g_menu_language_codes[N_MENU_LANGUAGES];
+extern const char *const g_menu_language_names[N_MENU_LANGUAGES];
+
 enum { PAD_GYRO_AXES_REV = 2 };
 
 typedef struct {
@@ -151,6 +157,7 @@ typedef struct {
     bool vibration_phone;  // the phone's own motor where no controller has one (hle/input.c; off by default)
 #endif
     int language;        // LANG_AUTO or an index into g_language_codes: the game's text language
+    int menu_language;   // MENU_LANG_*: Android launcher/menu language; takes effect after app restart
     bool aspect_asked;   // the start screen's one-time "authentic 16:9 or unlocked?" question was answered
     bool menu_tip_seen;  // the start screen's one-time "how to open the menu" note was shown (first PLAY ever)
     char mods_off[512];  // game mods turned off (runtime/mods.c: their folder names, separated by '|')
