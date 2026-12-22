@@ -152,6 +152,8 @@ extern bool maxwell_cb1_opaque;
 extern bool maxwell_fast_minmax;
 // A vertex position with a NaN or an infinity in it moved out of the view before it is drawn (LARECOMP_FINITE_POSITION=1).
 extern bool maxwell_finite_position;
+// Optional conservative bound for indexed vertex CB3 reads (LARECOMP_CB_REACH=1).
+extern bool maxwell_cb_reach;
 // Debug: when translating the shader whose code starts at maxwell_dbg_code, output register
 // maxwell_dbg_reg as captured after the instruction at maxwell_dbg_pc (greyscale, all targets).
 extern const uint8_t *maxwell_dbg_code;
