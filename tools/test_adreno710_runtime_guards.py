@@ -72,6 +72,12 @@ checks = {
     "frame pacing exposes thermal state independently of the FPS cap":
         "bool framepace_thermal_hot(void);" in source("runtime/framepace.h")
         and "return atomic_load_explicit(&g_thermal_hot, memory_order_acquire) != 0;" in source("runtime/hle/framepace.c"),
+    "thermal pressure clears automatic boost history and queued beat demand":
+        "if (mode == 2 && framepace_thermal_hot()) boost = 0, win_n = win_miss = 0;" in gpu_floor
+        and "atomic_store_explicit(&beat_wanted, want, memory_order_relaxed);" in gpu_floor,
+    "explicit GPU floor On remains a deliberate override during thermal pressure":
+        "bool want = mode == 1 || (mode == 2 && boost);" in gpu_floor
+        and "if (mode == 2 && framepace_thermal_hot()) boost = 0" in gpu_floor,
     "automatic GPU boost requires measured GPU pressure":
         "gpu_ms >= ((double)period / 1000000.0) * 0.70" in gpu_floor
         and "bool miss = gpu_bound && dt > period + period / 8" in gpu_floor,
