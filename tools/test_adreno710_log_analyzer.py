@@ -34,6 +34,17 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", result)
         self.assertIn("GPU time is near the frame budget", result)
 
+    def test_parses_frame_pacing_trace(self):
+        log = (
+            "[pace-trace] n 100 one 100 late-only 24 work-over 8 forced30 0 "
+            "period 20.00 blocked 3.00 game 7.00 render 8.00 max 24.00 "
+            "avg-step 15.00 over 5 retry 4\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Frame pacing trace windows: 1; 100 frames, late-only 24, work-over 8", result)
+        self.assertIn("weighted period/blocked/game/render: 20.00 ms/3.00 ms/7.00 ms/8.00 ms", result)
+        self.assertIn("more single-step frames were late despite low measured work", result)
+
     def test_parses_worker_queue_spin_and_wait_windows(self):
         log = (
             "[jobq] initial worker spin: 750 us\\n"
