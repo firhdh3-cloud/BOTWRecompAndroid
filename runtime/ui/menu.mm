@@ -1248,9 +1248,9 @@ static void tab_about(void) {
         names[0] = autol;
         for (int i = 1; i < N_LANGUAGES; i++) names[i] = g_language_names[i];
         if (opt_choice("Language", &g_settings.language, names, N_LANGUAGES, 0,
-                       "The game's text language, as its own system setting, and the app's menus' too (Auto: the phone's). "
-                       "The game's text changes when the game restarts (Quit -> Title screen, then Play); the menus when "
-                       "the app starts again."))
+                       "The game's text language, as its own system setting (Auto: the phone's). "
+                       "The game's text changes when the game restarts (Quit -> Title screen, then Play). "
+                       "The app menu language is selected separately in Settings > Files."))
             settings_save();
     }
     opt_section("Controls");
