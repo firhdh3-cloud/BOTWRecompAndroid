@@ -11736,7 +11736,7 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
             uint64_t nonzero_words = 0;
             for (uint64_t k = 0; k + sizeof(uint32_t) <= readback_size; k += sizeof(uint32_t))
                 nonzero_words += ((const uint32_t *)out.ptr)[k / sizeof(uint32_t)] != 0;
-            LOG("[vk]   read back %llu staging bytes (%llu words nonzero), gpu_owned %d, aliased %d, level %d region %d %d %d %d %d %d\\n",
+            LOG("[vk]   read back %llu staging bytes (%llu words nonzero), gpu_owned %d, aliased %d, level %d region %d %d %d %d %d %d\n",
                 (unsigned long long)readback_size, (unsigned long long)nonzero_words, b->gpu_owned, t != (NvnTexture *)(uintptr_t)src->tex, level,
                 rg[0], rg[1], rg[2], rg[3], rg[4], rg[5]);
         }
