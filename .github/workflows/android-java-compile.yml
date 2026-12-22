@@ -63,10 +63,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build python3 python3-pip
 
+      - name: Cache Android native dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            android/deps/src
+            android/deps/out
+          key: android-deps-${{ runner.os }}-${{ hashFiles('android/deps/build_deps.sh', 'android/deps/sdl-aaudio-resume.patch') }}
+          restore-keys: |
+            android-deps-${{ runner.os }}-
+
       - name: Build Android native Java dependencies
         run: |
           export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
           export PYTHON=python3
+          export BUILD_JOBS=2
           bash android/deps/build_deps.sh
 
       - name: Compile Android native runtime only (does not assemble an APK)
