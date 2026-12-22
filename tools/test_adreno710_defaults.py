@@ -19,6 +19,12 @@ checks = {
     "GPU-pressure monitor uses sustained measured GPU load with hysteresis":
         "g_gpu_slow_windows >= 2" in scale and "g_gpu_good_windows >= 4" in scale
         and "avg_gpu > want * 0.82" in scale,
+    "GPU-pressure fallback expires when timestamps stay unavailable":
+        "g_gpu_unknown_windows >= 3" in scale
+        and "GPU timing unavailable: optional effects restored" in scale,
+    "GPU-pressure state resets when the 3D scene is idle":
+        "g_gpu_pressure = false;" in scale
+        and "g_gpu_slow_windows = g_gpu_good_windows = g_gpu_unknown_windows = 0;" in scale,
     "GPU-pressure monitoring remains active at fixed internal resolutions":
         "Monitor GPU pressure for every internal-resolution mode" in scale
         and "dyn_update(now, gpu_ms);" in scale

@@ -33,7 +33,7 @@ static double g_dyn_last_raise = -100;
 // GPU-pressure quality fallback: preserve the requested render resolution, but temporarily skip
 // expensive optional effects when measured GPU work repeatedly consumes the frame budget.
 static bool g_gpu_pressure;
-static int g_gpu_slow_windows, g_gpu_good_windows;
+static int g_gpu_slow_windows, g_gpu_good_windows, g_gpu_unknown_windows;
 
 static void dyn_update(double now, double gpu_ms) {
     // The caller uses a monotonic clock. Ignore invalid samples instead of allowing one bad timestamp
@@ -59,6 +59,11 @@ static void dyn_update(double now, double gpu_ms) {
     if (vk_scene_frame() + 4 < renderer_present_count()) {
         g_dyn_dt_sum = g_dyn_gpu_sum = 0;
         g_dyn_n = g_dyn_gpu_n = 0;
+#ifdef __ANDROID__
+        // Do not carry a stale GPU-pressure profile across menus/loading screens where the 3D scene is idle.
+        g_gpu_pressure = false;
+        g_gpu_slow_windows = g_gpu_good_windows = g_gpu_unknown_windows = 0;
+#endif
         return;
     }
     double want = framepace_on() && framepace_target() > 0 ? 1000.0 / framepace_target() : 1000.0 / 30;  // (ms a frame)
@@ -97,7 +102,17 @@ static void dyn_update(double now, double gpu_ms) {
     // Do not lower resolution to solve CPU-bound frames. When valid GPU timings show sustained
     // pressure, shed optional post-processing/foliage/shadow work instead. Two slow windows enable
     // the profile; four clear-headroom windows disable it to avoid flicker around the threshold.
-    if (avg_gpu >= 0) {
+    if (avg_gpu < 0) {
+        // Timestamp coverage can disappear temporarily on some drivers. Fail open after three full
+        // windows rather than leaving optional effects disabled forever on stale GPU evidence.
+        if (g_gpu_unknown_windows < 3) g_gpu_unknown_windows++;
+        g_gpu_slow_windows = g_gpu_good_windows = 0;
+        if (g_gpu_pressure && g_gpu_unknown_windows >= 3) {
+            g_gpu_pressure = false;
+            LOG("[gpu-profile] GPU timing unavailable: optional effects restored until valid timings return\n");
+        }
+    } else {
+        g_gpu_unknown_windows = 0;
         if (slow) {
             g_gpu_good_windows = 0;
             if (g_gpu_slow_windows < 2) g_gpu_slow_windows++;
