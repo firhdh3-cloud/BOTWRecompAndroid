@@ -65,5 +65,12 @@ assert 'if (adreno_model == 710 && n > 1) n = 1;' in vk_exec
 assert 'else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;' in vk_exec
 assert 'env_int_cached(&shader_workers_env, "LARECOMP_SHADER_WORKERS", n)' in vk_exec
 
+# A slow Turnip pipeline compile must never execute on Adreno 7xx's render thread.
+# Its first-use draw is bounded to 500 ms by default; explicit env overrides remain.
+assert 'vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000' in vk_exec
+assert 'bool adreno_7xx = vk_adreno_7xx(g_vk.props.deviceName);' in vk_exec
+assert '(!adreno_7xx &&' in vk_exec
+assert 'LARECOMP_INLINE_BUILDS' in vk_exec
+
 print(f"{len(checks) - len(failed)}/{len(checks)} Adreno 710 default checks passed")
 raise SystemExit(bool(failed))
