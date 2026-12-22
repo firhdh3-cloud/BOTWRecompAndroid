@@ -66,6 +66,12 @@ checks = {
         and "vk_texture_bytes(uint64_t *targets)" in textures,
 
     # GPU clock policy must not boost for CPU-bound or unknown-timestamp frames.
+    "automatic GPU clock floor backs off during thermal pressure":
+        "if (last_ns && mode == 2 && !framepace_thermal_hot())" in gpu_floor
+        and "if (mode == 2 && framepace_thermal_hot()) boost = 0" in gpu_floor,
+    "frame pacing exposes thermal state independently of the FPS cap":
+        "bool framepace_thermal_hot(void);" in source("runtime/framepace.h")
+        and "return atomic_load_explicit(&g_thermal_hot, memory_order_acquire) != 0;" in source("runtime/hle/framepace.c"),
     "automatic GPU boost requires measured GPU pressure":
         "gpu_ms >= ((double)period / 1000000.0) * 0.70" in gpu_floor
         and "bool miss = gpu_bound && dt > period + period / 8" in gpu_floor,
