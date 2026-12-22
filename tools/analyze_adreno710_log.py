@@ -147,7 +147,7 @@ def analyze(text: str) -> str:
         work_over = sum(r[3] for r in pace_trace)
         weighted = lambda index: sum(r[0] * r[index] for r in pace_trace) / frames if frames else 0.0
         out.append(f"Frame pacing trace windows: {len(pace_trace)}; {frames} frames, "
-                   f"late-only {late_only}, work-over {work_over}, forced-30 windows {sum(r[4] > 0 for r in pace_trace)}")
+                   f"late-only {late_only}, work-over {work_over}, forced-30 frames {sum(r[4] for r in pace_trace)}")
         out.append("  weighted period/blocked/game/render: " +
                    "/".join(fmt(weighted(i), " ms") for i in (5, 6, 7, 8)) +
                    f"; max work {max(r[9] for r in pace_trace):.2f} ms")
