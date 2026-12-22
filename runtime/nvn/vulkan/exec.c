@@ -1971,7 +1971,7 @@ static bool inline_builds_ok(void) {
     return v != 0;
 }
 
-static void build_done_wake(void) {static void build_done_wake(void) {
+static void build_done_wake(void) {
     pthread_mutex_lock(&build_done_lock);
     pthread_cond_broadcast(&build_done_cond);
     pthread_mutex_unlock(&build_done_lock);
