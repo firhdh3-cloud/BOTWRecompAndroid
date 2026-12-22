@@ -11675,6 +11675,20 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     if (!fi || !fi->bpb || fi->bpb == 3 || row % fi->bpb) return;
     TexBackend *b = vk_tex(t, false);
     bool depth16_pack = vk_depth16_wide(t->format, b->format);
+    // Validate and size the staging copy before recording commands or creating a temporary image.
+    // A rejected layout must not destroy an image that is still referenced by the command buffer.
+    if (!fi->bw || !fi->bh || rg[3] <= 0 || rg[4] <= 0 || rg[5] <= 0) return;
+    uint64_t wb64 = ((uint64_t)(uint32_t)rg[3] + fi->bw - 1) / fi->bw;
+    uint64_t hb64 = ((uint64_t)(uint32_t)rg[4] + fi->bh - 1) / fi->bh;
+    if (wb64 > UINT32_MAX / fi->bw || hb64 > UINT32_MAX / fi->bh) return;
+    uint32_t wb = (uint32_t)wb64, hb = (uint32_t)hb64, nz = (uint32_t)rg[5];
+    uint64_t packed_row = wb64 * (depth16_pack ? 4u : fi->bpb);
+    ReadbackLayout rl = readback_layout(packed_row, hb, nz);
+    uint64_t readback_size = rl.size;
+    if (!readback_size) {
+        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing layout\\n");
+        return;
+    }
     float tsx, tsy;
     renderer_texture_scale(t, &tsx, &tsy);
     VkCommandBuffer cb = vk_cmd();
@@ -11695,17 +11709,6 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
         vk_full_barrier(cb);
     }
     bool array = b->layers > 1 && b->depth == 1;
-    uint32_t nz = (uint32_t)rg[5];
-    uint32_t wb = ((uint32_t)rg[3] + fi->bw - 1) / fi->bw;
-    uint32_t hb = ((uint32_t)rg[4] + fi->bh - 1) / fi->bh;
-    uint64_t packed_row = (uint64_t)wb * (depth16_pack ? 4u : fi->bpb);
-    ReadbackLayout rl = readback_layout(packed_row, hb, nz);
-    uint64_t readback_size = rl.size;
-    if (!readback_size) {
-        if (small_mem) vmaDestroyImage(g_vk.vma, srcimg, small_mem);
-        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing layout\n");
-        return;
-    }
     VkSpan out = vk_readback(readback_size);
     VkBufferImageCopy c = {.bufferOffset = out.off, .bufferRowLength = wb * fi->bw,
                            .bufferImageHeight = hb * fi->bh,
