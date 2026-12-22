@@ -81,7 +81,7 @@
 {"Home button", "زر الشاشة الرئيسية"},
 {"How would you like to play?", "كيف تريد اللعب؟"},
 {"Import a mod folder", "استيراد مجلد تعديل"},
-{"استيراد أرشيف تعديل", "استيراد تعديل مضغوط بصيغة زيب أو 7z"},
+{"Import a mod archive", "استيراد أرشيف تعديل"},
 {"ZIP, 7z, TAR or TAR.GZ mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "اختر أرشيفاً بصيغة زيب أو 7z أو تار أو تار مضغوط بجي زيب يحتوي على موارد اللعبة أو ملفات التنفيذ المتوافقة مع إصدار سويتش؛ مثل تعديل إظهار بذور الكوروك إذا كان معداً لهذه النسخة. سيفك التطبيق ضغطه ويستورد الملفات بأمان."},
 {"Import cancelled.", "تم إلغاء الاستيراد."},
 {"Import failed: %s", "فشل الاستيراد: %s"},
