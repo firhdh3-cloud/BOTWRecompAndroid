@@ -11701,6 +11701,11 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     uint64_t packed_row = (uint64_t)wb * (depth16_pack ? 4u : fi->bpb);
     ReadbackLayout rl = readback_layout(packed_row, hb, nz);
     uint64_t readback_size = rl.size;
+    if (!readback_size) {
+        if (small_mem) vmaDestroyImage(g_vk.vma, srcimg, small_mem);
+        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing layout\n");
+        return;
+    }
     VkSpan out = vk_readback(readback_size);
     VkBufferImageCopy c = {.bufferOffset = out.off, .bufferRowLength = wb * fi->bw,
                            .bufferImageHeight = hb * fi->bh,
