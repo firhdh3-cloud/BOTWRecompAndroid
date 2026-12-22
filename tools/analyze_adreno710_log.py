@@ -9,7 +9,7 @@ from pathlib import Path
 
 FLOAT = r"(-?\d+(?:\.\d+)?)"
 PACE_RE = re.compile(
-    rf"\[pace\] period {FLOAT} blocked {FLOAT} busy {FLOAT} exec {FLOAT} tex {FLOAT}"
+    rf"\[pace\] period {FLOAT} blocked {FLOAT} busy {FLOAT} ms exec {FLOAT} tex {FLOAT}"
     rf"(?: interval (-?\d+) slow (-?\d+) game {FLOAT} render {FLOAT} gpu {FLOAT} ab (-?\d+))?"
 )
 TEXTURE_RE = re.compile(
