@@ -121,3 +121,19 @@ for token in ('"Grass"', '"Bicubic, sharpened"',
     assert token in arabic, f"Missing Arabic translation entry: {token}"
 
 print("Compatible upstream 0.9.0 features are present and persisted; Arabic UI strings are present.")
+
+# PR #757: conservative, opt-in indexed vertex CB3 reach analysis.
+cb_reach = (root / "runtime/nvn/maxwell/cbuf_reach.inc").read_text(encoding="utf-8")
+cb_test = (root / "tools/test_cb_reach.c").read_text(encoding="utf-8")
+shader_h = (root / "runtime/nvn/maxwell/shader.h").read_text(encoding="utf-8")
+meta_h = (root / "runtime/nvn/vulkan/shader_meta_cache.h").read_text(encoding="utf-8")
+translate_c = (root / "runtime/nvn/maxwell/translate.c").read_text(encoding="utf-8")
+assert 'trans_cb_reach = reach && !strcmp(reach, "1");' in vk
+assert "MW_TF_CB_REACH         = 1u << 25" in meta_h
+assert "maxwell_cb_reach = (vs_tf & MW_TF_CB_REACH) != 0;" in vk
+assert "if (!ok || (whole & (1u << 3)) || !reach[3]) return;" in cb_reach
+assert "end <= 8192 && stage == STAGE_VERTEX && maxwell_cb_reach" in translate_c
+assert "extern bool maxwell_cb_reach;" in shader_h
+for token in ("known bound plus an unknown index", "65536", "0xe24000000100000f", "check(false"):
+    assert token in cb_test
+assert "bit <= 25" in (root / "tools/test_shader_meta_cache.c").read_text(encoding="utf-8")
