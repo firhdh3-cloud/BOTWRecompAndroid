@@ -155,7 +155,7 @@ int main(void) {
     vk_var = vkey; vk_var.perf = MW_PERF_IPA | MW_PERF_VSTRIM;
     assert_key_differs_vs(blob_a, cmax, const_sz, STAGE_VERTEX, &vk_var, tf, 0x100000000ull, 0x80000000ull, TEST_BUILD_ID, h1a, h2a);
 
-    for (unsigned bit = 0; bit <= 24; bit++)
+    for (unsigned bit = 0; bit <= 25; bit++)
         assert_key_differs_vs(blob_a, cmax, const_sz, STAGE_VERTEX, &vkey, tf ^ (1u << bit), 0x100000000ull, 0x80000000ull, TEST_BUILD_ID, h1a, h2a);
 
     // Fragment ShaderKey fields
