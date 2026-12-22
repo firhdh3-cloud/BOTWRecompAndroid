@@ -7,17 +7,19 @@ browser.
 
 ## Build steps
 
-1. Open the repository on GitHub and switch to
+1. Open the repository on GitHub from your phone.
+2. The workflow is configured to start automatically when this branch receives a commit:
    `contrib/adreno710-launcher-arabic-only`. Do not switch to or push to `main`.
-2. Open **Actions**.
-3. Select **Build Android APK (phone-friendly)**.
-4. Tap **Run workflow**, make sure the branch selector is
-   `contrib/adreno710-launcher-arabic-only`, then tap the green **Run workflow** button.
-5. Open the new run and wait for every build step to finish with a green check.
-6. In the run's **Artifacts** section, download
+3. Open **Actions**, then open the run named **Build Android APK (phone-friendly)** for the latest branch commit.
+4. Wait for the build job to finish. A usable APK is produced only if the job is green.
+5. In the run's **Artifacts** section, download
    `BOTWRecompAndroid-Adreno710-standard-debug`.
-7. Extract the downloaded ZIP using the phone's Files app. The APK is inside it.
-8. Tap the APK and allow installation from this source if Android asks. Install it.
+6. Extract the downloaded ZIP using the phone's Files app. The APK is inside it.
+7. Tap the APK and allow installation from this source if Android asks. Install it.
+
+The workflow also declares a manual **Run workflow** trigger. GitHub may expose that control
+only when the workflow file is present on the repository's default branch; the automatic
+branch-push trigger avoids needing to modify `main`.
 
 ## Build options
 
