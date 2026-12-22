@@ -64,10 +64,8 @@ for name, value in arabic_resources.items():
 
 settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
-assert 'strcmp(loc[0]->language, "ar")' in settings_source, "Arabic app locale override is missing"
-arabic_override = settings_source.index('if (arabic) return lang = "ar";')
-game_language_choice = settings_source.index("chosen > LANG_AUTO && chosen < N_LANGUAGES")
-assert arabic_override < game_language_choice, "Arabic app locale must override launcher language without changing the game language"
+assert 'lang = "en";  // LANG_AUTO does not make the launcher follow the phone\'s system language.' in settings_source, "English must be the default launcher language"
+assert "chosen > LANG_AUTO && chosen < N_LANGUAGES" in settings_source, "Explicit game-language selection must still select a matching launcher translation"
 assert "const char *settings_language(void)" in settings_source, "game text language selection must remain separate from launcher locale"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
 assert "for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar" in ui_source, "Arabic presentation-form glyphs are not included in the font atlas"
