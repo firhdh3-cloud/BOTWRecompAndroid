@@ -90,6 +90,8 @@ assert "((vk_low_ram() || adreno_7xx_compact_memory()) ? 2 : 4)" in vk_exec
 assert "transient_size_aware = vk_low_ram() || adreno_7xx_compact_memory() || mali_trim;" in vk_exec
 assert "size-aware transient ring trim enabled" in vk_exec
 assert ".out_lines = OUT_AUTO," in settings
+assert "return total_kb && total_kb < 4L * 1024 * 1024;" in vk_exec
+assert 'set = g_settings.low_ram;' in vk_exec
 
 # A slow Turnip pipeline compile must never execute on Adreno 7xx's render thread.
 # Its first-use draw is bounded to 500 ms by default; explicit env overrides remain.
