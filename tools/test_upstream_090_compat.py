@@ -68,7 +68,7 @@ assert "readback_to_guest((uint8_t *)(uintptr_t)dst, out.ptr, rl" in vk
 assert "uint64_t)z * rl.slice" in vk and "uint64_t)y * rl.row" in vk
 assert "typedef struct { uint64_t row, slice, size; } ReadbackLayout;" in copy_layout
 assert "guest_row" in copy_layout and "guest_slice" in copy_layout
-assert "guest strides and padding preserved" in copy_test
+assert "guest strides, padding, and overflow guards passed" in copy_test
 assert "row_bytes > UINT64_MAX / rows" in copy_layout
 assert "slice > UINT64_MAX / slices" in copy_layout
 assert "if (!readback_size)" in vk
