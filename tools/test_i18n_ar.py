@@ -51,7 +51,7 @@ for hardware_name in ("Adreno", "Snapdragon", "Qualcomm", "Turnip", "Mesa", "Mal
     assert hardware_name in launcher, f"Missing Arabic hardware-name mapping: {hardware_name}"
 locale_root = ET.parse(root / "android/botwrecompandroid/app/src/main/res/xml/locales_config.xml").getroot()
 locales = {node.attrib.get("{http://schemas.android.com/apk/res/android}name") for node in locale_root.findall("locale")}
-assert "ar" in locales, "Arabic is missing from Android's per-app language list"
+assert locales == {"ar"}, "Arabic must be the only Android per-app language"
 
 base_xml = ET.parse(root / "android/botwrecompandroid/app/src/main/res/values/strings.xml").getroot()
 arabic_xml = ET.parse(root / "android/botwrecompandroid/app/src/main/res/values-ar/strings.xml").getroot()
@@ -64,8 +64,8 @@ for name, value in arabic_resources.items():
 
 settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
-assert 'lang = "en";  // LANG_AUTO does not make the launcher follow the phone\'s system language.' in settings_source, "English must be the default launcher language"
-assert "chosen > LANG_AUTO && chosen < N_LANGUAGES" in settings_source, "Explicit game-language selection must still select a matching launcher translation"
+assert 'return "ar";' in settings_source, "Android launcher menus must be Arabic-only"
+assert 'return "en";' in settings_source, "Non-Android launcher language must remain English"
 assert "const char *settings_language(void)" in settings_source, "game text language selection must remain separate from launcher locale"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
 assert "for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar" in ui_source, "Arabic presentation-form glyphs are not included in the font atlas"
