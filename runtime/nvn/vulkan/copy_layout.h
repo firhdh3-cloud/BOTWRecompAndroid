@@ -13,13 +13,32 @@ static inline ReadbackLayout readback_layout(uint64_t row_bytes, uint32_t rows, 
     return (ReadbackLayout){row_bytes, slice, slice * slices};
 }
 
-static inline void readback_to_guest(uint8_t *dst, const uint8_t *staging, ReadbackLayout l,
-                                     uint64_t row_bytes, uint32_t rows, uint32_t slices,
-                                     uint64_t guest_row, uint64_t guest_slice) {
+// Validate the last byte touched by a strided guest copy before any pointer arithmetic.
+static inline int readback_guest_span(uint64_t row_bytes, uint32_t rows, uint32_t slices,
+                                      uint64_t guest_row, uint64_t guest_slice, uint64_t *span) {
+    if (!span || !row_bytes || !rows || !slices || guest_row < row_bytes) return 0;
+    uint64_t row_offset = 0;
+    if (rows > 1) {
+        if (guest_row > (UINT64_MAX - row_bytes) / (rows - 1)) return 0;
+        row_offset = (uint64_t)(rows - 1) * guest_row;
+    }
+    uint64_t row_span = row_offset + row_bytes;
+    if (slices > 1 && guest_slice < row_span) return 0;
+    if (slices > 1 && guest_slice > (UINT64_MAX - row_span) / (slices - 1)) return 0;
+    *span = (uint64_t)(slices - 1) * guest_slice + row_span;
+    return 1;
+}
+
+static inline int readback_to_guest(uint8_t *dst, const uint8_t *staging, ReadbackLayout l,
+                                    uint64_t row_bytes, uint32_t rows, uint32_t slices,
+                                    uint64_t guest_row, uint64_t guest_slice) {
+    uint64_t span;
+    if (!dst || !staging || !readback_guest_span(row_bytes, rows, slices, guest_row, guest_slice, &span)) return 0;
     for (uint32_t z = 0; z < slices; z++)
         for (uint32_t y = 0; y < rows; y++)
             memcpy(dst + (uint64_t)z * guest_slice + (uint64_t)y * guest_row,
                    staging + (uint64_t)z * l.slice + (uint64_t)y * l.row, row_bytes);
+    return 1;
 }
 
 // Texture-to-texture copies: NVN z/depth addresses 3D slices or array layers.
