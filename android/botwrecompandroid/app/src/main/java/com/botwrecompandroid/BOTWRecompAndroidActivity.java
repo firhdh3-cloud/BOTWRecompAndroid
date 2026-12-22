@@ -2385,8 +2385,25 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 if (c != null && c.moveToFirst() && c.getString(0) != null) archiveName = c.getString(0);
             }
             String lowerArchive = archiveName.toLowerCase(java.util.Locale.ROOT);
-            if (lowerArchive.endsWith(".pchtxt"))
-                throw new IOException("ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. استخدم تعديلاً متوافقاً يحتوي على مجلد موارد اللعبة أو ملفات التنفيذ.");
+            if (lowerArchive.endsWith(".pchtxt")) {
+                if (!unpacked.mkdirs()) throw new IOException("تعذر إنشاء مجلد مؤقت.");
+                File patchDir = new File(unpacked, "exefs");
+                if (!patchDir.mkdirs()) throw new IOException("تعذر إنشاء مجلد ملفات التصحيح.");
+                String patchName = archiveName.replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_");
+                if (patchName.isEmpty() || patchName.startsWith(".")) patchName = "patch.pchtxt";
+                File patchFile = new File(patchDir, patchName);
+                long copied = 0;
+                try (InputStream in = getContentResolver().openInputStream(uri);
+                     OutputStream out = new FileOutputStream(patchFile)) {
+                    if (in == null) throw new IOException("تعذر فتح ملف PCHTXT.");
+                    byte[] buffer = new byte[16384];
+                    for (int n; (n = in.read(buffer)) > 0;) {
+                        copied += n;
+                        if (copied > (4L << 20)) throw new IOException("ملف PCHTXT أكبر من الحد المسموح (4 ميجابايت).");
+                        out.write(buffer, 0, n);
+                    }
+                }
+            } else {
             boolean rarArchive = lowerArchive.endsWith(".rar");
             boolean zipArchive = lowerArchive.endsWith(".zip");
             boolean sevenZipArchive = lowerArchive.endsWith(".7z");
@@ -2449,9 +2466,10 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                     }
                 }
             }
+            }
             File mod = findZipModRoot(unpacked, 0, new int[] {5000});
             if (mod == null) throw new IOException("لم يتم العثور على مجلد موارد اللعبة أو ملفات التنفيذ داخل الأرشيف.");
-            String name = archiveName.replaceFirst("(?i)\\.(zip|7z|rar|tar|tar\\.gz|tgz)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_").trim();
+            String name = archiveName.replaceFirst("(?i)\\.(zip|7z|rar|tar|tar\\.gz|tgz|pchtxt)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_").trim();
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
