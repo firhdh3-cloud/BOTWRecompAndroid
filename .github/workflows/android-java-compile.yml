@@ -69,6 +69,7 @@ jobs:
           path: |
             android/deps/src
             android/deps/out
+            android/deps/work
           key: android-deps-${{ runner.os }}-${{ hashFiles('android/deps/build_deps.sh', 'android/deps/sdl-aaudio-resume.patch') }}
           restore-keys: |
             android-deps-${{ runner.os }}-
