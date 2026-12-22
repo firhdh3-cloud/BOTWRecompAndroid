@@ -729,7 +729,7 @@
 {"Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.", "اختر أرشيف زيب أو 7z، أو مجلد تعديل مفكوك الضغط، أو ملف تعديل بي سي إم إل بصيغة بي إن بي."},
 {"Could not open the archive picker.", "تعذر فتح نافذة اختيار الملف المضغوط."},
 
-{"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, BCML BNP files, and IPSwitch PCHTXT code patches for a matching NSO build ID. Wii U/Cemu packs are not compatible.", "يدعم الاستيراد مجلدات التعديلات بعد فك ضغطها، وأرشيفات ZIP و7z وRAR وTAR وTAR.GZ، وملفات بي إن بي من بي سي إم إل، وتصحيحات بي سي إتش تي إكس تي القياسية عندما يطابق معرّف NSO إصدار اللعبة. لا يدعم حزم وي يو وسيمو."},
+{"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, BCML BNP files, and IPSwitch PCHTXT code patches for a matching NSO build ID. Wii U/Cemu packs are not compatible.", "يدعم الاستيراد مجلدات التعديلات بعد فك ضغطها، وأرشيفات زيب و7z ورار وتار وتار المضغوط بجي زيب، وملفات بي إن بي من بي سي إم إل، وتصحيحات بي سي إتش تي إكس تي القياسية عندما يطابق معرّف وحدة التنفيذ إصدار اللعبة. لا يدعم حزم وي يو وسيمو."},
 {"App language", "لغة التطبيق"},
 {"Menu language", "لغة القوائم"},
 {"Arabic", "العربية"},
