@@ -7,8 +7,10 @@
 typedef struct { uint64_t row, slice, size; } ReadbackLayout;
 
 static inline ReadbackLayout readback_layout(uint64_t row_bytes, uint32_t rows, uint32_t slices) {
-    ReadbackLayout l = {row_bytes, row_bytes * rows, row_bytes * rows * slices};
-    return l;
+    if (rows && row_bytes > UINT64_MAX / rows) return (ReadbackLayout){0};
+    uint64_t slice = row_bytes * rows;
+    if (slices && slice > UINT64_MAX / slices) return (ReadbackLayout){0};
+    return (ReadbackLayout){row_bytes, slice, slice * slices};
 }
 
 static inline void readback_to_guest(uint8_t *dst, const uint8_t *staging, ReadbackLayout l,
