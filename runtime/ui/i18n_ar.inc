@@ -731,3 +731,6 @@
 {"Could not open the archive picker.", "تعذر فتح نافذة اختيار الملف المضغوط."},
 
 {"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, and BCML BNP files. PCHTXT code patches and Wii U/Cemu packs are not compatible with this Android recompiler.", "يدعم الاستيراد مجلدات التعديلات بعد فك ضغطها، وأرشيفات زيب و7z ورار وتار وتار المضغوط بجي زيب، وملفات بي إن بي الخاصة ببي سي إم إل. أما تصحيحات بي سي إتش تي إكس تي وحزم وي يو وسيمو فلا يدعمها هذا المشغل."},
+{"App language", "لغة التطبيق"},
+{"Menu language", "لغة القوائم"},
+{"Arabic", "العربية"},
