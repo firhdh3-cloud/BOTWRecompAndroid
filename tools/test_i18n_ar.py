@@ -36,6 +36,12 @@ for key, value in arabic:
 assert not bad, "printf placeholder mismatch: " + repr(bad)
 
 assert any("\u0627" <= ch <= "\u064a" for _, value in arabic for ch in value), "Arabic text missing"
+# Hardware and platform names must be Arabic in visible translations.
+visible_values = [value for _, value in arabic if not any(token in value for token in ("/", ".dll", ".txt", ".sav", ".bfttf", ".ttf", "botwcoop://"))]
+for brand in ("Snapdragon", "Adreno", "Qualcomm", "Vulkan", "Turnip", "Mesa", "Nintendo", "Switch", "Android", "GPU", "CPU", "RAM", "DLC", "Cemu", "Yuzu", "Ryujinx"):
+    assert not any(brand in value for value in visible_values), f"Untranslated technical name in Arabic UI: {brand}"
+theme = (root / "runtime/ui/ui_theme.mm").read_text(encoding="utf-8")
+assert "if (i18n_is_rtl()) fs *= 1.24f;" in theme, "Arabic launcher font size boost is missing"
 locale_root = ET.parse(root / "android/botwrecompandroid/app/src/main/res/xml/locales_config.xml").getroot()
 locales = {node.attrib.get("{http://schemas.android.com/apk/res/android}name") for node in locale_root.findall("locale")}
 assert "ar" in locales, "Arabic is missing from Android's per-app language list"
