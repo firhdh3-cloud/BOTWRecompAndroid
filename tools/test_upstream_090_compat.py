@@ -24,6 +24,10 @@ for token in ("bicubic", "bicubic_sharp", "touch_lock_toggle", "touch_run_toggle
               "touch_auto_run", "touch_dpad", "touch_hide_events", "touch_ride",
               "dynamic_min", "grass"):
     assert token in settings_c, f"Setting is not persisted: {token}"
+# Resolution choices are represented by the numeric output field, not by
+# hard-coded textual labels in the settings parser/writer.
+assert 'else if (!strcmp(key, "output"))' in settings_c
+assert 'fprintf(f, "output = %d\\n", g_settings.out_lines)' in settings_c
 for token in ("Grass", "Bicubic", "1440p", "810p", "630p",
               "Lowest dynamic resolution", "Power draw"):
     assert token in menu, f"Missing 0.9.0 menu option: {token}"
