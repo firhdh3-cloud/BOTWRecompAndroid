@@ -973,7 +973,7 @@ static void tab_display(void) {
                          : tr("Auto: 1080p on screens with more lines than that, where it costs the GPU the most; the "
                               "screen's own on the others."));
 #ifdef __ANDROID__
-        enum { OUT_DEFAULT = 0 };  // (Auto: settings.c)
+        enum { OUT_DEFAULT = 3 };  // (1080p: Adreno 710 900p scene floor; settings.c)
 #else
         enum { OUT_DEFAULT = 1 };
 #endif
