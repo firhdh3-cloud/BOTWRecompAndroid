@@ -34,6 +34,6 @@ assert "static uint8_t *snap_pool[4];" in async_c
 assert "snap_npool < (int)(sizeof snap_pool / sizeof *snap_pool)" in async_c
 assert "snap_hint = need >= SNAP_KEEP_MAX - SNAP_KEEP_MAX / 4 ? SNAP_KEEP_MAX : need + need / 4;" in async_c
 assert "if (want > SIZE_MAX - SNAP_HDR)" in async_c
-assert "if (!h) FATAL(\"[vk] out of memory for a command list copy\\n\");" in async_c
+assert 'if (!h) FATAL("vk: out of memory for a command list copy\\n");' in async_c
 
 print("Vulkan async queue backpressure checks passed")
