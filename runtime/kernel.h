@@ -38,6 +38,9 @@ struct KThread {
     uint32_t wait_tag, wait_result;
     KThread *wnext;
     KThread *snext;        // in WaitSynchronization (g_syncwaiters)
+    KObject *sync_objs[8]; // handles this thread waits on (g_klock; avoids unrelated wakeups)
+    int sync_nobjs;
+    bool sync_overflow;
     pthread_cond_t cond;   // each thread sleeps on its own condition; wakers signal it directly
     // in-place reboot (kernel_stop_threads): thread_main's setjmp point, where the thread unwinds to and ends
     jmp_buf unwind;
