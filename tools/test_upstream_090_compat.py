@@ -71,8 +71,11 @@ assert "guest_row" in copy_layout and "guest_slice" in copy_layout
 assert "guest strides, padding, overflow, and copy slices passed" in copy_test
 assert "row_bytes > UINT64_MAX / rows" in copy_layout
 assert "slice > UINT64_MAX / slices" in copy_layout
-assert "if (!readback_size)" in vk
-assert "invalid or overflowing layout" in vk
+assert "!readback_size || !readback_guest_span(guest_row_bytes, hb, nz, row, img, &guest_span)" in vk
+assert "guest_span > UINTPTR_MAX" in vk
+assert "invalid or overflowing guest layout" in vk
+assert "readback_guest_span" in copy_layout
+assert "return 0;" in copy_layout
 assert "overflow, and copy slices passed" in copy_test
 assert "copy_slice_count" in copy_layout and "copy_slice(" in copy_layout
 assert "if (depth < 0 || z0 < 0" in copy_layout
