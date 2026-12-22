@@ -8,6 +8,7 @@ on:
     paths:
       - "android/botwrecompandroid/**"
       - "android/deps/**"
+      - "runtime/**"
       - "runtime/settings.c"
       - "runtime/framepace.h"
       - "runtime/hle/framepace.c"
