@@ -8,10 +8,10 @@ menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
 scale = (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
 
 checks = {
-    "Android output defaults to 1080 lines, so the 900p scene floor is meaningful":
-        ".out_lines = 1080," in settings,
-    "resetting Output resolution in the Android menu selects 1080p":
-        "enum { OUT_DEFAULT = 3 };  // (1080p: Adreno 710 900p scene floor; settings.c)" in menu,
+    "Android output defaults to device-aware Auto while explicit 1080p remains supported":
+        ".out_lines = OUT_AUTO," in settings and "1440p" in menu,
+    "resetting Output resolution in the Android menu selects device-aware Auto":
+        "enum { OUT_DEFAULT = 0 };  // (Auto: 720p on low-RAM phones, 1080p otherwise; settings.c)" in menu,
     "fresh settings keep Dynamic at least 85% of the 1080-line output":
         ".dyn_min = 85," in settings,
     "resetting the dynamic floor in the menu uses the same 85% default":
@@ -24,8 +24,8 @@ checks = {
         "bool gpu_coverage = g_dyn_gpu_n * 4 >= g_dyn_n * 3;" in scale,
     "missing GPU timestamps must not be treated as a GPU bottleneck":
         "double avg_gpu = gpu_coverage ? g_dyn_gpu_sum / g_dyn_gpu_n : -1;" in scale and "bool slow = avg_gpu >= 0 &&" in scale,
-    "the 1080p output maps to 1.2x the game's 900-line scene before the 85% floor":
-        "hs = h * 1080.0 / SCENE_LINES;" in scale and "double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;" in scale,
+    "Auto output chooses 720 lines when RAM saving is active and 1080 otherwise":
+        "double auto_lines = vk_low_ram() ? 720 : 1080;" in scale,
     "the 85% dynamic floor produces 918 internal scene lines (not 765)":
         900 * (1080 / 900) * 0.85 >= 900,
 }
