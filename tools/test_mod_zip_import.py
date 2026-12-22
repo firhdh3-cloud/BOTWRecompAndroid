@@ -66,7 +66,7 @@ for marker in required_java:
 assert "static void import_mod_archive(void)" in ui
 assert "g_busy = called;" in ui
 assert "import_mod_archive();" in ui
-assert "Import a ZIP / 7z mod" in ui
+assert "Import a mod archive or PCHTXT file" in ui
 assert "RAR, TAR or TAR.GZ" in ui
 assert "Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives" in ui
 assert "ZIP, 7z, RAR, TAR or TAR.GZ mods" in ui
