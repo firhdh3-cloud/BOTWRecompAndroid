@@ -324,8 +324,8 @@ extern "C" void mods_tab_draw(float scale) {
     if (ui::button("Import a mod folder", ui::B_PRIMARY, ui::I_NONE, false, busy)) import_mod(false);
     ui::actions_next("Import a .bnp file (BCML)", ui::B_SECONDARY);
     if (ui::button("Import a .bnp file (BCML)", ui::B_SECONDARY, ui::I_NONE, false, busy)) import_mod(true);
-    ui::actions_next("Import a ZIP / 7z mod", ui::B_SECONDARY);
-    if (ui::button("Import a ZIP / 7z mod", ui::B_SECONDARY, ui::I_NONE, false, busy)) import_mod_archive();
+    ui::actions_next("Import a mod archive or PCHTXT file", ui::B_SECONDARY);
+    if (ui::button("Import a mod archive or PCHTXT file", ui::B_SECONDARY, ui::I_NONE, false, busy)) import_mod_archive();
     ui::actions_end();
     // its explanation, a short help line under the button
     ImGui::Dummy(ImVec2(0, 12 * ui::k));
