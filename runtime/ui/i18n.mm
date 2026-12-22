@@ -403,7 +403,8 @@ void i18n_merge_fonts(ImFontAtlas *atlas, float size_px) {
             cfg.OversampleH = 1;
             cfg.OversampleV = 1;
             cfg.PixelSnapH = true;
-            atlas->AddFontFromFileTTF(path, size_px * 0.68f, &cfg, ranges);
+            // Arabic glyphs were visibly undersized when merged into the Latin face; keep their cap height aligned.
+            atlas->AddFontFromFileTTF(path, size_px * 0.92f, &cfg, ranges);
         }
     }
     for (int script : {SCRIPT_CJK, SCRIPT_CYR}) {  // (a letter in both: the first font's)
