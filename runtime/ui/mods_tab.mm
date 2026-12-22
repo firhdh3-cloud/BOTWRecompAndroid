@@ -288,6 +288,25 @@ extern "C" void mods_tab_draw(float scale) {
     if (ui::button("Import a mod folder", ui::B_PRIMARY, ui::I_NONE, false, busy)) import_mod(false);
     ui::actions_next("Import a .bnp file (BCML)", ui::B_SECONDARY);
     if (ui::button("Import a .bnp file (BCML)", ui::B_SECONDARY, ui::I_NONE, false, busy)) import_mod(true);
+    ui::actions_next("Import a ZIP mod", ui::B_SECONDARY);
+    if (ui::button("Import a ZIP mod", ui::B_SECONDARY, ui::I_NONE, false, busy)) {
+        JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+        jobject act = (jobject)SDL_GetAndroidActivity();
+        if (env && act) {
+            jclass c = env->GetObjectClass(act);
+            jmethodID method = env->GetStaticMethodID(c, "importModArchive", "(Ljava/lang/String;)V");
+            if (method) {
+                char dir[1200];
+                snprintf(dir, sizeof dir, "%s/mods", rt_data_root());
+                jstring d = env->NewStringUTF(dir);
+                env->CallStaticVoidMethod(c, method, d);
+                env->DeleteLocalRef(d);
+            }
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(c);
+            env->DeleteLocalRef(act);
+        }
+    }
     ui::actions_end();
     // its explanation, a short help line under the button
     ImGui::Dummy(ImVec2(0, 12 * ui::k));
@@ -296,6 +315,9 @@ extern "C" void mods_tab_draw(float scale) {
                               "ZIP / RAR): it is copied into the app, for the game version running now.");
         float w = ImGui::GetContentRegionAvail().x;
         float h = ui::text(ImGui::GetWindowDrawList(), ui::F_HELP, ImGui::GetCursorScreenPos(), ui::col::text_secondary, help, w, 1.5f);
+        ImGui::Dummy(ImVec2(w, h + 8 * ui::k));
+        help = tr("ZIP mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.");
+        h = ui::text(ImGui::GetWindowDrawList(), ui::F_HELP, ImGui::GetCursorScreenPos(), ui::col::text_secondary, help, w, 1.5f);
         ImGui::Dummy(ImVec2(w, h + 8 * ui::k));
         help = tr("BCML mods (.bnp files, made for the Switch): pick the .bnp file. Its changes are merged with your game "
                   "files when the game starts; the first start after importing takes a few seconds more.");
