@@ -140,7 +140,7 @@ jobs:
           EXPECTED_ID="com.botwrecomp.android"
           ACTUAL_ID="$(apkanalyzer manifest application-id "$APK")"
           test "$ACTUAL_ID" = "$EXPECTED_ID"
-          apksigner verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$APK"
           mkdir -p build-reports
           sha256sum "$APK" > build-reports/SHA256SUMS.txt
           {
