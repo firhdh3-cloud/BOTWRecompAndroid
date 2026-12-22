@@ -80,5 +80,14 @@ assert "if (++entries > 50000)" in seven
 assert "(1ULL << 30) - total_size" in seven
 assert "استيراد تعديل مضغوط" in ar
 assert "بي سي إتش تي إكس تي" in ar
+codemods = (root / "runtime/codemods.c").read_text()
+for marker in (
+    "pchtxt_convert", "@nsobid-", "@flag ", "@enabled", "@disabled", "@stop",
+    "offset_shift", "IPS32", "pchtxt_make_ips", "PCHTXT NSO build ID does not match",
+    "pchtxt_suffix(f)", "codemods_apply_ips",
+):
+    assert marker in codemods, f"PCHTXT code-patch support is missing: {marker}"
+assert 'patchDir = new File(unpacked, "exefs")' in java
+assert "4L << 20" in java
 assert "bnp_7z_extract" in seven
 print("Android mod import checks: ZIP, 7z, RAR, TAR/TAR.GZ, GNU long names, PAX local path/size metadata, metadata bounds, traversal/link/encryption protection, 1 GB and entry-count limits, Switch folder discovery, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
