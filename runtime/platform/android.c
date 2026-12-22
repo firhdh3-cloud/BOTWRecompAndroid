@@ -1185,11 +1185,11 @@ static void uclamp_min_thread(void) {
 // The Vulkan render thread does not run the game's job system, so it can use the fastest CPU cluster without
 // pinning or serializing the guest workers. On heterogeneous phones the scheduler may otherwise leave command
 // translation on a LITTLE core while the game thread runs on a big core (90 ms world translation on a Snapdragon
-// 695 was observed). Default on: use the fastest cores allowed to this app; LARECOMP_RENDER_BIG=0 opts out.
+// 695 was observed). Opt-in only: set LARECOMP_RENDER_BIG=1 after device-specific A/B testing.
 // Intersect with the app's cpuset: including an unavailable CPU in sched_setaffinity would reject the whole mask.
 void plat_render_thread_pin(void) {
     const char *e = getenv("LARECOMP_RENDER_BIG");
-    if (e && !atoi(e)) return;
+    if (!e || !atoi(e)) return;
     cpu_set_t allowed, set;
     if (sched_getaffinity(0, sizeof allowed, &allowed)) return;
     long best = 0, mhz[CPU_SETSIZE] = {0};
