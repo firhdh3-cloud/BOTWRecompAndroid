@@ -4,10 +4,15 @@ on:
   push:
     branches:
       - contrib/adreno710-launcher-arabic-only
+      - performance/adreno-710-current
     paths:
       - "android/botwrecompandroid/**"
       - "android/deps/**"
       - "runtime/settings.c"
+      - "runtime/framepace.h"
+      - "runtime/hle/framepace.c"
+      - "runtime/nvn/vulkan/gpu_floor.c"
+      - "tools/test_adreno710_runtime_guards.py"
       - "runtime/ui/i18n.mm"
       - "runtime/ui/i18n_ar.inc"
       - "runtime/ui/i18n_es.inc"
