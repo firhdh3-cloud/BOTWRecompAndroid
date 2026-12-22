@@ -42,6 +42,7 @@ for brand in ("Snapdragon", "Adreno", "Qualcomm", "Vulkan", "Turnip", "Mesa", "N
     assert not any(brand in value for value in visible_values), f"Untranslated technical name in Arabic UI: {brand}"
 theme = (root / "runtime/ui/ui_theme.mm").read_text(encoding="utf-8")
 assert "if (i18n_is_rtl()) fs *= 1.16f;" in theme, "Arabic launcher font size boost is missing"
+assert not any("ملف موارد اللعبة.bin" in value for _, value in arabic), "Untranslated internal ROMFS filename suffix remains in Arabic UI"
 launcher = (root / "runtime/ui/launcher.mm").read_text(encoding="utf-8")
 assert "gpu_desc_for_ui(vk_gpu_desc())" in launcher, "Detected GPU and driver names are not localized for Arabic"
 for hardware_name in ("Adreno", "Snapdragon", "Qualcomm", "Turnip", "Mesa", "Mali", "Maleoon", "Xclipse", "NVIDIA", "GeForce", "Radeon", "Intel", "MediaTek", "Exynos", "Dimensity", "Helio", "Tensor", "Kirin", "Unisoc", "Apple", "Cortex", "Kryo"):
