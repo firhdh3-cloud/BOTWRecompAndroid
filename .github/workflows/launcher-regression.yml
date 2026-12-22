@@ -23,6 +23,9 @@ on:
       - 'tools/test_thread_name.c'
       - 'tools/test_vk_view_format_wiring.py'
       - 'runtime/nvn/maxwell/**'
+      - 'tools/test_integer_sampler_wiring.py'
+      - 'tools/test_tex_int.c'
+      - 'tools/test_soft_linear.py'
       - 'tools/test_cb_reach.c'
       - 'tools/test_mouse_camera_input.py'
       - 'tools/test_adreno710_defaults.py'
@@ -65,6 +68,10 @@ jobs:
         run: python tools/test_upstream_090_compat.py
       - name: Validate placed-heap descriptor windows for Adreno memory above 2 GB
         run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
+      - name: Validate integer texture sampler specialization wiring
+        run: python3 tools/test_integer_sampler_wiring.py
+      - name: Compile and run integer texture GLSL translation regression
+        run: cc -O2 -Wall -Wextra -Iruntime -Iruntime/nvn -Iruntime/nvn/maxwell tools/test_tex_int.c -lm -o /tmp/test_tex_int && /tmp/test_tex_int
       - name: Validate Vulkan render-pass view format compatibility
         run: python3 tools/test_vk_view_format_wiring.py
       - name: Validate Vulkan readback guest strides and padding
