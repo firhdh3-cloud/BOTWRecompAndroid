@@ -92,11 +92,11 @@ float font_scale(void) {
             if (o) env->DeleteLocalRef(o);
     }
 #endif
-    // (bigger letters are wanted, but past 1.3 a landscape phone shows about one row: the rows scroll, the menu stays usable)
+    // Keep a readable baseline on compact landscape screens; Android still honors its system font-size setting.
     fs = fs < 0.85f ? 0.85f : fs > 1.3f ? 1.3f : fs;
     if (getenv("LARECOMP_UI_FONT_SCALE")) fs = (float)atof(getenv("LARECOMP_UI_FONT_SCALE"));  // (test)
     // Arabic launcher text needs a little more size for comfortable reading on phone screens.
-    if (i18n_is_rtl()) fs *= 1.24f;
+    if (i18n_is_rtl()) fs *= 1.20f;
     return fs;
 }
 
@@ -115,7 +115,7 @@ float px_per_dp(float target_h) {
     if (!(screen_h > 0) || !(target_h > 0)) screen_h = target_h = 1;
     // (0.85: the user's call on the POCO, 2026-11-28 - the package's units at the phone's density came out 15% too big;
     // 0.78: "a bit smaller" again, 2026-12-01)
-    float v = density * target_h / screen_h * font_scale() * 0.78f;
+    float v = density * target_h / screen_h * font_scale() * 0.90f;
     if (getenv("LARECOMP_UI_DP")) v = (float)atof(getenv("LARECOMP_UI_DP"));  // (test)
     return v > 0.5f ? v : 0.5f;
 }
@@ -211,6 +211,8 @@ template <class F>
 static ImVec2 layout(Font f, const char *s, const char *end, float wrap, float lh, float tracking, F fn) {
     ImFont *ft = font(f);
     float sz = size(f), tr = tracking * k;
+    // Per-glyph drawing breaks Arabic contextual joining; keep RTL runs intact as one shaped string.
+    if (i18n_is_rtl()) tr = 0;
     // (CSS: each line `lh` x the size tall, the font's ascent + descent centred in it - a line height under the font's
     // own, as the hero's 0.98, overlaps the boxes a little, as a browser does)
     float css = (g_size_ov > 0 ? g_size_ov : k_role[f].css) * k, adv = lh > 0 ? lh * css : sz;
