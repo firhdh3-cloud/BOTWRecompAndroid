@@ -14,6 +14,10 @@ checks = {
     "low-RAM devices automatically skip the expensive shadow-map pass": 
         "bool low_ram_shadow_skip = vk_low_ram() && env < 0;" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "|| low_ram_shadow_skip) && AB(\"shadow\") != 1" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
+    "low-RAM devices automatically skip expensive post-processing and foliage draws":
+        "const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : vk_low_ram();" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
+        and "(!g_settings.ambient_occlusion || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
+        and "(!g_settings.grass || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "Android defaults to a fixed 30 fps target":
         ".fps_mode = 1," in settings,
     "Android defaults to dynamic internal resolution":
