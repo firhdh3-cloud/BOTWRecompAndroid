@@ -1,4 +1,7 @@
 # Adreno 710 focused performance baseline
+# Target profile: Output resolution 1080p (not Auto), Internal resolution Dynamic,
+# Lowest dynamic resolution 85% (918 scene lines at a 1080-line output), Frame rate 30.
+# Keep the default one-frame Vulkan async lead, sync_lag off, and Snapdragon GSR 1.
 # Game 1.9.0. Representative workloads: town/CPU, open field, dense foliage/overdraw.
 # Uses scratch save copies only; the player's save is not modified.
 # Keep the same driver, graphics settings, battery/thermal state and game area for A/B runs.
