@@ -33,6 +33,9 @@ required_java = (
     "if (type == 'L')",
     "if (type == 'x')",
     "if (type == 'g')",
+    "globalPaxPath = null, globalPaxSizeText = null",
+    "else if (globalPaxPath != null) name = globalPaxPath",
+    "globalPaxSizeText = nextSize.isEmpty() ? null : nextSize",
     "size > (1L << 20)",
     "new java.util.zip.GZIPInputStream(source, 65536)",
     "lowerArchive.endsWith(\".tar.gz\")",
@@ -61,8 +64,10 @@ assert "static void import_mod_archive(void)" in ui
 assert "g_busy = called;" in ui
 assert "import_mod_archive();" in ui
 assert "Import a ZIP / 7z mod" in ui
-assert "TAR or TAR.GZ" in ui
-assert "يمكنك استيراد التعديلات من أرشيفات زيب أو 7z أو تار" in ar
+assert "RAR, TAR or TAR.GZ" in ui
+assert 'implementation("com.github.junrar:junrar:8.1.2")' in (root / "android/botwrecompandroid/app/build.gradle.kts").read_text()
+assert "يمكنك استيراد التعديلات من أرشيفات زيب أو 7z أو رار أو تار" in ar
+assert "وأرشيفات زيب و7z ورار وتار" in ar
 assert "تصحيحات بي سي إتش تي إكس تي" in ar
 assert "bnp_7z_extract" in ui_header and "bnp_7z_extract(a, d, why, sizeof why)" in ui
 assert "if (++entries > 50000)" in seven
