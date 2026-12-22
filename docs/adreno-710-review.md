@@ -1,17 +1,18 @@
 # Adreno 710 work: notes for review
 
-Scope of commits `2c78d2e` to `a11c8a2` (the branch holds earlier work not covered here).
+Covers commits from `2c78d2e` on (the branch holds earlier work not covered here).
 
 ## Changes
 
 - `runtime/nvn/output_scale.c`: on SM6450 only, the default Output resolution is 900 lines, and Dynamic resolution does not take the scene below 900 lines while the output reaches them. A saved setting wins. `LARECOMP_DYNRES_FLOOR900=0/1` overrides the detection.
 - `WatchMapServer.java`: Arabic text for the watch-map screen (Portuguese otherwise, as before).
-- Tests: fixed the Mali trim harness, the menu queue checks, the Adreno cbwin policy checks and the output-scale timestamps.
+- `tools/benchmark_compare.py`: per-scene comparison of two benchmark `report.csv` files.
+- Tests: updated the Mali trim, Mali tile split, hot/cold build, menu queue, Adreno cbwin and output-scale tests to match the current code.
 
 ## Checked
 
 - `sh tools/test_output_scale.sh` passes.
-- `tools/test_*.py`: 74 pass, 37 fail on the build host. Not all failures have been investigated; some need tools the host lacks.
+- `tools/test_*.py` with `CC=clang`: 77 pass, 34 fail on the build host. Some failures need the Android NDK or game files, or are arguments the test expects. Several source assertions look for older wording; not all have been investigated.
 - `WatchMapServer.java`: syntax only.
 
 ## Not checked
@@ -26,4 +27,4 @@ At 900p the scene has about 56% more pixels than at 720p. With the floor, Dynami
 
 1. Build and run on SM6450.
 2. Run `tools/benchmark-scenes-adreno710.txt` with Output 720 and 900, same settings otherwise.
-3. Compare average FPS, 1% low, frame time and temperature.
+3. Compare the two reports with `tools/benchmark_compare.py`.
