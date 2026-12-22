@@ -5,7 +5,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 source = (root / "runtime/hle/input.c").read_text()
 
-start = source.index("case SDL_EVENT_MOUSE_MOTION:")
+start = source.index("case SDL_EVENT_MOUSE_MOTION:\\n        // No mouse button is required.")
 end = source.index("case SDL_EVENT_SENSOR_UPDATE", start)
 mouse_case = source[start:end]
 assert "menu_input_captured()" in mouse_case, "menus must retain pointer ownership"
