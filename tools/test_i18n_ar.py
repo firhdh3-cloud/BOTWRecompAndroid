@@ -42,6 +42,10 @@ for brand in ("Snapdragon", "Adreno", "Qualcomm", "Vulkan", "Turnip", "Mesa", "N
     assert not any(brand in value for value in visible_values), f"Untranslated technical name in Arabic UI: {brand}"
 theme = (root / "runtime/ui/ui_theme.mm").read_text(encoding="utf-8")
 assert "if (i18n_is_rtl()) fs *= 1.24f;" in theme, "Arabic launcher font size boost is missing"
+launcher = (root / "runtime/ui/launcher.mm").read_text(encoding="utf-8")
+assert "gpu_desc_for_ui(vk_gpu_desc())" in launcher, "Detected GPU and driver names are not localized for Arabic"
+for hardware_name in ("Adreno", "Snapdragon", "Qualcomm", "Turnip", "Mesa", "Mali", "Maleoon", "Xclipse"):
+    assert hardware_name in launcher, f"Missing Arabic hardware-name mapping: {hardware_name}"
 locale_root = ET.parse(root / "android/botwrecompandroid/app/src/main/res/xml/locales_config.xml").getroot()
 locales = {node.attrib.get("{http://schemas.android.com/apk/res/android}name") for node in locale_root.findall("locale")}
 assert "ar" in locales, "Arabic is missing from Android's per-app language list"
