@@ -82,7 +82,7 @@
 {"How would you like to play?", "كيف تريد اللعب؟"},
 {"Import a mod folder", "استيراد مجلد تعديل"},
 {"Import a ZIP / 7z mod", "استيراد تعديل مضغوط"},
-{"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "يمكنك استيراد التعديلات من أرشيفات زيب أو 7z أو تار أو تار المضغوط بجي زيب، بشرط احتوائها على ملفات موارد اللعبة أو ملفات التنفيذ المتوافقة مع هذا المشغل؛ مثل تعديل إظهار بذور الكوروك إذا كان معداً لهذه النسخة."},
+{"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "يمكنك استيراد التعديلات من أرشيفات زيب أو 7z أو رار أو تار أو تار المضغوط بجي زيب، بشرط احتوائها على ملفات موارد اللعبة أو ملفات التنفيذ المتوافقة مع هذا المشغل؛ مثل تعديل إظهار بذور الكوروك إذا كان معداً لهذه النسخة."},
 {"Import cancelled.", "تم إلغاء الاستيراد."},
 {"Import failed: %s", "فشل استيراد التعديل: %s"},
 {"Import fonts", "استيراد الخطوط"},
@@ -729,4 +729,4 @@
 {"PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.", "ملفات التصحيح النصية بي سي إتش تي إكس تي تستهدف وحدات تنفيذ خاصة بنظام سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. اختر تعديلاً متوافقاً يحتوي على موارد اللعبة أو ملفات الشيفرة المدعومة."},
 {"Could not open the archive picker.", "تعذر فتح نافذة اختيار الملف المضغوط."},
 
-{"Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.", "يدعم الاستيراد مجلدات التعديلات بعد فك ضغطها، وأرشيفات زيب و7z وتار وتار المضغوط بجي زيب، وملفات بي إن بي الخاصة ببي سي إم إل. أما تصحيحات بي سي إتش تي إكس تي وملفات رار وحزم وي يو وسيمو فلا يدعمها هذا المشغل."},
+{"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, and BCML BNP files. PCHTXT code patches and Wii U/Cemu packs are not compatible with this Android recompiler.", "يدعم الاستيراد مجلدات التعديلات بعد فك ضغطها، وأرشيفات زيب و7z ورار وتار وتار المضغوط بجي زيب، وملفات بي إن بي الخاصة ببي سي إم إل. أما تصحيحات بي سي إتش تي إكس تي وحزم وي يو وسيمو فلا يدعمها هذا المشغل."},
