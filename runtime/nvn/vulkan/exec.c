@@ -31,6 +31,7 @@
 #include "../../hle.h"
 #include "../../kernel.h"
 #include "shaders.h"
+#include "copy_layout.h"
 #include "glsl_input_att.h"
 #include "panvk_cs_hangs.h"
 #include "shader_meta_cache.h"
@@ -11695,11 +11696,14 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     }
     bool array = b->layers > 1 && b->depth == 1;
     uint32_t nz = (uint32_t)rg[5];
-    uint64_t total = img * nz;
-    uint64_t readback_size = depth16_pack ? total * 2 : total;
+    uint32_t wb = ((uint32_t)rg[3] + fi->bw - 1) / fi->bw;
+    uint32_t hb = ((uint32_t)rg[4] + fi->bh - 1) / fi->bh;
+    uint64_t packed_row = (uint64_t)wb * (depth16_pack ? 4u : fi->bpb);
+    ReadbackLayout rl = readback_layout(packed_row, hb, nz);
+    uint64_t readback_size = rl.size;
     VkSpan out = vk_readback(readback_size);
-    VkBufferImageCopy c = {.bufferOffset = out.off, .bufferRowLength = (uint32_t)(row / fi->bpb) * fi->bw,
-                           .bufferImageHeight = (uint32_t)(img / row) * fi->bh,
+    VkBufferImageCopy c = {.bufferOffset = out.off, .bufferRowLength = wb * fi->bw,
+                           .bufferImageHeight = hb * fi->bh,
                            .imageSubresource = {b->aspect & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : b->aspect,
                                                 (uint32_t)level, array ? (uint32_t)rg[2] : 0, array ? nz : 1},
                            .imageOffset = {rg[0], rg[1], array ? 0 : rg[2]},
@@ -11714,11 +11718,11 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
             for (uint32_t y = 0; y < (uint32_t)rg[4]; y++)
                 for (uint32_t x = 0; x < (uint32_t)rg[3]; x++) {
                     uint32_t wide;
-                    memcpy(&wide, (const uint8_t *)out.ptr + (uint64_t)z * img * 2 + (uint64_t)y * row * 2 + x * 4, sizeof wide);
+                    memcpy(&wide, (const uint8_t *)out.ptr + (uint64_t)z * rl.slice + (uint64_t)y * rl.row + (uint64_t)x * 4, sizeof wide);
                     uint16_t value = vk_depth16_in(wide, b->format);
                     memcpy((uint8_t *)(uintptr_t)dst + (uint64_t)z * img + (uint64_t)y * row + x * 2, &value, sizeof value);
                 }
-    } else memcpy((void *)(uintptr_t)dst, out.ptr, total);
+    } else readback_to_guest((uint8_t *)(uintptr_t)dst, out.ptr, rl, (uint64_t)wb * fi->bpb, hb, nz, row, img);
     {   static int nlog;
         if (getenv("LARECOMP_LOG_READBACK") && nlog++ < 20) {
             uint64_t nz = 0;
