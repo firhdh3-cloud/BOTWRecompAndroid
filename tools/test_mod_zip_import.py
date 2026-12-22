@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Static regression checks for Android Switch-mod ZIP importing."""
+"""Static regression checks for Android Switch-mod ZIP and 7z importing."""
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 java = (root / "android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java").read_text()
 ui = (root / "runtime/ui/mods_tab.mm").read_text()
 ar = (root / "runtime/ui/i18n_ar.inc").read_text()
+seven = (root / "runtime/bnp_7z.c").read_text()
+ui_header = (root / "runtime/bnp.h").read_text()
 
 required_java = (
     "private void importModArchiveFile(Uri uri)",
@@ -18,6 +20,9 @@ required_java = (
     'lowerArchive.endsWith(".pchtxt")',
     "PCHTXT patch files target Switch executable modules",
     "String baseName = name",
+    'lowerArchive.endsWith(".7z")',
+    "nativeExtractMod7z(archiveFile.getPath(), unpacked.getPath())",
+    "تعذر فك ضغط أرشيف 7z",
 )
 for marker in required_java:
     assert marker in java, f"ZIP importer is missing safety/compatibility guard: {marker}"
@@ -25,7 +30,11 @@ for marker in required_java:
 assert "static void import_mod_archive(void)" in ui
 assert "g_busy = called;" in ui
 assert "import_mod_archive();" in ui
-assert "Import a ZIP mod" in ui
-assert "اختر ملفاً مضغوطاً يحتوي على موارد اللعبة" in ar
+assert "Import a ZIP / 7z mod" in ui
+assert "أرشيفاً بصيغة زيب أو 7z" in ar
 assert "ملفات التصحيح النصية بي سي إتش تي إكس تي" in ar
-print("Android mod ZIP import checks: archive detection, traversal protection, size/count limits, Switch folder discovery, duplicate preservation, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
+assert "bnp_7z_extract" in ui_header and "bnp_7z_extract(a, d, why, sizeof why)" in ui
+assert "if (++entries > 50000)" in seven
+assert "(1ULL << 30) - total_size" in seven
+assert "Import a ZIP / 7z mod" in ar
+print("Android mod import checks: ZIP and 7z detection, traversal protection, 1 GB and entry-count limits, Switch folder discovery, duplicate preservation, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
