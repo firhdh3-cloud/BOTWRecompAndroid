@@ -22,3 +22,9 @@ The app version remains 0.8.2-beta intentionally: this branch does not claim ful
 ## Remaining crash investigation
 
 The reported exit after about one minute is not proven fixed. The previous log showed a SIGSEGV around Vulkan shader compilation and rising GPU memory, but the available evidence does not identify a single root cause. The Adreno placed-heap safety override and its diagnostic are retained. A fresh log from a run using this branch is still needed to distinguish a driver/compiler fault from a memory-pressure or other native crash.
+
+## Follow-up audit: upstream PR #741
+
+The follow-up review found that PR #741 is still an open, broad Vulkan correctness change rather than a small performance patch. Its realized attachment-view-format fix is now ported: `vk_view_format()` shares the same format-resolution path as `vk_view()`, and render-pass compatibility uses that realized format. A regression assertion covers the declaration, implementation, and call site.
+
+The remaining PR #741 work is deliberately not represented as completed: integer sampler qualification and shader-key expansion, BC decode-copy handling, image readback row/slice packing, 3D/array copy slice handling, and indirect compute dispatch. These touch shader translation, shader-cache ABI, GPU memory synchronization, and Vulkan command encoding. They need targeted native/Android tests and a real build before they can be safely integrated; a static text check alone is not sufficient. The PR's own verification was performed on different hardware and does not establish safety on Adreno 710 or the Galaxy A20.
