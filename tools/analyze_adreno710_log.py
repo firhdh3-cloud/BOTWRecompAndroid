@@ -12,6 +12,11 @@ PACE_RE = re.compile(
     rf"\[pace\] period {FLOAT} blocked {FLOAT} busy {FLOAT} ms exec {FLOAT} tex {FLOAT}"
     rf"(?: interval (-?\d+) slow (-?\d+) game {FLOAT} render {FLOAT} gpu {FLOAT} ab (-?\d+))?"
 )
+PACE_TRACE_RE = re.compile(
+    rf"\\[pace-trace\\] n (\\d+) one (\\d+) late-only (\\d+) work-over (\\d+) "
+    rf"forced30 (\\d+) period {FLOAT} blocked {FLOAT} game {FLOAT} render {FLOAT} "
+    rf"max {FLOAT} avg-step {FLOAT} over (\\d+) retry {FLOAT}"
+)
 TEXTURE_RE = re.compile(
     rf"\[texture-trace\] window {FLOAT}s frame (\d+) kind (\S+) levels (\d+) "
     rf"source {FLOAT}MiB staging {FLOAT}MiB cpu-decode {FLOAT}ms max-level {FLOAT}ms"
@@ -56,7 +61,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], []
+    pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []
     jobq_spin, jobq_stats = [], []
     for line in text.splitlines():
         m = JOBQ_SPIN_RE.search(line)
@@ -74,6 +79,12 @@ def analyze(text: str) -> str:
             if extra[0] is not None:
                 values += [int(extra[0]), int(extra[1]), *[float(v) for v in extra[2:5]], int(extra[5])]
             pace.append(values)
+        m = PACE_TRACE_RE.search(line)
+        if m:
+            pace_trace.append((int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                               int(m.group(4)), int(m.group(5)), *[
+                                   float(m.group(i)) for i in range(6, 12)
+                               ], int(m.group(12)), float(m.group(13))))
         m = TEXTURE_RE.search(line)
         if m:
             texture.append((float(m.group(1)), m.group(3), int(m.group(4)),
@@ -128,6 +139,24 @@ def analyze(text: str) -> str:
                 out.append("  signal: render-thread work is near the frame budget; inspect command translation and waits.")
     else:
         out.append("Frame samples: none ([pace] lines absent).")
+
+    if pace_trace:
+        frames = sum(r[0] for r in pace_trace)
+        one = sum(r[1] for r in pace_trace)
+        late_only = sum(r[2] for r in pace_trace)
+        work_over = sum(r[3] for r in pace_trace)
+        weighted = lambda index: sum(r[0] * r[index] for r in pace_trace) / frames if frames else 0.0
+        out.append(f"Frame pacing trace windows: {len(pace_trace)}; {frames} frames, "
+                   f"late-only {late_only}, work-over {work_over}, forced-30 windows {sum(r[4] > 0 for r in pace_trace)}")
+        out.append("  weighted period/blocked/game/render: " +
+                   "/".join(fmt(weighted(i), " ms") for i in (5, 6, 7, 8)) +
+                   f"; max work {max(r[9] for r in pace_trace):.2f} ms")
+        if late_only > work_over:
+            out.append("  signal: more single-step frames were late despite low measured work; inspect presentation/vsync scheduling before reducing rendering quality.")
+        elif work_over > 0:
+            out.append("  signal: measured game/render work exceeded the frame budget in some windows; use the per-thread averages to isolate the bottleneck.")
+    else:
+        out.append("Frame pacing trace: none ([pace-trace] lines absent).")
 
     if jobq_spin or jobq_stats:
         if jobq_spin:
@@ -201,7 +230,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats):
+    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
