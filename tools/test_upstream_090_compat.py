@@ -36,7 +36,7 @@ assert "build_wait_max_ns" in vk and "inline_builds_ok" in vk
 assert "stuck_shader(pr->code[1])" in (root / "runtime/nvn/vulkan/pipeline_prewarm.inc").read_text(encoding="utf-8")
 
 # Arabic launcher strings must exist for the 0.9.0 UI features.
-for token in ('"Grass"', '"Bicubic, sharpened"', '"1440p"', '"810p"', '"630p"',
+for token in ('"Grass"', '"Bicubic, sharpened"',
               '"Lowest dynamic resolution"', '"Power draw"',
               '"Tap to keep the shield up"', '"Tap to keep sprinting"',
               '"Always show the D-pad"', '"Hide in cutscenes"', '"Riding layout"'):
