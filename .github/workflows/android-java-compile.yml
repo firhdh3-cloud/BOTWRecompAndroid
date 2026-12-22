@@ -7,9 +7,14 @@ on:
     paths:
       - "android/botwrecompandroid/**"
       - "android/deps/**"
+      - "runtime/settings.c"
+      - "runtime/ui/i18n.mm"
       - "runtime/ui/i18n_ar.inc"
       - "runtime/ui/i18n_es.inc"
+      - "runtime/ui/launcher.mm"
       - "runtime/ui/mods_tab.mm"
+      - "runtime/ui/ui_theme.mm"
+      - "tools/test_i18n_ar.py"
       - "tools/test_mod_zip_import.py"
       - ".github/workflows/android-java-compile.yml"
   workflow_dispatch:
