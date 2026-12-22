@@ -82,7 +82,7 @@
 {"How would you like to play?", "كيف تريد اللعب؟"},
 {"Import a mod folder", "استيراد مجلد تعديل"},
 {"Import a ZIP / 7z mod", "استيراد تعديل مضغوط بصيغة زيب أو 7z"},
-{"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "اختر أرشيفاً بصيغة زيب أو 7z يحتوي على مجلد موارد اللعبة أو ملفات التنفيذ المتوافقة مع إصدار سويتش؛ سيفك التطبيق ضغطه ويستورد الملفات بأمان."},
+{"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "اختر أرشيفاً بصيغة زيب أو 7z يحتوي على موارد اللعبة أو ملفات التنفيذ المتوافقة مع إصدار سويتش؛ مثل تعديل إظهار بذور الكوروك إذا كان معداً لهذه النسخة. سيفك التطبيق ضغطه ويستورد الملفات بأمان."},
 {"Import cancelled.", "تم إلغاء الاستيراد."},
 {"Import failed: %s", "فشل الاستيراد: %s"},
 {"Import fonts", "استيراد الخطوط"},
