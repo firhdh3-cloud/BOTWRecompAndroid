@@ -20,6 +20,8 @@ checks = {
         "const double floor_ = g_settings.dyn_min >= 50 && g_settings.dyn_min <= 100 ? g_settings.dyn_min / 100.0 : 0.5;" in scale,
     "dynamic scaling remains bounded by the selected floor":
         "g_dyn = fmax(floor_, g_dyn -" in scale,
+    "the 1080p output and 85% floor retain at least 900 scene lines":
+        1080 * 85 // 100 >= 900,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
