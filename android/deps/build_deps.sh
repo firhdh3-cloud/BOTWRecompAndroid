@@ -46,7 +46,7 @@ unpack() {  # Keep the unpacked source tree (and shaderc's git-synced dependenci
     rm -rf "$dest"
     mkdir -p "$dest"
     (cd "$S" && tar --force-local -xf "$1" -C "$dest" --strip-components 1)
-    printf '%s\\n' "$current" > "$stamp"
+    printf '%s\n' "$current" > "$stamp"
 }
 
 fetch https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz \
