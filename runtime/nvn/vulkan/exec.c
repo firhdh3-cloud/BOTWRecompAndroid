@@ -11685,8 +11685,11 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     uint64_t packed_row = wb64 * (depth16_pack ? 4u : fi->bpb);
     ReadbackLayout rl = readback_layout(packed_row, hb, nz);
     uint64_t readback_size = rl.size;
-    if (!readback_size) {
-        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing layout\n");
+    uint64_t guest_span = 0;
+    uint64_t guest_row_bytes = (uint64_t)wb * fi->bpb;
+    if (!readback_size || !readback_guest_span(guest_row_bytes, hb, nz, row, img, &guest_span) ||
+        guest_span > UINTPTR_MAX || dst > (uint64_t)UINTPTR_MAX - guest_span) {
+        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing guest layout\n");
         return;
     }
     float tsx, tsy;
