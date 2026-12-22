@@ -2900,8 +2900,14 @@ bool vk_turnip_heap_on(int setting) {
     // stability guard: the driver and Android still need their own memory.
     // This guard takes precedence over every user setting on these devices.
     if (vk_turnip_heap_ram_off()) {
-        if (setting > 0)
-            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx with 8 GB RAM or less (overrides saved setting)\n");
+        static atomic_bool guard_logged;
+        if (!atomic_exchange_explicit(&guard_logged, true, memory_order_relaxed)) {
+            extern bool vk_low_ram_auto(long *total_mb);
+            long total_mb = 0;
+            vk_low_ram_auto(&total_mb);
+            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx RAM guard (%ld MB total, setting=%d)\\n",
+                total_mb, setting);
+        }
         return false;
     }
     if (setting >= 0 || vk_adreno_8xx(g_vk.props.deviceName)) return vk_turnip_path_on(setting);
