@@ -11912,6 +11912,12 @@ static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t fl
     uint32_t sly = src->has_view && (src->view.setmask & 2) ? src->view.min_layer : 0;
     uint32_t dly = dst->has_view && (dst->view.setmask & 2) ? dst->view.min_layer : 0;
     if (slv >= s->levels || dlv >= d->levels || sly >= s->layers || dly >= d->layers) return;
+    bool s3 = s->base_type == VK_IMAGE_VIEW_TYPE_3D, d3 = d->base_type == VK_IMAGE_VIEW_TYPE_3D;
+    int32_t snz = sr[5] ? sr[5] : dr[5], dnz = dr[5] ? dr[5] : sr[5];
+    uint32_t ns = copy_slice_count(sr[2], snz, s3 ? level_extent(s->depth, slv) : s->layers - sly);
+    uint32_t nd = copy_slice_count(dr[2], dnz, d3 ? level_extent(d->depth, dlv) : d->layers - dly);
+    uint32_t nz = ns < nd ? ns : nd;
+    if (!nz) return;
     {   // whole-image regions are the level's extent, and every region stays inside its level: scaled allocations
         // (internal resolution below 1x) round guest regions past the edge, and out-of-bounds copies / blits are
         // undefined in Vulkan (garbage that changed every frame on NVIDIA: flicker in the depth pyramid's users)
@@ -11951,7 +11957,7 @@ static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t fl
             dt->height, dt->format, dlv, dr[0], dr[1], dr[3], dr[4], d->width, d->height, sx0, sy0, sw, sh, dx0, dy0, dw, dh,
             (unsigned long long)flags);
     if (copy_opt() && sx0 == 0 && sy0 == 0 && dx0 == 0 && dy0 == 0 && sw == (int)s->width && sh == (int)s->height && dw == (int)d->width &&
-        dh == (int)d->height && slv == 0 && dlv == 0 && sly == 0 && dly == 0 && alias_make(st_, dt, s, d)) {
+        dh == (int)d->height && slv == 0 && dlv == 0 && sly == 0 && dly == 0 && !sr[2] && !dr[2] && nz == 1 && alias_make(st_, dt, s, d) {
         if (ct_on()) LOG("[ct] alias made %p -> %p\n", (void *)st_, (void *)dt);
         return;
     }
@@ -11961,9 +11967,13 @@ static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t fl
     vk_full_barrier(cb);
     VkImageAspectFlags sa = s->aspect, da = d->aspect;
     if (s->samples > 1 && d->samples == 1 && sw == dw && sh == dh && s->format == d->format && !(sa & VK_IMAGE_ASPECT_DEPTH_BIT)) {
-        VkImageResolve rv = {.srcSubresource = {sa, slv, sly, 1}, .srcOffset = {sx0, sy0, 0}, .dstSubresource = {da, dlv, dly, 1},
-                             .dstOffset = {dx0, dy0, 0}, .extent = {(uint32_t)sw, (uint32_t)sh, 1}};
-        vkCmdResolveImage(cb, s->image, VK_IMAGE_LAYOUT_GENERAL, d->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rv);
+        for (uint32_t i = 0; i < nz; i++) {
+            CopySlice a = copy_slice(s3, sly, sr[2], i), b = copy_slice(d3, dly, dr[2], i);
+            VkImageResolve rv = {.srcSubresource = {sa, slv, a.layer, 1}, .srcOffset = {sx0, sy0, a.z},
+                                 .dstSubresource = {da, dlv, b.layer, 1}, .dstOffset = {dx0, dy0, b.z},
+                                 .extent = {(uint32_t)sw, (uint32_t)sh, 1}};
+            vkCmdResolveImage(cb, s->image, VK_IMAGE_LAYOUT_GENERAL, d->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rv);
+        }
         return;
     }
     if (s->samples != d->samples) return;
@@ -11972,22 +11982,29 @@ static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t fl
         && s->bc_astc_mode == d->bc_astc_mode
 #endif
     ) {
-        VkImageCopy c = {.srcSubresource = {sa, slv, sly, 1}, .srcOffset = {sx0, sy0, 0}, .dstSubresource = {da, dlv, dly, 1},
-                         .dstOffset = {dx0, dy0, 0}, .extent = {(uint32_t)sw, (uint32_t)sh, 1}};
-        vkCmdCopyImage(cb, s->image, VK_IMAGE_LAYOUT_GENERAL, d->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        for (uint32_t i = 0; i < nz; i++) {
+            CopySlice a = copy_slice(s3, sly, sr[2], i), b = copy_slice(d3, dly, dr[2], i);
+            VkImageCopy c = {.srcSubresource = {sa, slv, a.layer, 1}, .srcOffset = {sx0, sy0, a.z},
+                             .dstSubresource = {da, dlv, b.layer, 1}, .dstOffset = {dx0, dy0, b.z},
+                             .extent = {(uint32_t)sw, (uint32_t)sh, 1}};
+            vkCmdCopyImage(cb, s->image, VK_IMAGE_LAYOUT_GENERAL, d->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        }
         return;
     }
     // scaled / converting copy: the game builds its depth pyramid this way (nearest), colour copies filter if asked
     bool depth = (sa | da) & (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT);
     if (depth && s->format != d->format) return;
-    VkImageBlit bl = {.srcSubresource = {depth ? (sa & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : sa) : sa, slv, sly, 1},
-                      .srcOffsets = {{sx0, sy0, 0}, {sx0 + sw, sy0 + sh, 1}},
-                      .dstSubresource = {depth ? (da & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : da) : da, dlv, dly, 1},
-                      .dstOffsets = {{dx0, dy0, 0}, {dx0 + dw, dy0 + dh, 1}}};
     bool linear = (flags & 1) && !depth && !rt_kind(st_->format) && vk_format_filters_linear(s->format);
     dl_note("  blit %p lv%u/%u %ux%u (%d,%d %dx%d) -> %p lv%u/%u %ux%u (%d,%d %dx%d) %s", (void *)s->image, slv, s->levels, s->width,
             s->height, sx0, sy0, sw, sh, (void *)d->image, dlv, d->levels, d->width, d->height, dx0, dy0, dw, dh, linear ? "linear" : "nearest");
-    vkCmdBlitImage(cb, s->image, VK_IMAGE_LAYOUT_GENERAL, d->image, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+    for (uint32_t i = 0; i < nz; i++) {
+        CopySlice a = copy_slice(s3, sly, sr[2], i), b = copy_slice(d3, dly, dr[2], i);
+        VkImageBlit bl = {.srcSubresource = {depth ? (sa & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : sa) : sa, slv, a.layer, 1},
+                          .srcOffsets = {{sx0, sy0, a.z}, {sx0 + sw, sy0 + sh, a.z + 1}},
+                          .dstSubresource = {depth ? (da & VK_IMAGE_ASPECT_DEPTH_BIT ? VK_IMAGE_ASPECT_DEPTH_BIT : da) : da, dlv, b.layer, 1},
+                          .dstOffsets = {{dx0, dy0, b.z}, {dx0 + dw, dy0 + dh, b.z + 1}}};
+        vkCmdBlitImage(cb, s->image, VK_IMAGE_LAYOUT_GENERAL, d->image, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+    }
 }
 
 // ================================================================== present helpers (device.c)
