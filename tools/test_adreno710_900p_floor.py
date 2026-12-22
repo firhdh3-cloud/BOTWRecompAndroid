@@ -20,6 +20,10 @@ checks = {
         "const double floor_ = g_settings.dyn_min >= 50 && g_settings.dyn_min <= 100 ? g_settings.dyn_min / 100.0 : 0.5;" in scale,
     "dynamic scaling remains bounded by the selected floor":
         "g_dyn = fmax(floor_, g_dyn -" in scale,
+    "GPU timing must cover at least 75% of the decision window before it can drive scaling":
+        "bool gpu_coverage = g_dyn_gpu_n * 4 >= g_dyn_n * 3;" in scale,
+    "missing GPU timestamps must not be treated as a GPU bottleneck":
+        "double avg_gpu = gpu_coverage ? g_dyn_gpu_sum / g_dyn_gpu_n : -1;" in scale and "bool slow = avg_gpu >= 0 &&" in scale,
     "the 1080p output maps to 1.2x the game's 900-line scene before the 85% floor":
         "hs = h * 1080.0 / SCENE_LINES;" in scale and "double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;" in scale,
     "the 85% dynamic floor produces 918 internal scene lines (not 765)":
