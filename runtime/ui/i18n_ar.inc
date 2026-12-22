@@ -81,6 +81,8 @@
 {"Home button", "زر الشاشة الرئيسية"},
 {"How would you like to play?", "كيف تريد اللعب؟"},
 {"Import a mod folder", "استيراد مجلد تعديل"},
+{"Import a ZIP mod", "استيراد تعديل مضغوط بصيغة ZIP"},
+{"ZIP mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.", "اختر أرشيفاً مضغوطاً يحتوي على مجلد romfs أو exefs الخاص بإصدار سويتش؛ سيفك التطبيق ضغطه ويستورد ملفات اللعبة المتوافقة بأمان."},
 {"Import cancelled.", "تم إلغاء الاستيراد."},
 {"Import failed: %s", "فشل الاستيراد: %s"},
 {"Import fonts", "استيراد الخطوط"},
