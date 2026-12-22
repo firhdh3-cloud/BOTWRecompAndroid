@@ -17,7 +17,7 @@ checks = {
     "prewarm still stops after queuing one pipeline": "pw_pending = p;" in tick and "pw_queued_boot++;" in tick and tick.rstrip().endswith("}"),
     "replacement storage is allocated before the old list is released":
         "PwRecord *next = calloc(cap, sizeof *next);" in source
-        and source.index("PwRecord *next = calloc(cap, sizeof *next);") < source.index("free(pw_records);"),
+        and source.index("PwRecord *next = calloc(cap, sizeof *next);") < source.index("free(old);"),
     "allocation failure preserves existing records":
         "if (!next) return false;" in source
         and "if (pw_records && pw_count) memcpy(next, pw_records, (size_t)pw_count * sizeof *next);" in source,
