@@ -2169,6 +2169,58 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
         }
     }
 
+    private static byte[] readTarMetadata(InputStream in, long size) throws IOException {
+        if (size < 0 || size > (1L << 20)) throw new IOException("بيانات وصفية كبيرة أو غير صالحة في أرشيف تار.");
+        byte[] data = new byte[(int) size];
+        int offset = 0;
+        while (offset < data.length) {
+            int n = in.read(data, offset, data.length - offset);
+            if (n < 0) throw new IOException("أرشيف تار غير مكتمل.");
+            if (n > 0) offset += n;
+        }
+        skipTarData(in, (512 - (size & 511)) & 511);
+        return data;
+    }
+
+    private static String paxValue(byte[] data, String wanted) throws IOException {
+        int pos = 0;
+        String value = null;
+        while (pos < data.length) {
+            int space = pos;
+            while (space < data.length && data[space] != ' ') space++;
+            if (space == data.length) throw new IOException("ترويسة PAX غير صالحة.");
+            int length = 0;
+            for (int i = pos; i < space; i++) {
+                int digit = data[i] - '0';
+                if (digit < 0 || digit > 9 || length > (data.length - digit) / 10)
+                    throw new IOException("طول سجل PAX غير صالح.");
+                length = length * 10 + digit;
+            }
+            if (length <= space - pos + 2 || pos + length > data.length || data[pos + length - 1] != '\\n')
+                throw new IOException("سجل PAX غير مكتمل.");
+            int eq = space + 1;
+            while (eq < pos + length - 1 && data[eq] != '=') eq++;
+            if (eq == pos + length - 1) throw new IOException("سجل PAX بلا قيمة.");
+            String key = new String(data, space + 1, eq - space - 1, java.nio.charset.StandardCharsets.UTF_8);
+            if (wanted.equals(key))
+                value = new String(data, eq + 1, pos + length - eq - 2, java.nio.charset.StandardCharsets.UTF_8);
+            pos += length;
+        }
+        return value;
+    }
+
+    private static long paxSize(String value) throws IOException {
+        if (value == null) return -1;
+        try {
+            if (value.isEmpty() || value.charAt(0) == '-' || value.charAt(0) == '+') throw new NumberFormatException();
+            long n = Long.parseLong(value);
+            if (n < 0) throw new NumberFormatException();
+            return n;
+        } catch (NumberFormatException e) {
+            throw new IOException("حجم PAX غير صالح.");
+        }
+    }
+
     private void extractTarMod(InputStream source, File destination, boolean gzip) throws IOException {
         InputStream decoded = gzip ? new java.util.zip.GZIPInputStream(source, 65536) : source;
         try (InputStream in = decoded) {
@@ -2177,6 +2229,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             long total = 0;
             int entries = 0;
             String root = destination.getCanonicalPath() + File.separator;
+            String longName = null, paxPath = null, paxSizeText = null;
             while (readTarHeader(in, header)) {
                 boolean empty = true;
                 for (byte b : header) if (b != 0) { empty = false; break; }
@@ -2186,9 +2239,34 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 String prefix = tarString(header, 345, 155);
                 if (!prefix.isEmpty()) name = prefix + "/" + name;
                 long size = tarSize(header, 124, 12);
+                int type = header[156] & 255;
+
+                // GNU long-name and PAX per-file metadata records precede the actual file entry.
+                if (type == 'L') {
+                    byte[] metadata = readTarMetadata(in, size);
+                    int end = 0;
+                    while (end < metadata.length && metadata[end] != 0 && metadata[end] != '\\n') end++;
+                    longName = new String(metadata, 0, end, java.nio.charset.StandardCharsets.UTF_8);
+                    continue;
+                }
+                if (type == 'x') {
+                    byte[] metadata = readTarMetadata(in, size);
+                    paxPath = paxValue(metadata, "path");
+                    paxSizeText = paxValue(metadata, "size");
+                    if (paxValue(metadata, "linkpath") != null)
+                        throw new IOException("روابط PAX غير مسموحة داخل أرشيف التعديل.");
+                    continue;
+                }
+                if (type == 'g')
+                    throw new IOException("ترويسات PAX العامة غير مدعومة؛ أعد ضغط التعديل بصيغة PAX محلية أو GNU.");
+                if (longName != null) { name = longName; longName = null; }
+                if (paxPath != null) { name = paxPath; paxPath = null; }
+                long paxSize = paxSize(paxSizeText);
+                if (paxSize >= 0) size = paxSize;
+                paxSizeText = null;
+
                 if (size > (1L << 30) || total > (1L << 30) - size)
                     throw new IOException("حجم التعديل بعد فك الضغط أكبر من 1 جيجابايت.");
-                int type = header[156] & 255;
                 if (name.isEmpty() || name.startsWith("/") || name.matches("^[A-Za-z]:.*"))
                     throw new IOException("مسار غير آمن داخل أرشيف تار.");
                 String relative = name.replace((char) 92, '/');
@@ -2202,7 +2280,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                     if (!output.isDirectory() && !output.mkdirs())
                         throw new IOException("تعذر إنشاء مجلد داخل الأرشيف.");
                     skipTarData(in, size);
-                } else if (type == 0 || type == '0') {
+                } else if (type == 0 || type == '0' || type == '7') {
                     File parent = output.getParentFile();
                     if (parent != null && !parent.isDirectory() && !parent.mkdirs())
                         throw new IOException("تعذر إنشاء مجلد داخل الأرشيف.");
@@ -2220,6 +2298,8 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 }
                 skipTarData(in, (512 - (size & 511)) & 511);
             }
+            if (longName != null || paxPath != null || paxSizeText != null)
+                throw new IOException("بيانات GNU أو PAX بلا ملف تالٍ في أرشيف تار.");
         }
     }
 
