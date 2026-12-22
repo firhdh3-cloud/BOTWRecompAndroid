@@ -14,11 +14,11 @@ class AnalyzerTests(unittest.TestCase):
     def test_parses_frame_threads_and_gpu(self):
         log = (
             "[pace] period 33.33 blocked 1.00 busy 29.00 exec 12.00 tex 2.00 "
-            "interval 1 slow 1 game 8.00 render 11.00 gpu 25.00 ab 0\n"
+            "interval 1 slow 1 game 8.00 render 24.00 gpu 25.00 ab 0\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Frame samples: 1", result)
-        self.assertIn("average game/render/GPU: 8.00 ms/11.00 ms/25.00 ms", result)
+        self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", result)
         self.assertIn("GPU time is near the frame budget", result)
         self.assertIn("render-thread work is near the frame budget", result)
 
