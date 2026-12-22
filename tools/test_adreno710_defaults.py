@@ -6,6 +6,7 @@ root = Path(__file__).resolve().parents[1]
 settings = (root / "runtime/settings.c").read_text(encoding="utf-8")
 header = (root / "runtime/settings.h").read_text(encoding="utf-8")
 async_vk = (root / "runtime/nvn/vulkan/async.c").read_text(encoding="utf-8")
+gpu_floor = (root / "runtime/nvn/vulkan/gpu_floor.c").read_text(encoding="utf-8")
 menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
 
 checks = {
@@ -33,6 +34,12 @@ checks = {
         "static int ahead = 1;" in async_vk and 'env_int_bounded("LARECOMP_VK_ASYNC_AHEAD", 1, 1, 3, &ahead)' in async_vk,
     "async render queue rejects unsafe lead values":
         'env_int_bounded("LARECOMP_VK_ASYNC_AHEAD", 1, 1, 3, &ahead)' in async_vk,
+    "Turnip GPU clock floor defaults to automatic mode on Android":
+        ".gpu_floor = 2," in settings,
+    "automatic GPU boost requires a valid GPU timestamp near the frame budget":
+        "gpu_ms >= ((double)period / 1000000.0) * 0.70" in gpu_floor,
+    "CPU-bound missed frames do not trigger automatic GPU boost":
+        "bool miss = gpu_bound && dt > period + period / 8" in gpu_floor,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
