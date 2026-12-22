@@ -25,9 +25,9 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_extended_timing_is_not_hidden_by_earlier_legacy_records(self):
         log = (
-            "[pace] period 33.33 blocked 1.00 busy 29.00 ms exec 12.00 tex 2.00\\n"
+            "[pace] period 33.33 blocked 1.00 busy 29.00 ms exec 12.00 tex 2.00\n"
             "[pace] period 33.33 blocked 1.00 busy 29.00 ms exec 12.00 tex 2.00 "
-            "interval 1 slow 1 game 8.00 render 24.00 gpu 25.00 ab 0\\n"
+            "interval 1 slow 1 game 8.00 render 24.00 gpu 25.00 ab 0\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Frame samples: 2", result)
