@@ -4691,6 +4691,7 @@ static Prog *get_program(NvnProgram *np, ShaderKey *vkey, ShaderKey *fkey, bool 
     if (fkey->no_ds_write) { h ^= 0xE1; h *= 0x100000001B3ull; }  // (keys without it hash as before)
 #endif
     if (fkey->soft_linear) h = hash_words(h, &fkey->soft_linear, 4 * sizeof(uint64_t));
+    if (fkey->tex_uint | fkey->tex_sint) h = hash_words(h ^ 0x17, &fkey->tex_uint, 8);
     if (!h) h = 1;
     VkObjectEntry *entry = vk_object_slot(&prog_cache, h);
     if (entry->object) {
@@ -9773,8 +9774,9 @@ static CsProg *compute_program_ex(NvnProgram *np, const ShaderKey *slk, bool war
     NvnShaderStage *ss = &np->stages[5];
     if (!ss->code_addr) return NULL;
     uint64_t key = ss->code_addr;
-    if (slk && slk->soft_linear) {
-        key = hash_words(key, &slk->soft_linear, 4 * sizeof(uint64_t));
+    if (slk && (slk->soft_linear || slk->tex_uint || slk->tex_sint)) {
+        if (slk->soft_linear) key = hash_words(key, &slk->soft_linear, 4 * sizeof(uint64_t));
+        if (slk->tex_uint || slk->tex_sint) key = hash_words(key ^ 0x17, &slk->tex_uint, 8);
         if (!key) key = 1;
     }
     pthread_mutex_lock(&compute_cache_lock);
@@ -9817,6 +9819,8 @@ static CsProg *compute_program_ex(NvnProgram *np, const ShaderKey *slk, bool war
         k.soft_linear_mip = slk->soft_linear_mip;
         k.soft_linear_rep_u = slk->soft_linear_rep_u;
         k.soft_linear_rep_v = slk->soft_linear_rep_v;
+        k.tex_uint = slk->tex_uint;
+        k.tex_sint = slk->tex_sint;
     }
 #ifdef __ANDROID__
     {   // Keep the cached binary lookup for graphics and Turnip; Qualcomm rejects it in large compute shaders.
@@ -10049,16 +10053,21 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
                     (unsigned long long)st.sbuf[5][i].size);
     }
     CsProg *cp = compute_program(st.program, NULL);
+    ShaderKey ivk = {0};
 #ifdef __ANDROID__
     if (cp && cp->warmed && !cp->warm_seen) {  // (made ahead: was it there at its first dispatch?)
         cp->warm_seen = true;
         atomic_fetch_add_explicit(atomic_load(&cp->p.state) == 1 ? &cw_stat_hit : &cw_stat_late, 1, memory_order_relaxed);
     }
 #endif
+    if (cp && atomic_load(&cp->p.state) == 1 && cp->si->ntex) {
+        tex_int_kinds(5, cp->si, &ivk.tex_uint, &ivk.tex_sint);
+        if (ivk.tex_uint | ivk.tex_sint) cp = compute_program(st.program, &ivk);
+    }
     if (cp && !atomic_load(&cp->p.state)) stat_skipped_building++;
     if (!cp || atomic_load(&cp->p.state) != 1) { stat_skipped++; return; }
     if (vk_any_format_no_linear()) {
-        ShaderKey ck = {0};
+        ShaderKey ck = ivk;
         stage_fill_soft_linear(5, cp->si, &ck);
         if (ck.soft_linear) {
             CsProg *sl = compute_program(st.program, &ck);
@@ -10395,6 +10404,21 @@ static void draw_(CmdRec *r, bool indexed) {
             int sl_state = sl ? atomic_load(&sl->state) : 2;
             if (sl_state == 0) { stat_skipped_building++; stat_skipped++; skip_note("shader"); return; }
             if (sl_state == 1) { vkey = vk2; fkey = fk2; pr = sl; }
+        }
+    }
+    if (pr && atomic_load(&pr->state) == 1 && (pr->vi->ntex || pr->fi->ntex)) {
+        tex_int_kinds(0, pr->vi, &vkey.tex_uint, &vkey.tex_sint);
+        tex_int_kinds(1, pr->fi, &fkey.tex_uint, &fkey.tex_sint);
+        if (vkey.tex_uint | vkey.tex_sint | fkey.tex_uint | fkey.tex_sint) {
+            Prog *iv = get_program(st.program, &vkey, &fkey, keep && urgent_shaders_on());
+            if (iv && keep) wait_built_job(&iv->state, &iv->urgent, iv, iv->code[1]);
+            if (!iv || atomic_load(&iv->state) != 1) {
+                if (iv && !atomic_load(&iv->state)) stat_skipped_building++;
+                stat_skipped++;
+                skip_note("integer texture shader");
+                return;
+            }
+            pr = iv;
         }
     }
     {   // fragment-shader hash: interior backdrop detection (widescreen), skip lists, item twinkle (renderer.m)
