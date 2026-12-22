@@ -342,7 +342,7 @@ extern "C" void mods_tab_draw(float scale) {
                   "files when the game starts; the first start after importing takes a few seconds more.");
         h = ui::text(ImGui::GetWindowDrawList(), ui::F_HELP, ImGui::GetCursorScreenPos(), ui::col::text_secondary, help, w, 1.5f);
         ImGui::Dummy(ImVec2(w, h + 8 * ui::k));
-        help = tr("Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.");
+        help = tr("Supported mod inputs: extracted mod folders, ZIP and 7z archives, and BCML BNP files. PCHTXT code patches, RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.");
         h = ui::text(ImGui::GetWindowDrawList(), ui::F_HELP, ImGui::GetCursorScreenPos(), ui::col::text_secondary, help, w, 1.5f);
         ImGui::Dummy(ImVec2(w, h + 18 * ui::k));
     }
