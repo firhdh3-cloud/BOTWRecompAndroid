@@ -16,6 +16,11 @@ on:
       - 'runtime/nvn/cmdbuf.c'
       - 'tools/test_command_snapshot.py'
       - 'runtime/nvn/vulkan/**'
+      - 'runtime/platform/thread_name.h'
+      - 'runtime/hle/vi.c'
+      - 'runtime/kernel.c'
+      - 'runtime/services/audio.c'
+      - 'tools/test_thread_name.c'
       - 'runtime/nvn/maxwell/**'
       - 'tools/test_cb_reach.c'
       - 'tools/test_mouse_camera_input.py'
@@ -41,6 +46,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Compile and run portable thread naming regression tests
+        run: cc -std=c11 -Wall -Wextra -Werror tools/test_thread_name.c -o /tmp/test_thread_name && /tmp/test_thread_name
       - name: Validate complete Arabic launcher localization
         run: python tools/test_i18n_ar.py
       - name: Validate Android mod import safety and formats
