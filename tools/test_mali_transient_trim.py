@@ -17,6 +17,7 @@ PRELUDE = r'''
 #include <string.h>
 #define __ANDROID__ 1
 #define LOG(...) printf(__VA_ARGS__)
+#define FATAL(...) (fprintf(stderr, __VA_ARGS__), abort())
 #define CHUNK_SIZE (64ull << 20)
 #define RING_KEEP 4
 typedef int VkBuffer;

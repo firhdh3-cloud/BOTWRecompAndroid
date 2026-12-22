@@ -18,8 +18,8 @@ def body(signature: str) -> str:
                 return source[opening + 1:i]
     raise AssertionError(f"unterminated function: {signature}")
 
-policy = body("static bool cbwin_wanted(void)")
-bind = body("static bool cbwin_bind(int stage, int k, uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out)")
+policy = body("static bool cbwin_wanted(void) {")
+bind = body("static bool cbwin_bind(int stage, int k, uint64_t addr, uint64_t size, VkDescriptorBufferInfo *out) {")
 checks = {
     "Adreno model is parsed from the Vulkan device name":
         "vk_backend_adreno_number(g_vk.props.deviceName)" in policy,
