@@ -43,7 +43,9 @@ for brand in ("Snapdragon", "Adreno", "Qualcomm", "Vulkan", "Turnip", "Mesa", "N
 for word in ("Auto", "Game version", "Import failed", "In use", "Log folder", "Controller", "Text:", "button names", "Connected through", "Folder:", "Can't run", "Installing the DLC", "Wrong game version", "ZIP or 7z mods"):
     assert not any(word in value for value in visible_values), f"Untranslated English UI word in Arabic launcher: {word}"
 theme = (root / "runtime/ui/ui_theme.mm").read_text(encoding="utf-8")
-assert "if (i18n_is_rtl()) fs *= 1.24f;" in theme, "Arabic launcher font size boost is missing"
+assert "if (i18n_is_rtl()) fs *= 1.20f;" in theme, "Arabic launcher font size boost is missing"
+assert "font_scale() * 0.90f" in theme, "Launcher baseline font size increase is missing"
+assert "if (i18n_is_rtl()) tr = 0;" in theme, "Arabic text tracking still separates contextual glyphs"
 assert not any("ملف موارد اللعبة.bin" in value for _, value in arabic), "Untranslated internal ROMFS filename suffix remains in Arabic UI"
 launcher = (root / "runtime/ui/launcher.mm").read_text(encoding="utf-8")
 assert "gpu_desc_for_ui(vk_gpu_desc())" in launcher, "Detected GPU and driver names are not localized for Arabic"
@@ -64,9 +66,14 @@ for name, value in arabic_resources.items():
 
 settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
-assert 'return "ar";' in settings_source, "Android launcher menus must be Arabic-only"
+assert "g_settings.menu_language" in settings_source, "Android launcher menu language is not selectable"
+assert "g_menu_language_codes[N_MENU_LANGUAGES]" in settings_source, "Supported app menu languages are missing"
+assert "menu_language = %s" in settings_source, "App menu language is not persisted"
 assert 'return "en";' in settings_source, "Non-Android launcher language must remain English"
 assert "const char *settings_language(void)" in settings_source, "game text language selection must remain separate from launcher locale"
+launcher_settings = (root / "runtime/ui/launcher.mm").read_text(encoding="utf-8")
+assert 'opt_choice("Menu language", &selected, g_menu_language_names, N_MENU_LANGUAGES' in launcher_settings, "Launcher language selector is missing"
+assert 'android_call("restartApp")' in launcher_settings, "Language selector does not offer a font-atlas restart"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
 assert "for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar" in ui_source, "Arabic presentation-form glyphs are not included in the font atlas"
 assert "stbtt_FindGlyphIndex(&info, 0xFE8D) != 0" in ui_source, "Arabic font fallback lacks a presentation-form glyph probe"
