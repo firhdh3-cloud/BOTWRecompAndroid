@@ -5702,6 +5702,49 @@ static NvnTexEntry *shader_texture_entry(int stage, ShaderTexture *st_) {
     return &((NvnTexEntry *)st.tpool->entries)[tic];
 }
 
+ 
+// 2 unsigned, 1 signed integer, 0 other. Keep this in step with Vulkan's integer format families.
+static int vk_format_int_kind(VkFormat f) {
+    switch (f) {
+    case VK_FORMAT_R8_UINT: case VK_FORMAT_R8G8_UINT: case VK_FORMAT_R8G8B8_UINT: case VK_FORMAT_B8G8R8_UINT:
+    case VK_FORMAT_R8G8B8A8_UINT: case VK_FORMAT_B8G8R8A8_UINT: case VK_FORMAT_A8B8G8R8_UINT_PACK32:
+    case VK_FORMAT_A2R10G10B10_UINT_PACK32: case VK_FORMAT_A2B10G10R10_UINT_PACK32:
+    case VK_FORMAT_R16_UINT: case VK_FORMAT_R16G16_UINT: case VK_FORMAT_R16G16B16_UINT: case VK_FORMAT_R16G16B16A16_UINT:
+    case VK_FORMAT_R32_UINT: case VK_FORMAT_R32G32_UINT: case VK_FORMAT_R32G32B32_UINT: case VK_FORMAT_R32G32B32A32_UINT:
+    case VK_FORMAT_S8_UINT:
+        return 2;
+    case VK_FORMAT_R8_SINT: case VK_FORMAT_R8G8_SINT: case VK_FORMAT_R8G8B8_SINT: case VK_FORMAT_B8G8R8_SINT:
+    case VK_FORMAT_R8G8B8A8_SINT: case VK_FORMAT_B8G8R8A8_SINT: case VK_FORMAT_A8B8G8R8_SINT_PACK32:
+    case VK_FORMAT_A2R10G10B10_SINT_PACK32: case VK_FORMAT_A2B10G10R10_SINT_PACK32:
+    case VK_FORMAT_R16_SINT: case VK_FORMAT_R16G16_SINT: case VK_FORMAT_R16G16B16_SINT: case VK_FORMAT_R16G16B16A16_SINT:
+    case VK_FORMAT_R32_SINT: case VK_FORMAT_R32G32_SINT: case VK_FORMAT_R32G32B32_SINT: case VK_FORMAT_R32G32B32A32_SINT:
+        return 1;
+    default: return 0;
+    }
+}
+
+// Integer texture slots need a distinct shader key: GLSL float samplers are invalid for integer image views.
+static void tex_int_kinds(int stage, ShaderInfo *si, uint32_t *u, uint32_t *s) {
+    *u = *s = 0;
+    for (int i = 0; si && i < si->ntex && i < 32; i++) {
+        ShaderTexture *t = &si->tex[i];
+        if (t->shadow || t->is_image) continue;
+        NvnTexEntry *e = shader_texture_entry(stage, t);
+        if (!e || !e->tex) continue;
+        NvnTexture *tex = e->tex;
+        TexBackend *b = tex->backend;
+        uint32_t raw_fmt = (e->has_view && (e->view.setmask & 4)) ? e->view.format : tex->format;
+        bool may_int = rt_kind(raw_fmt) != 0 || raw_fmt == 0x31 || (b && vk_format_int_kind(b->format) != 0);
+        if (!may_int) continue;
+        if (!b) b = vk_tex(tex, false);
+        VkFormat fmt = b ? vk_view_format(tex, b, e->has_view ? &e->view : NULL) : VK_FORMAT_UNDEFINED;
+        int kind = fmt != VK_FORMAT_UNDEFINED ? vk_format_int_kind(fmt) :
+                   (raw_fmt == 0x31 ? 2 : rt_kind(raw_fmt));
+        if (kind == 2) *u |= 1u << i;
+        else if (kind == 1) *s |= 1u << i;
+    }
+}
+
 // The 3D scene upscaled for this draw (scene_upscale): sampled instead of the scene texture, at its scale.
 static struct { NvnTexture *t; TexBackend *img; VkImageView view; float sx, sy; } scene_up;
 
