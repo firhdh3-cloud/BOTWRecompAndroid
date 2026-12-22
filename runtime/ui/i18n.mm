@@ -165,13 +165,17 @@ const char *tr(const char *en) {
     pthread_mutex_lock(&map_lock);
     auto it = map.find(en);
     if (it == map.end()) {
+        // Also shape dynamic Arabic messages (for example Android file-picker errors) that are not translation keys.
+        // Previously only table hits were shaped, so those strings reached ImGui as disconnected base letters.
+        std::string value = en;
         for (size_t i = 0; i < t->n; i++) {
-            if (strcmp(t->rows[i][0], en)) continue;
-            std::string value = t->rows[i][1];
-            if (!strcmp(t->code, "ar")) value = arabic_shape_bidi(value.c_str());
-            it = map.emplace(en, std::move(value)).first;
-            break;
+            if (!strcmp(t->rows[i][0], en)) {
+                value = t->rows[i][1];
+                break;
+            }
         }
+        if (!strcmp(t->code, "ar")) value = arabic_shape_bidi(value.c_str());
+        it = map.emplace(en, std::move(value)).first;
     }
     const char *result = it == map.end() ? en : it->second.c_str();
     pthread_mutex_unlock(&map_lock);
