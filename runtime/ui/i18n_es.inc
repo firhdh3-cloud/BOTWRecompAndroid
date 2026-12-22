@@ -1463,4 +1463,5 @@
  "Formatos compatibles: carpetas de mods extraídas, archivos ZIP y 7z, y archivos BNP de BCML. Los parches PCHTXT, archivos RAR y paquetes de Wii U/Cemu no son compatibles con esta versión recompilada para Android."},
 
 
- "Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo que contenga una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles."},
+{"Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo que contenga una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles.",
+ "Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo con una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles."},
