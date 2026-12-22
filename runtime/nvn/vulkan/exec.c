@@ -38,6 +38,7 @@
 #include "vk.h"
 #include "device_compat.h"
 #include "gp_attachments.h"
+#include "../output_scale.h"
 #ifdef __ANDROID__
 #include "bc_astc_policy.h"
 #endif
@@ -10504,7 +10505,8 @@ static void draw_(CmdRec *r, bool indexed) {
             // physical RAM is below the renderer's 4 GiB threshold. The explicit LARECOMP_SHADOWS
             // override remains authoritative for diagnostics; the normal Video toggle is unchanged.
             bool low_ram_shadow_skip = vk_low_ram() && env < 0;
-            if ((!(env >= 0 ? env : g_settings.shadows) || low_ram_shadow_skip) && AB("shadow") != 1 &&
+            bool gpu_pressure_shadow_skip = output_scale_gpu_pressure() && env < 0;
+            if ((!(env >= 0 ? env : g_settings.shadows) || low_ram_shadow_skip || gpu_pressure_shadow_skip) && AB("shadow") != 1 &&
                 st.rt.ncolor == 0 && st.rt.depth && vk_texture_scale_group(st.rt.depth) != RS_SCENE) {
                 stat_skipped++;
                 return;
@@ -10582,7 +10584,8 @@ static void draw_(CmdRec *r, bool indexed) {
                 const char *e = getenv("LARECOMP_LOW_RAM_FX");
                 low_ram_fx_env = e ? (atoi(e) != 0) : -1;
             }
-            const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : vk_low_ram();
+            const bool gpu_pressure_fx_skip = low_ram_fx_env < 0 && output_scale_gpu_pressure();
+            const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : (vk_low_ram() || gpu_pressure_fx_skip);
 #define FX_DRAWN(name) (AB(name) == 1 || AB("fx") == 1)
             static unsigned fx_seen;
 #define FX_SEEN(bit, name) \

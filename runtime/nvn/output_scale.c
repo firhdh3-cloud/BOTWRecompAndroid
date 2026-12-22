@@ -30,6 +30,10 @@ static bool g_dyn_have_time;
 static int g_dyn_n, g_dyn_gpu_n, g_dyn_good;
 static double g_dyn_cool_until, g_dyn_probe_wait = 5.0, g_dyn_probe_at;
 static double g_dyn_last_raise = -100;
+// GPU-pressure quality fallback: preserve the requested render resolution, but temporarily skip
+// expensive optional effects when measured GPU work repeatedly consumes the frame budget.
+static bool g_gpu_pressure;
+static int g_gpu_slow_windows, g_gpu_good_windows;
 
 static void dyn_update(double now, double gpu_ms) {
     // The caller uses a monotonic clock. Ignore invalid samples instead of allowing one bad timestamp
@@ -89,6 +93,30 @@ static void dyn_update(double now, double gpu_ms) {
     // recover the missed frame. Keep the current scale until GPU timing is available; recovery
     // probes below remain available when the controller is already below native scale.
     bool slow = avg_gpu >= 0 && (avg_gpu > want * 0.82 || (avg_dt > want * 1.08 && avg_gpu > want * 0.7));
+#ifdef __ANDROID__
+    // Do not lower resolution to solve CPU-bound frames. When valid GPU timings show sustained
+    // pressure, shed optional post-processing/foliage/shadow work instead. Two slow windows enable
+    // the profile; four clear-headroom windows disable it to avoid flicker around the threshold.
+    if (avg_gpu >= 0) {
+        if (slow) {
+            g_gpu_good_windows = 0;
+            if (g_gpu_slow_windows < 2) g_gpu_slow_windows++;
+            if (!g_gpu_pressure && g_gpu_slow_windows >= 2) {
+                g_gpu_pressure = true;
+                LOG("[gpu-profile] sustained GPU pressure: optional effects temporarily skipped (GPU %.1f ms / %.1f ms budget)\\n", avg_gpu, want);
+            }
+        } else if (avg_gpu < want * 0.63) {
+            g_gpu_slow_windows = 0;
+            if (g_gpu_good_windows < 4) g_gpu_good_windows++;
+            if (g_gpu_pressure && g_gpu_good_windows >= 4) {
+                g_gpu_pressure = false;
+                LOG("[gpu-profile] GPU headroom recovered: optional effects restored (GPU %.1f ms / %.1f ms budget)\\n", avg_gpu, want);
+            }
+        } else {
+            g_gpu_slow_windows = g_gpu_good_windows = 0;
+        }
+    }
+#endif
     if (slow) {
         g_dyn = fmax(floor_, g_dyn - (avg_dt > want * 1.3 ? 0.1 : 0.05));
         g_dyn_good = 0;
@@ -110,6 +138,8 @@ static void dyn_update(double now, double gpu_ms) {
 }
 
 double output_scale_dynamic_factor(void) { return g_dyn; }
+
+bool output_scale_gpu_pressure(void) { return g_gpu_pressure; }
 
 void output_scale(double dw, double dh, bool reshape_allowed, double now, double gpu_ms, OutScale *o) {
     if (!(dw > 0 && dh > 0 && isfinite(dw) && isfinite(dh))) {
@@ -175,7 +205,12 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         // (Auto output: the shares below are of the screen's lines, as they were before it - only the final image is
         // smaller - and at most the scene's size in it: 50% on a 1440-line screen stays 720 lines, 75% is 1080)
         double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;
-        if (mode == RES_DYNAMIC) { dyn_update(now, gpu_ms); share = g_dyn; }
+        // Keep the GPU-pressure monitor active even when the player selects a fixed scene scale.
+        // It only changes optional effects; it never changes the selected resolution.
+#ifdef __ANDROID__
+        dyn_update(now, gpu_ms);
+#endif
+        if (mode == RES_DYNAMIC) share = g_dyn;
         else if (mode == RES_Q75) share = 0.75;
         else if (mode == RES_Q25) share = 0.25;
         else if (mode == RES_Q50) share = 0.5;
