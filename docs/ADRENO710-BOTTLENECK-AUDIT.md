@@ -26,6 +26,15 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** if GPU time is well below 33.3 ms while the frame misses cadence, resolution reductions are unlikely to fix the primary bottleneck. The game thread, render thread, synchronization, or thermal scheduling must be investigated.
 
+### B. Generated game code optimization
+
+- The generated guest game library is normally compiled with `-O2`.
+- The Android build generator identifies generated C files containing a function with more than 15,000 labels and compiles those files at `-O0`. The build comments explain that Clang previously took hours to compile those very large functions at `-O1/-O2`.
+- The list of heavy files is generated from the player's game files at build time, so the exact functions in a particular build are not known from the source repository alone.
+- This can be a material CPU cost if one of those large functions is hot during normal gameplay. It is not proof that the current slow scene spends time in one of them.
+
+**Interpretation:** capture guest function-entry counts with `LARECOMP_FNPROF`, then map hot addresses and compare them with the generated heavy-file list. The safe long-term fix would be a measured code-generation / function-splitting improvement that allows hot portions to compile at `-O1/-O2`, not simply changing every heavy file to `-O2` and risking multi-hour builds or compiler failure.
+
 ### B. Vulkan submission and GPU completion
 
 - Android uses up to 16 submission slots; non-Android uses 8.
