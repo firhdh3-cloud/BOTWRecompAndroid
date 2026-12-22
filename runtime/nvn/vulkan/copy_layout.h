@@ -21,3 +21,19 @@ static inline void readback_to_guest(uint8_t *dst, const uint8_t *staging, Readb
             memcpy(dst + (uint64_t)z * guest_slice + (uint64_t)y * guest_row,
                    staging + (uint64_t)z * l.slice + (uint64_t)y * l.row, row_bytes);
 }
+
+// Texture-to-texture copies: NVN z/depth addresses 3D slices or array layers.
+// A zero depth means one slice; negative depths and out-of-range starts are invalid.
+typedef struct { uint32_t layer; int32_t z; } CopySlice;
+
+static inline uint32_t copy_slice_count(int32_t z0, int32_t depth, uint32_t avail) {
+    if (depth < 0 || z0 < 0 || (uint32_t)z0 >= avail) return 0;
+    uint32_t n = depth > 0 ? (uint32_t)depth : 1;
+    uint32_t remaining = avail - (uint32_t)z0;
+    return n < remaining ? n : remaining;
+}
+
+static inline CopySlice copy_slice(int is3d, uint32_t base_layer, int32_t z0, uint32_t i) {
+    return is3d ? (CopySlice){base_layer, z0 + (int32_t)i}
+                : (CopySlice){base_layer + (uint32_t)z0 + i, 0};
+}
