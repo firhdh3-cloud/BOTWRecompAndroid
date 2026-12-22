@@ -124,50 +124,33 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
                                                    "Chinese (Traditional)", "Portuguese (Brazil)",
                                                    "Spanish (Latin America)", "French (Canada)"};
 
-// The app's own menus (ui/i18n.mm): Arabic Android app/system locale is an app-only override; otherwise the game's
-// Language when one is chosen - one setting for both, read once (the menus change when the app starts again) - else the
-// phone's first preferred language, which is the app's own when Android 13+ has one set for it (res/xml/locales_config.xml).
+// The app's own menus (ui/i18n.mm): English is the primary/default launcher language.
+// A language explicitly selected in the game's Language setting also selects the matching launcher translation;
+// LARECOMP_HOST_LANG remains available to test a host locale. The game's text language stays independently resolved
+// by settings_language() below.
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
     static const char *lang;
     if (!lang) {
-        char l[16] = "", country[16] = "";
         const char *e = getenv("LARECOMP_HOST_LANG");
         int chosen = g_settings.language;
-        // Arabic is an app-menu language only: a user's Arabic Android locale must not change the game's text language.
-        if (!(e && *e)) {
-            int n = 0;
-            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-            bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
-            SDL_free(loc);
-            if (arabic) return lang = "ar";
-        }
-        if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
+        if (e && *e) {
+            static char host[16];
+            snprintf(host, sizeof host, "%s", e);
+            char *dash = strchr(host, '-');
+            if (dash) *dash = 0;
+            static const char *const supported[] = {"ar", "pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
+            lang = "en";
+            for (size_t i = 0; i < sizeof supported / sizeof *supported; i++)
+                if (!strcmp(host, supported[i])) { lang = supported[i]; break; }
+            if (!strcmp(host, "zh")) lang = strstr(e, "Hant") || strstr(e, "TW") || strstr(e, "HK") ? "zh-Hant" : "zh-Hans";
+        } else if (chosen > LANG_AUTO && chosen < N_LANGUAGES) {
             static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
                                                           "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
-            return lang = menu[chosen];
+            lang = menu[chosen];
+        } else {
+            lang = "en";  // LANG_AUTO does not make the launcher follow the phone's system language.
         }
-        if (e && *e) {
-            snprintf(l, sizeof l, "%s", e);
-            char *dash = strchr(l, '-');
-            if (dash) snprintf(country, sizeof country, "%s", dash + 1), *dash = 0;
-        } else {  // (the phone's first preferred language, through SDL)
-            int n = 0;
-            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-            if (loc && n > 0 && loc[0]->language) {
-                snprintf(l, sizeof l, "%s", loc[0]->language);
-                if (loc[0]->country) snprintf(country, sizeof country, "%s", loc[0]->country);
-            }
-            SDL_free(loc);
-        }
-        static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
-        lang = "en";
-        if (!strcmp(l, "ar")) lang = "ar";
-        for (size_t i = 0; i < sizeof own / sizeof *own; i++)
-            if (!strcmp(l, own[i])) lang = own[i];
-        if (!strcmp(l, "zh"))  // (Taiwan, Hong Kong, Macau: traditional characters)
-            lang = !strcmp(country, "TW") || !strcmp(country, "HK") || !strcmp(country, "MO") || !strcmp(country, "Hant")
-                       ? "zh-Hant" : "zh-Hans";
     }
     return lang;
 #else
