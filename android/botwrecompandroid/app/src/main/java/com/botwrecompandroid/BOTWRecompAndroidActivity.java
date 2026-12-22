@@ -2317,6 +2317,8 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             String lowerArchive = archiveName.toLowerCase(java.util.Locale.ROOT);
             if (lowerArchive.endsWith(".pchtxt"))
                 throw new IOException("ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. استخدم تعديلاً متوافقاً يحتوي على مجلد موارد اللعبة أو ملفات التنفيذ.");
+            if (lowerArchive.endsWith(".rar"))
+                throw new IOException("أرشيفات RAR غير مدعومة حالياً. فك ضغط الأرشيف إلى مجلد على الهاتف ثم استورد المجلد الذي يحتوي على romfs أو exefs.");
             boolean zipArchive = lowerArchive.endsWith(".zip");
             boolean sevenZipArchive = lowerArchive.endsWith(".7z");
             boolean gzipTarArchive = lowerArchive.endsWith(".tar.gz") || lowerArchive.endsWith(".tgz");
