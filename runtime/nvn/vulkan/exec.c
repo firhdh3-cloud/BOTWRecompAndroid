@@ -10346,7 +10346,11 @@ static void draw_(CmdRec *r, bool indexed) {
             // GPU 18.3 -> 15.5 ms, render thread 17.0 -> 13.3 ms.
             static int env = -2;
             if (env == -2) env = getenv("LARECOMP_SHADOWS") ? atoi(getenv("LARECOMP_SHADOWS")) != 0 : -1;
-            if (!(env >= 0 ? env : g_settings.shadows) && AB("shadow") != 1 &&
+            // Automatic low-memory profile: skip the expensive shadow-map pass on devices whose
+            // physical RAM is below the renderer's 4 GiB threshold. The explicit LARECOMP_SHADOWS
+            // override remains authoritative for diagnostics; the normal Video toggle is unchanged.
+            bool low_ram_shadow_skip = vk_low_ram() && env < 0;
+            if ((!(env >= 0 ? env : g_settings.shadows) || low_ram_shadow_skip) && AB("shadow") != 1 &&
                 st.rt.ncolor == 0 && st.rt.depth && vk_texture_scale_group(st.rt.depth) != RS_SCENE) {
                 stat_skipped++;
                 return;
