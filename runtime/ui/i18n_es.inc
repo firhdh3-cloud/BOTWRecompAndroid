@@ -499,8 +499,8 @@
  "El giroscopio del teléfono (o el de un mando que lo tenga) apunta el arco y la cámara de la tableta sheikah e inclina los puzles de movimiento de los santuarios, como los controles de movimiento de la Switch. Las opciones del propio juego pueden desactivar el apuntado por movimiento."},
 {"The game's reverb effect (echo in caves and big rooms).",
  "El efecto de reverberación del juego (eco en cuevas y salas grandes)."},
-{"The game's text language, as its own system setting, and the app's menus' too (Auto: the phone's). The game's text changes when the game restarts (Quit -> Title screen, then Play); the menus when the app starts again.",
- "El idioma de los textos del juego, como su propio ajuste de sistema, y también el de los menús de la app (Automático: el del teléfono). El texto del juego cambia cuando el juego se reinicia (Salir -> Pantalla de título, luego Jugar); los menús, cuando la app se vuelve a abrir."},
+{"The game's text language, as its own system setting (Auto: the phone's). The game's text changes when the game restarts (Quit -> Title screen, then Play). The app menu language is selected separately in Settings > Files.",
+ "El idioma del texto del juego, como ajuste del sistema del propio juego (Automático: el del teléfono). El texto del juego cambia al reiniciarlo (Salir -> Pantalla de título y luego Jugar). El idioma de los menús de la aplicación se elige por separado en Ajustes > Archivos."},
 {"The game's volume. 100% is the game's own level; above it, louder.",
  "El volumen del juego. 100% es el nivel original del juego; por encima, más alto."},
 {"the system's driver",
@@ -1454,13 +1454,11 @@
 
 {"Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.",
  "Choose a ZIP archive, an extracted mod folder, or a BCML BNP file."},
-{"PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.",
- "PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead."},
 {"Could not open the archive picker.",
  "Could not open the archive picker."},
 
-{"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, and BCML BNP files. PCHTXT code patches and Wii U/Cemu packs are not compatible with this Android recompiler.",
- "Formatos compatibles: carpetas de mods extraídas, archivos ZIP y 7z, y archivos BNP de BCML. Los parches PCHTXT, archivos RAR y paquetes de Wii U/Cemu no son compatibles con esta versión recompilada para Android."},
+{"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, BCML BNP files, and IPSwitch PCHTXT code patches for a matching NSO build ID. Wii U/Cemu packs are not compatible.",
+ "Formatos compatibles: carpetas de mods extraídas, archivos ZIP, 7z, RAR, TAR y TAR.GZ, archivos BNP de BCML y parches de código PCHTXT de IPSwitch cuyo identificador NSO coincida. Los paquetes de Wii U/Cemu no son compatibles."},
 
 
 {"Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo que contenga una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles.",
