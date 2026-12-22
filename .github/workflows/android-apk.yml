@@ -82,11 +82,25 @@ jobs:
         run: |
           set -euo pipefail
           DEPS="android/deps/out"
+          require_file() {
+            if [[ ! -s "$1" ]]; then
+              echo "::error file=$1::Required Android build file is missing or empty"
+              exit 1
+            fi
+          }
+          require_dir() {
+            if [[ ! -d "$1" ]] || [[ -z "$(find "$1" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+              echo "::error file=$1::Required Android build directory is missing or empty"
+              exit 1
+            fi
+          }
           for file in \
             "$DEPS/lib/libSDL3.so" \
             "$DEPS/lib/libshaderc_shared.so" \
             "$DEPS/lib/libopus.a" \
+            "$DEPS/fonts/DejaVuSans.ttf" \
             "$DEPS/volk/volk.c" \
+            "$DEPS/volk/volk.h" \
             "$DEPS/include/vulkan/vulkan.h" \
             "$DEPS/include/vma/vk_mem_alloc.h" \
             "$DEPS/gen/python/libpymain.so" \
@@ -95,12 +109,20 @@ jobs:
             "$DEPS/gen/lib/libcapstone.so" \
             "$DEPS/gen/lib/libunicorn.so" \
             "$DEPS/gen/lib/liblz4.so"; do
-            if [[ ! -s "$file" ]]; then
-              echo "::error file=$file::Required Android native build input is missing or empty"
-              exit 1
-            fi
+            require_file "$file"
           done
-          echo "All required arm64-v8a dependency outputs are present."
+          for dir in \
+            "$DEPS/java/org/libsdl/app" \
+            "$DEPS/gen/python/lib/python3.14" \
+            "$DEPS/gen/site/capstone" \
+            "$DEPS/gen/site/unicorn" \
+            "$DEPS/gen/site/lz4" \
+            "$DEPS/gen/zig/lib/include" \
+            "$DEPS/gen/zig/lib/std" \
+            "$DEPS/gen/zig/lib/compiler_rt"; do
+            require_dir "$dir"
+          done
+          echo "All required Android arm64 native libraries, headers, fonts, Java glue and game-code generator inputs are present."
 
       - name: Build standard debug APK
         working-directory: android/botwrecompandroid
