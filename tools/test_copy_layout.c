@@ -27,15 +27,15 @@ int main(void) {
     if (readback_guest_span(UINT64_MAX, 2, 1, UINT64_MAX, 0, &guest_span)) return 10;
     if (readback_guest_span(4, 1, 2, 4, UINT64_MAX, &guest_span)) return 11;
     if (copy_slice_count(2, 3, 8) != 3) return 12;
-    if (copy_slice_count(7, 3, 8) != 1) return 8;
-    if (copy_slice_count(8, 1, 8) != 0) return 9;
-    if (copy_slice_count(-1, 1, 8) != 0) return 10;
-    if (copy_slice_count(0, -1, 8) != 0) return 11;
-    if (copy_slice_count(3, 0, 8) != 1) return 12;
+    if (copy_slice_count(7, 3, 8) != 1) return 13;
+    if (copy_slice_count(8, 1, 8) != 0) return 14;
+    if (copy_slice_count(-1, 1, 8) != 0) return 15;
+    if (copy_slice_count(0, -1, 8) != 0) return 16;
+    if (copy_slice_count(3, 0, 8) != 1) return 17;
     CopySlice volume = copy_slice(1, 4, 2, 1);
-    if (volume.layer != 4 || volume.z != 3) return 13;
+    if (volume.layer != 4 || volume.z != 3) return 18;
     CopySlice array = copy_slice(0, 4, 2, 1);
-    if (array.layer != 7 || array.z != 0) return 14;
+    if (array.layer != 7 || array.z != 0) return 19;
     puts("test_copy_layout: guest strides, padding, overflow, and copy slices passed");
     return 0;
 }
