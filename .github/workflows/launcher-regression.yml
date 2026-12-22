@@ -14,6 +14,8 @@ on:
       - 'runtime/settings.h'
       - 'runtime/nvn/output_scale.c'
       - 'runtime/nvn/vulkan/**'
+      - 'runtime/nvn/maxwell/**'
+      - 'tools/test_cb_reach.c'
       - 'tools/test_mouse_camera_input.py'
       - 'tools/test_adreno710_defaults.py'
       - 'tools/test_adreno710_900p_floor.py'
@@ -54,3 +56,5 @@ jobs:
         run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
       - name: Validate Vulkan readback guest strides and padding
         run: cc -std=c11 -Wall -Wextra -Werror tools/test_copy_layout.c -o /tmp/test_copy_layout && /tmp/test_copy_layout
+      - name: Compile and run Maxwell CB3 reach regression tests
+        run: cc -std=c11 -O2 -Wall -Wextra -Werror -Iruntime/nvn/maxwell runtime/nvn/maxwell/translate.c tools/test_cb_reach.c -lm -o /tmp/test_cb_reach && /tmp/test_cb_reach
