@@ -2901,7 +2901,7 @@ bool vk_turnip_heap_on(int setting) {
     // This guard takes precedence over every user setting on these devices.
     if (vk_turnip_heap_ram_off()) {
         if (setting > 0)
-            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx with 8 GB RAM or less (overrides saved setting)\\n");
+            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx with 8 GB RAM or less (overrides saved setting)\n");
         return false;
     }
     if (setting >= 0 || vk_adreno_8xx(g_vk.props.deviceName)) return vk_turnip_path_on(setting);
