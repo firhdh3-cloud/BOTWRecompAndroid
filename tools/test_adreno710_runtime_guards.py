@@ -18,6 +18,8 @@ platform = source("runtime/platform/android.c")
 
 checks = {
     # Vulkan translation and game/render-thread handoff.
+    "Android texture-alias fast path has a complete condition before its body":
+        "nz == 1 && alias_make(st_, dt, s, d)) {" in exec_vk,
     "Android Vulkan translation is asynchronous by default":
         "int enabled = 1;" in async_vk and "on = enabled;" in async_vk,
     "render queue defaults to one frame of lead":
