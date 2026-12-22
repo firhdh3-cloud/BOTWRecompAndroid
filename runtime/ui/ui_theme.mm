@@ -95,6 +95,8 @@ float font_scale(void) {
     // (bigger letters are wanted, but past 1.3 a landscape phone shows about one row: the rows scroll, the menu stays usable)
     fs = fs < 0.85f ? 0.85f : fs > 1.3f ? 1.3f : fs;
     if (getenv("LARECOMP_UI_FONT_SCALE")) fs = (float)atof(getenv("LARECOMP_UI_FONT_SCALE"));  // (test)
+    // Arabic launcher text needs a little more size for comfortable reading on phone screens.
+    if (i18n_is_rtl()) fs *= 1.16f;
     return fs;
 }
 
