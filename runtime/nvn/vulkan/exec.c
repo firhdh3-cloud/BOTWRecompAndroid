@@ -1931,14 +1931,19 @@ static int64_t build_wait_max_ns(void) {
     int64_t v = atomic_load_explicit(&max_ns, memory_order_relaxed);
     if (v < 0) {
         const char *e = getenv("LARECOMP_BUILD_WAIT_MAX_MS");
-        long ms = e ? atol(e) : 10000;
+        // Turnip on mid-range Adreno 7xx can spend many seconds inside a cold
+        // pipeline compile. Skip a first-use draw after 500 ms rather than
+        // blocking the frame loop for the generic 10-second ceiling. The shader
+        // is remembered and its bounded helper build can finish off-thread.
+        extern bool vk_adreno_7xx(const char *name);
+        long ms = e ? atol(e) : (vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000);
         v = ms > 0 ? (int64_t)ms * 1000000ll : 0;
         atomic_store_explicit(&max_ns, v, memory_order_relaxed);
     }
     return v;
 }
 
-// Whether the render thread may run a build inside the driver itself: a waited-on pipeline built right there
+// Whether the render thread may run a build inside the driver itself:// Whether the render thread may run a build inside the driver itself: a waited-on pipeline built right there
 // (schedule_pipeline_build) and a queued job it takes over (wait_built_job). The ceiling above is only checked between
 // waits, so a compile that hangs inside the driver on the render thread froze the game for good (Mali-G925 r49p1,
 // TOTKDroid #193). Not on Arm's own driver (vendor 0x13B5, not PanVK): those builds run on a helper thread started for
@@ -1951,16 +1956,22 @@ static bool inline_builds_ok(void) {
     int v = atomic_load_explicit(&on, memory_order_relaxed);
     if (v < 0) {
         extern bool vk_driver_is_panvk(void);
+        extern bool vk_adreno_7xx(const char *name);
         const char *e = getenv("LARECOMP_INLINE_BUILDS");
-        v = e ? atoi(e) != 0 : !build_wait_max_ns() || g_vk.props.vendorID != 0x13B5 || vk_driver_is_panvk();
-        LOG("[vk] waited-on builds: %s\n", v ? "on the render thread when it waits for them"
+        // Adreno 7xx Turnip builds must not run inside the render thread: the
+        // driver's vkCreateGraphicsPipelines can occupy it for seconds. Keep
+        // the explicit override, but default waited-on builds to a helper.
+        bool adreno_7xx = vk_adreno_7xx(g_vk.props.deviceName);
+        v = e ? atoi(e) != 0 : (!build_wait_max_ns() || (!adreno_7xx &&
+             (g_vk.props.vendorID != 0x13B5 || vk_driver_is_panvk())));
+        LOG("[vk] waited-on builds: %s\\n", v ? "on the render thread when it waits for them"
                                              : "on a helper thread, the render thread waits under the ceiling");
         atomic_store_explicit(&on, v, memory_order_relaxed);
     }
     return v != 0;
 }
 
-static void build_done_wake(void) {
+static void build_done_wake(void) {static void build_done_wake(void) {
     pthread_mutex_lock(&build_done_lock);
     pthread_cond_broadcast(&build_done_cond);
     pthread_mutex_unlock(&build_done_lock);
