@@ -37,20 +37,27 @@ static double g_dyn_last_raise = -100;
 
 // Snapdragon 6 Gen 1 (SM6450, Adreno 710): Dynamic does not take the scene below the Switch's 900 lines where the
 // Output resolution reaches them. LARECOMP_DYNRES_FLOOR900=0/1 overrides.
+static bool floor900_detect(void) {
+    const char *e = getenv("LARECOMP_DYNRES_FLOOR900");
+    if (e) return atoi(e) != 0;
+#ifdef __ANDROID__
+    char soc[PROP_VALUE_MAX] = {0};
+    return __system_property_get("ro.soc.model", soc) > 0 && !strcmp(soc, "SM6450");
+#else
+    return false;
+#endif
+}
+
 static bool floor900_on(void) {
     static int on = -1;
-    if (on < 0) {
-        const char *e = getenv("LARECOMP_DYNRES_FLOOR900");
-        on = 0;
-        if (e) on = atoi(e) != 0;
-#ifdef __ANDROID__
-        else {
-            char soc[PROP_VALUE_MAX] = {0};
-            on = __system_property_get("ro.soc.model", soc) > 0 && !strcmp(soc, "SM6450");
-        }
-#endif
-    }
+    if (on < 0) on = floor900_detect();
     return on != 0;
+}
+
+// That device's default Output resolution is 900 lines (else 720 leaves the scene under 900). Runs when the library
+// loads, before settings_load keeps the defaults and reads the file: the player's saved choice still wins.
+__attribute__((constructor)) void output_scale_device_defaults(void) {
+    if (floor900_detect()) g_settings.out_lines = 900;
 }
 
 // min_share: the lowest factor allowed, 0.5 .. 1

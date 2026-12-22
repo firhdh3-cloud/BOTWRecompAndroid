@@ -14,6 +14,8 @@ int framepace_target(void) { return test_target; }
 int fps_mode_now(void) { return 5; }
 bool vk_low_ram(void) { return false; }
 
+void output_scale_device_defaults(void);
+
 static void check(int mode, int output, bool wide, int sw, int sh, int ow, int oh) {
     OutScale o;
     g_settings.res_mode = mode;
@@ -37,6 +39,9 @@ int main(void) {
     unsetenv("LARECOMP_WIDE_TEST");
     unsetenv("LARECOMP_OUT_LINES");
     setenv("LARECOMP_DYNRES_FLOOR900", "1", 1);  // (read once, at the first Dynamic frame)
+    g_settings.out_lines = 720;
+    output_scale_device_defaults();
+    assert(g_settings.out_lines == 900);
     check(1, OUT_AUTO, true, 1950, 900, 2340, 1080);
     check(RES_MATCH, 1080, true, 2340, 1080, 2340, 1080);
     check(2, 0, true, 3900, 1800, 3120, 1440);
