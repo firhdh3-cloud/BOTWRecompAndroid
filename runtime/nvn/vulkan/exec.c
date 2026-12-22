@@ -1611,10 +1611,29 @@ bool vk_low_ram(void) {
     pthread_once(&low_ram_once, low_ram_init);
     return low_ram_value;
 }
-#define CHUNK_SIZE (vk_low_ram() ? 16ull << 20 : 64ull << 20)
-#define RING_KEEP (vk_low_ram() ? 2 : 4)
 #ifdef __ANDROID__
-static bool mali_transient_trim;
+// Keep transient upload-buffer residency modest on 8-GB-class Adreno 7xx phones
+// without enabling the broader low-RAM graphics profile (which also lowers Auto output resolution).
+static bool adreno_7xx_compact_memory(void) {
+    static _Atomic int cached = -1;
+    int v = atomic_load_explicit(&cached, memory_order_relaxed);
+    if (v < 0) {
+        extern bool vk_adreno_7xx(const char *name);
+        extern bool vk_low_ram_auto(long *total_mb);
+        long total_mb = 0;
+        vk_low_ram_auto(&total_mb);
+        v = vk_adreno_7xx(g_vk.props.deviceName) && total_mb > 0 && total_mb <= 8L * 1024;
+        atomic_store_explicit(&cached, v, memory_order_relaxed);
+    }
+    return v != 0;
+}
+#else
+static bool adreno_7xx_compact_memory(void) { return false; }
+#endif
+#define CHUNK_SIZE (vk_low_ram() ? 16ull << 20 : (adreno_7xx_compact_memory() ? 32ull << 20 : 64ull << 20))
+#define RING_KEEP ((vk_low_ram() || adreno_7xx_compact_memory()) ? 2 : 4)
+#ifdef __ANDROID__
+static bool transient_size_aware;
 #endif
 typedef struct {
     VkBuffer buf;
@@ -1666,7 +1685,7 @@ static void ring_retire(void) {
     // Age by seconds even at low frame rates. A loading burst can leave the active chunk oversized and the
     // normal allocator may never visit its slow path again. The submission sequence protects even that chunk.
     static uint32_t last_check;
-    if (!mali_transient_trim || !nchunks || last_check == g_exec_s) return;
+    if (!transient_size_aware || !nchunks || last_check == g_exec_s) return;
     last_check = g_exec_s;
     uint64_t target = CHUNK_SIZE, done = 0, freed = 0;
     int regular = 0;
@@ -1702,7 +1721,7 @@ VkSpan vk_transient(uint64_t size, uint64_t align) {
                 c->used = off + size;
                 c->seq = pending;
 #ifdef __ANDROID__
-                if (mali_transient_trim) c->used_s = g_exec_s;
+                if (transient_size_aware) c->used_s = g_exec_s;
 #endif
                 stat_upload_bytes += size;
                 return (VkSpan){c->buf, off, c->ptr + off};
@@ -1717,7 +1736,7 @@ VkSpan vk_transient(uint64_t size, uint64_t align) {
     uint64_t now = renderer_present_count();
     bool size_aware = false;
 #ifdef __ANDROID__
-    size_aware = mali_transient_trim;
+    size_aware = transient_size_aware;
 #endif
     if (!size_aware) {
         for (int i = nchunks - 1; i >= 0 && nchunks > RING_KEEP; i--) {
@@ -1737,7 +1756,7 @@ VkSpan vk_transient(uint64_t size, uint64_t align) {
     chunks[pick].seq = pending;
     chunks[pick].frame = now;
 #ifdef __ANDROID__
-    if (mali_transient_trim) chunks[pick].used_s = g_exec_s;
+    if (transient_size_aware) chunks[pick].used_s = g_exec_s;
 #endif
     stat_upload_bytes += size;
     return (VkSpan){chunks[pick].buf, 0, chunks[pick].ptr};
@@ -2862,9 +2881,12 @@ void vk_exec_init(void) {
     gcopy_mode = !g_vk.host_import && !getenv("LARECOMP_VK_NO_GCOPY");
     if (gcopy_mode) LOG("[vk] no heap import: shader global memory through CPU copies\n");
     bool trim = false;
-    mali_transient_trim = vk_compat_parse_env_bool(getenv("LARECOMP_MALI_TRANSIENT_TRIM"), &trim) &&
-                          trim && vk_driver_is_mali();
-    if (mali_transient_trim) LOG("[mali-ring] periodic trim enabled\n");
+    bool mali_trim = vk_compat_parse_env_bool(getenv("LARECOMP_MALI_TRANSIENT_TRIM"), &trim) &&
+                     trim && vk_driver_is_mali();
+    transient_size_aware = vk_low_ram() || adreno_7xx_compact_memory() || mali_trim;
+    if (transient_size_aware)
+        LOG("[vk] size-aware transient ring trim enabled (chunk=%llu MiB, keep=%d)\n",
+            (unsigned long long)(CHUNK_SIZE >> 20), RING_KEEP);
     // (for good, without placed memory: the vertex cache and the texture checks fed by write tracking - vc_flush)
     // (nor with an exported file to map there: vk_heap_place turns it on if that fails)
     extern bool vk_heap_file_asked(void);
