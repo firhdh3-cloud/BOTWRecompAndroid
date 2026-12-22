@@ -69,6 +69,42 @@ int g_screen_h_px = 0;
 
 static void push(const QEvent &e) {
     pthread_mutex_lock(&q_lock);
+    // Keep only the newest adjacent pointer/axis sample. Never cross a button,
+    // key, text or other event: their ordering is part of the input semantics.
+    if (!q_events.empty()) {
+        QEvent &last = q_events.back();
+        if (e.kind == QEvent::MOUSE_POS && last.kind == QEvent::MOUSE_POS && last.touch == e.touch) {
+            last = e;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+        if (e.kind == QEvent::ANALOG && last.kind == QEvent::ANALOG && last.key == e.key) {
+            last = e;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+        if (e.kind == QEvent::WHEEL && last.kind == QEvent::WHEEL) {
+            last.x += e.x;
+            last.y += e.y;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+    }
+    // A stuck/very busy input source must not leave seconds of stale pointer or
+    // stick samples queued behind newer input. Under pressure, discard only the
+    // oldest coalescible sample; never discard keys, buttons or text.
+    constexpr size_t QEVENT_SOFT_LIMIT = 4096;
+    if (q_events.size() >= QEVENT_SOFT_LIMIT &&
+        (e.kind == QEvent::MOUSE_POS || e.kind == QEvent::ANALOG || e.kind == QEvent::WHEEL)) {
+        auto stale = q_events.begin();
+        while (stale != q_events.end() && stale->kind != QEvent::MOUSE_POS &&
+               stale->kind != QEvent::ANALOG && stale->kind != QEvent::WHEEL) ++stale;
+        if (stale == q_events.end()) {
+            pthread_mutex_unlock(&q_lock);
+            return;  // preserve the ordered key/button/text backlog
+        }
+        q_events.erase(stale);
+    }
     q_events.push_back(e);
     pthread_mutex_unlock(&q_lock);
 }
@@ -502,8 +538,11 @@ static void init(void) {
 }
 
 static void drain_events(ImGuiIO &io) {
+    // Keep two reusable buffers: swapping a freshly constructed local vector used to
+    // discard q_events' capacity every frame, forcing allocations on the next input burst.
+    // This render-thread buffer retains the previous frame's capacity across swaps.
+    static std::vector<QEvent> ev;
     pthread_mutex_lock(&q_lock);
-    std::vector<QEvent> ev;
     ev.swap(q_events);
     pthread_mutex_unlock(&q_lock);
     for (const QEvent &q : ev) {
@@ -528,6 +567,7 @@ static void drain_events(ImGuiIO &io) {
         case QEvent::TEXT: io.AddInputCharactersUTF8(q.text); break;
         }
     }
+    ev.clear();  // retain capacity for the next render frame
 }
 
 // Section header in the big font (Android: the Sheikah look's heading).
@@ -674,13 +714,6 @@ static void tab_display(void) {
                 if (opt_toggle(it.label, &on, true, it.desc))
                     g_settings.overlay_items = on ? g_settings.overlay_items | it.bit : g_settings.overlay_items & ~it.bit;
             }
-        if (g_settings.overlay_style != 2) {  // (the watts: off by default too)
-            bool on = (g_settings.overlay_items & OVERLAY_POWER) != 0;
-            if (opt_toggle("Power draw", &on, false,
-                           "How many watts the phone is using, screen included, from the battery's own reading once a second. Only "
-                           "off the charger: plugged in, it shows --."))
-                g_settings.overlay_items = on ? g_settings.overlay_items | OVERLAY_POWER : g_settings.overlay_items & ~OVERLAY_POWER;
-        }
         if (g_settings.overlay_style != 2) {  // (detailed and compact - the line shows it after the frame time - and off
                                               // by default: settings.h)
             bool on = (g_settings.overlay_items & OVERLAY_LOW1) != 0;
@@ -789,9 +822,6 @@ static void tab_display(void) {
                        "but don't light their surroundings.");
             opt_toggle("Light shafts", &g_settings.light_shafts, true,
                        "The beams of light through trees, clouds and openings.");
-            opt_toggle("Grass", &g_settings.grass, true,
-                       "The grass that covers the fields. Off: bare ground, and less work for the GPU where there is a lot of it. "
-                       "Things hidden in the grass are easier to see.");
         }
         opt_indent(-1);
     }
@@ -871,14 +901,6 @@ static void tab_display(void) {
         if (g_settings.res_mode == RES_DYNAMIC && n > 0 && n < (int)sizeof d)
             snprintf(d + n, sizeof d - n, tr(" Dynamic: %.0f%% of the display right now."), output_scale_dynamic_factor() * 100);
         if (opt_choice("Internal resolution", &ri, res, NRES, RES_MATCH_AT, d, false)) g_settings.res_mode = res_mode[ri];
-        if (g_settings.res_mode == RES_DYNAMIC) {  // (nvn/output_scale.c dyn_update)
-            opt_indent(1);
-            opt_int("Lowest dynamic resolution", &g_settings.dyn_min, 50, 100, 5, 50, "%d%%",
-                    "How far Dynamic may lower the resolution, as a share of the display. With Output resolution at 900p, 80% "
-                    "keeps the picture between 720p and 900p. Higher: sharper, but the frame rate drops where the GPU can't "
-                    "keep up.");
-            opt_indent(-1);
-        }
     }
     {   // bilinear next to each OS's own upscaler (MetalFX on macOS) or AMD FSR 1 and Snapdragon GSR 1 (Vulkan)
 #ifdef __APPLE__
@@ -887,13 +909,11 @@ static void tab_display(void) {
         const char *ud = "How the image is scaled up to the window when it renders at a lower resolution. MetalFX: Apple's "
                          "upscaler, sharper. Bilinear: plain and soft.";
 #else
-        static const char *ups[] = {"Bilinear", "AMD FSR 1", "Snapdragon GSR 1", "Bicubic", "Bicubic, sharpened"};
-        static const int up_mode[] = {UPSCALE_BILINEAR, UPSCALE_FSR1, UPSCALE_SGSR1, UPSCALE_BICUBIC, UPSCALE_BICUBIC_SHARP};
+        static const char *ups[] = {"Bilinear", "AMD FSR 1", "Snapdragon GSR 1"};
+        static const int up_mode[] = {UPSCALE_BILINEAR, UPSCALE_FSR1, UPSCALE_SGSR1};
         const char *ud = "How the 3D image is scaled up to the screen when it renders at a lower resolution. AMD FSR 1: "
                          "edge-aware upscaling and sharpening, the sharpest, two passes. Snapdragon GSR 1: one light pass, "
-                         "softer and more natural, the faster (made for phones, works on any GPU). Bicubic: one pass, smooth, a "
-                         "little sharper than bilinear. Bicubic, sharpened: the same with FSR 1's sharpening after it. "
-                         "Bilinear: plain and soft.";
+                         "softer and more natural, the faster (made for phones, works on any GPU). Bilinear: plain and soft.";
 #endif
         enum { NUP = sizeof up_mode / sizeof up_mode[0] };
         int ui = 1;
@@ -912,11 +932,10 @@ static void tab_display(void) {
         if (opt_choice("Upscaler", &ui, ups, NUP, UP_DEFAULT, ud)) g_settings.upscaler = up_mode[ui];
     }
     {   // the final image's lines (nvn/output_scale.c): the screen's, or fewer, scaled up to it when presented
-        static const char *outs[] = {"Auto", "Screen", "1440p", "1080p", "900p", "810p", "720p", "630p", "540p"};
-        static const int out_lines[] = {OUT_AUTO, 0, 1440, 1080, 900, 810, 720, 630, 540};
-        enum { NOUT = sizeof out_lines / sizeof out_lines[0] };
+        static const char *outs[] = {"Auto", "Screen", "1080p", "900p", "720p", "540p"};
+        static const int out_lines[] = {OUT_AUTO, 0, 1080, 900, 720, 540};
         int oi = 1;
-        for (int i = 0; i < NOUT; i++) if (out_lines[i] == g_settings.out_lines) oi = i;
+        for (int i = 0; i < 6; i++) if (out_lines[i] == g_settings.out_lines) oi = i;
         float ox, oy;
         renderer_get_scale(&ox, &oy);
         char od[1280];
@@ -937,7 +956,7 @@ static void tab_display(void) {
 #else
         enum { OUT_DEFAULT = 1 };
 #endif
-        if (opt_choice("Output resolution", &oi, outs, NOUT, OUT_DEFAULT, od, false)) g_settings.out_lines = out_lines[oi];
+        if (opt_choice("Output resolution", &oi, outs, 6, OUT_DEFAULT, od, false)) g_settings.out_lines = out_lines[oi];
 #ifdef __ANDROID__
         {   // who scales that image up to the screen (nvn/vulkan/device.c swap_size): the GPU's last pass, or the display
             static const char *scalers[] = {"GPU", "Display"};
@@ -1014,9 +1033,10 @@ static void tab_display(void) {
     opt_toggle("Native game code (experimental)", &g_settings.native_code, false,
                "Runs the game's own code directly on the phone's CPU instead of the game code built at setup: no build "
                "needed. An experiment - report what goes wrong. Applies the next time the game starts.");
-    opt_toggle("Pipeline prewarming (experimental)", &g_settings.pipe_prewarm, false,
-               "Records graphics pipelines used in the world and builds them on background workers while a save loads, so "
-               "fewer draws wait or skip on first entry. Off by default. Applies the next time a save loads.");
+    opt_toggle("Pipeline prewarming", &g_settings.pipe_prewarm, false,
+               "Learns graphics pipelines as you play and builds recorded ones on background workers during loading, then "
+               "continues gradually in the background while you play. Enabled by default to reduce first-use shader "
+               "stutter. Turn it off only if background compilation causes problems. Applies the next time a save loads.");
     opt_toggle("Switch-style core turns (experimental)", &g_settings.core_turns, false,
                "The game's threads that share a CPU core take turns, as on the Switch, on cores 0 to 2 instead of only "
                "core 0. Try it if the game freezes after a few minutes, mostly in fights with many effects (#401). An "

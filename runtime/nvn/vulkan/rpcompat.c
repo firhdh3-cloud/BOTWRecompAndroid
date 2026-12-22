@@ -46,6 +46,7 @@ static struct { VkImageView v; uint32_t n; } vset[VSET_MAX];
 static struct { VkFramebuffer fb; uint64_t seq; } *late;  // framebuffers to destroy once the GPU is past them
 static _Atomic int nlate;
 static int cap_late;
+static int late_scan_cursor;
 static bool vset_full;  // (a view didn't fit: a gone view's framebuffers are looked for in the whole table)
 static __thread bool begun;  // (this thread's vk_begin_rendering began a render pass)
 
@@ -55,9 +56,17 @@ static uint64_t mix(uint64_t h, uint64_t v) { return (h ^ v) * 0x100000001b3ull;
 // render pass writes read it as an input attachment (subpassLoad) in the same subpass after a BY_REGION barrier.
 // Classic render passes only (no dynamic rendering).
 bool vk_feedback_input_att(void) {
-    static int env = -1;
-    if (env < 0) env = getenv("LARECOMP_FEEDBACK_INPUT_ATT") && atoi(getenv("LARECOMP_FEEDBACK_INPUT_ATT"));
-    if (!env || g_vk.dyn_render) return false;
+    static _Atomic int env = -1;
+    int enabled = atomic_load_explicit(&env, memory_order_acquire);
+    if (enabled < 0) {
+        const char *e = getenv("LARECOMP_FEEDBACK_INPUT_ATT");
+        int selected = e && *e && atoi(e) != 0;
+        int expected = -1;
+        atomic_compare_exchange_strong_explicit(&env, &expected, selected,
+                                                memory_order_acq_rel, memory_order_acquire);
+        enabled = atomic_load_explicit(&env, memory_order_acquire);
+    }
+    if (!enabled || g_vk.dyn_render) return false;
     static _Atomic bool logged;
     if (!atomic_exchange_explicit(&logged, true, memory_order_relaxed))
         LOG("[vk] colour targets a pass writes are read as input attachments where a draw would end the pass (LARECOMP_FEEDBACK_INPUT_ATT)\n");
@@ -229,6 +238,12 @@ static void destroy_late(VkFramebuffer fb) {  // (lock held) once the work submi
     if (n == cap_late) {
         if (cap_late > INT_MAX / 2) return;
         int ncap = cap_late ? cap_late * 2 : 256;
+        if ((size_t)ncap > SIZE_MAX / sizeof *late) {
+            static _Atomic bool overflow_log;
+            if (!atomic_exchange_explicit(&overflow_log, true, memory_order_relaxed))
+                LOG("[vk] framebuffers (no dynamic rendering): deferred destroy queue size overflow\n");
+            return;
+        }
         void *nl = realloc(late, (size_t)ncap * sizeof *late);
         if (!nl) {
             static _Atomic bool oom_log;
@@ -296,6 +311,8 @@ static VkFramebuffer get_fb(VkRenderPass rp, const VkImageView *v, uint32_t nv, 
 // A view is gone (textures.c vk_collect_dead: the GPU is past its last use, and so past every framebuffer holding it)
 void vk_rp_forget_view(VkImageView v) {
     if (g_vk.dyn_render || !v) return;
+    VkFramebuffer ready[FB_MAX];
+    int nready = 0;
     pthread_mutex_lock(&lock);
     uint32_t s = vset_slot(v);
     if (vset_full || (s != ~0u && vset[s].v == v && vset[s].n)) {
@@ -305,7 +322,7 @@ void vk_rp_forget_view(VkImageView v) {
             bool has = false;
             for (int j = 0; j < FB_VIEWS && !has; j++) has = e->v[j] == v;
             if (!has) continue;
-            vkDestroyFramebuffer(g_vk.dev, e->fb, NULL);
+            ready[nready++] = e->fb;
             for (int j = 0; j < FB_VIEWS; j++) {  // (the other views' counts)
                 if (!e->v[j] || e->v[j] == v) continue;
                 uint32_t o = vset_slot(e->v[j]);
@@ -317,20 +334,37 @@ void vk_rp_forget_view(VkImageView v) {
         if (s != ~0u && vset[s].v == v) vset[s].n = 0;  // (the slot stays taken: other views' probes run through it)
     }
     pthread_mutex_unlock(&lock);
+
+    // The caller has already established that the GPU is past every framebuffer holding this view.
+    for (int i = 0; i < nready; i++)
+        vkDestroyFramebuffer(g_vk.dev, ready[i], NULL);
 }
 
 // The framebuffers dropped with a full table, destroyed once the GPU is past them (textures.c vk_collect_dead)
 void vk_rp_collect(uint64_t done) {
     if (g_vk.dyn_render || !atomic_load_explicit(&nlate, memory_order_acquire)) return;
+    enum { LATE_SCAN_BUDGET = 256, LATE_DESTROY_BUDGET = 64 };
+    VkFramebuffer ready[LATE_DESTROY_BUDGET];
+    int nready = 0;
     pthread_mutex_lock(&lock);
     int n = atomic_load_explicit(&nlate, memory_order_relaxed);
-    int k = 0;
-    for (int i = 0; i < n; i++) {
-        if (late[i].seq > done) { late[k++] = late[i]; continue; }
-        vkDestroyFramebuffer(g_vk.dev, late[i].fb, NULL);
+    int scan_limit = n < LATE_SCAN_BUDGET ? n : LATE_SCAN_BUDGET;
+    for (int scanned = 0; scanned < scan_limit && n > 0 && nready < LATE_DESTROY_BUDGET; scanned++) {
+        if (late_scan_cursor >= n) late_scan_cursor = 0;
+        if (late[late_scan_cursor].seq <= done) {
+            ready[nready++] = late[late_scan_cursor].fb;
+            late[late_scan_cursor] = late[--n];
+            if (late_scan_cursor >= n) late_scan_cursor = 0;
+        } else {
+            late_scan_cursor++;
+            if (late_scan_cursor >= n) late_scan_cursor = 0;
+        }
     }
-    atomic_store_explicit(&nlate, k, memory_order_release);
+    atomic_store_explicit(&nlate, n, memory_order_release);
     pthread_mutex_unlock(&lock);
+
+    for (int i = 0; i < nready; i++)
+        vkDestroyFramebuffer(g_vk.dev, ready[i], NULL);
 }
 
 // ---- the last passes begun (vk.h vk_pass_ring_dump): a crash inside the driver's begin names only the driver's own
@@ -348,17 +382,23 @@ typedef struct {
 static __thread PassRec ring[8];
 static __thread uint64_t ring_no;
 static __thread struct { uint32_t dup_null; int8_t nfb, ninpl; bool set; } ring_next;
-static int ring_on = -1;
+static _Atomic int ring_on = -1;
 
 static bool pass_ring_on(void) {
-    if (ring_on < 0) {
+    int enabled = atomic_load_explicit(&ring_on, memory_order_acquire);
+    if (enabled < 0) {
         const char *e = getenv("LARECOMP_PASS_RING");
         // (on by default for Maleoon, and for Mali on render passes: the G52 crashed in vkCmdBeginRenderPass after the map,
         // "accessing 0x28" like the Maleoon's, #707)
-        ring_on = e && *e ? atoi(e) != 0 : g_vk.props.vendorID == 0x19e5 || (g_vk.props.vendorID == 0x13b5 && !g_vk.dyn_render);
-        if (ring_on) LOG("[vk] pass ring on: a crash report names the last 8 passes each thread began\n");
+        int selected = e && *e ? atoi(e) != 0 : g_vk.props.vendorID == 0x19e5 || (g_vk.props.vendorID == 0x13b5 && !g_vk.dyn_render);
+        int expected = -1;
+        bool published = atomic_compare_exchange_strong_explicit(&ring_on, &expected, selected,
+                                                                  memory_order_acq_rel, memory_order_acquire);
+        enabled = atomic_load_explicit(&ring_on, memory_order_acquire);
+        if (published && enabled)
+            LOG("[vk] pass ring on: a crash report names the last 8 passes each thread began\n");
     }
-    return ring_on > 0;
+    return enabled > 0;
 }
 
 void vk_pass_ring_note(uint32_t dup_null, int nfeedback, int ninplace) {

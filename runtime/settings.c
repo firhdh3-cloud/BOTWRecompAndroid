@@ -47,8 +47,6 @@ Settings g_settings = {
     .ambient_occlusion = true,
     .local_lights = true,
     .light_shafts = true,
-    .grass = true,
-    .dyn_min = 50,
     .coop_port = 47000,
     .coop_enemyhp = 50,
 #ifdef __ANDROID__
@@ -87,9 +85,9 @@ Settings g_settings = {
     .depth16 = -1,
     .event_fps_unlock = false,  // (some events count frames: hle/framepace.c in_event)
     .fps_mode = 1,  // (30: the game's own choice dropped the overworld to 20, where the GPU's clocks settled low)
-    .gpu_floor = 0,  // (vulkan/gpu_floor.c: off - the GPU clock dominates the watts)
+    .gpu_floor = 0,  // (off by default: Auto can raise heat when misses are CPU-bound; opt in after device A/B)
     .thermal_cap = true,  // (hle/framepace.c: 60 / 45 fps drop to 30 while the phone is too hot)
-    .res_mode = 1,  // (1x: the Switch's 900p scene, the HUD at the screen's resolution - Match display drew the scene at
+    .res_mode = RES_DYNAMIC,  // (start at the Switch's 900p scene; lower it only when GPU time shows the frame is GPU-bound)
                     // 2560x1440 on the POCO F7 Ultra: 22 fps)
 #else
     .show_fps = false,
@@ -97,11 +95,11 @@ Settings g_settings = {
 #ifdef __ANDROID__
     .upscaler = UPSCALE_SGSR1,  // (one pass: ~1 ms on the Adreno 830 to 2560x1440, FSR 1's two ~2.7 ms; 40 fps against 38)
     .native_code = false,       // (an experiment: runtime/native.c)
-    .pipe_prewarm = false,      // (an experiment: vulkan/pipeline_prewarm.inc)
+    .pipe_prewarm = true,       // (Android: warm recorded Vulkan pipelines during loading screens to reduce first-use shader stutter)
     .core_turns = false,        // (an experiment for #401: kernel.c core0_init)
-    .sync_lag = true,           // (a few more fps; the CPU's reads of GPU results a frame old: nvn/objects.c nvnSyncWait)
-    .out_lines = OUT_AUTO,      // (POCO F7 Ultra, 3200x1440, 1.8.2's Great Plateau: GPU 22.8 ms a frame at the screen's,
-                                // 18.6 at 1080 lines with a larger scene - the final image's passes over 2.2x the pixels)
+    .sync_lag = false,          // (low-latency default: avoid reading GPU write-backs a frame late; Sync lag remains opt-in)
+    .out_lines = 720,           // (Android performance default: render the scene + HUD at 720 lines before upscaling;
+                                // reduces scene and post-processing pixel cost on mid-range Adreno GPUs)
     .scale_filter = SCALE_FILTER_BILINEAR,  // (the present's bilinear sampling, as it always was)
 #else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
@@ -124,9 +122,9 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
                                                    "Chinese (Traditional)", "Portuguese (Brazil)",
                                                    "Spanish (Latin America)", "French (Canada)"};
 
-// The app's own menus (ui/i18n.mm): the game's Language when one is chosen - one setting for both, read once (the menus
-// change when the app starts again) - else the phone's first preferred language, which is the app's own when Android
-// 13+ has one set for it (res/xml/locales_config.xml)
+// The app's own menus (ui/i18n.mm): Arabic Android app/system locale is an app-only override; otherwise the game's
+// Language when one is chosen - one setting for both, read once (the menus change when the app starts again) - else the
+// phone's first preferred language, which is the app's own when Android 13+ has one set for it (res/xml/locales_config.xml).
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
     static const char *lang;
@@ -134,6 +132,14 @@ const char *settings_menu_language(void) {
         char l[16] = "", country[16] = "";
         const char *e = getenv("LARECOMP_HOST_LANG");
         int chosen = g_settings.language;
+        // Arabic is an app-menu language only: a user's Arabic Android locale must not change the game's text language.
+        if (!(e && *e)) {
+            int n = 0;
+            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
+            bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
+            SDL_free(loc);
+            if (arabic) return lang = "ar";
+        }
         if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
             static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
                                                           "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
@@ -154,6 +160,7 @@ const char *settings_menu_language(void) {
         }
         static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
         lang = "en";
+        if (!strcmp(l, "ar")) lang = "ar";
         for (size_t i = 0; i < sizeof own / sizeof *own; i++)
             if (!strcmp(l, own[i])) lang = own[i];
         if (!strcmp(l, "zh"))  // (Taiwan, Hong Kong, Macau: traditional characters)
@@ -261,8 +268,6 @@ void settings_reset_defaults(void) {
     g_settings.ambient_occlusion = d->ambient_occlusion;
     g_settings.local_lights = d->local_lights;
     g_settings.light_shafts = d->light_shafts;
-    g_settings.grass = d->grass;
-    g_settings.dyn_min = d->dyn_min;
     g_settings.volume = d->volume;
     g_settings.music_volume = d->music_volume;
     g_settings.effects_volume = d->effects_volume;
@@ -399,12 +404,6 @@ void settings_load(void) {
         else if (!strcmp(key, "touch_scheme")) g_settings.touch_scheme = atoi(val);
         else if (!strcmp(key, "touch_aim_sens")) g_settings.touch_aim_sens = (float)atof(val);
         else if (!strcmp(key, "touch_talk")) g_settings.touch_talk = atoi(val) != 0;
-        else if (!strcmp(key, "touch_lock_toggle")) g_settings.touch_lock_toggle = atoi(val) != 0;
-        else if (!strcmp(key, "touch_run_toggle")) g_settings.touch_run_toggle = atoi(val) != 0;
-        else if (!strcmp(key, "touch_auto_run")) g_settings.touch_auto_run = atoi(val) != 0;
-        else if (!strcmp(key, "touch_dpad")) g_settings.touch_dpad = atoi(val) != 0;
-        else if (!strcmp(key, "touch_hide_events")) g_settings.touch_hide_events = atoi(val) != 0;
-        else if (!strcmp(key, "touch_ride")) g_settings.touch_ride = atoi(val) != 0;
         else if (!strcmp(key, "touch_minimap_top")) g_settings.touch_minimap_top = atoi(val) != 0;
         else if (!strcmp(key, "touch_sizes") || !strcmp(key, "touch_icons_sizes")) {  // (a size per control)
             bool two = key[6] == 'i';
@@ -434,13 +433,11 @@ void settings_load(void) {
             g_settings.upscaler = !strcmp(val, "bilinear") ? UPSCALE_BILINEAR
 #ifndef __APPLE__
                                 : !strcmp(val, "sgsr1") ? UPSCALE_SGSR1
-                                : !strcmp(val, "bicubic") ? UPSCALE_BICUBIC
-                                : !strcmp(val, "bicubic_sharp") ? UPSCALE_BICUBIC_SHARP
 #endif
                                 : UPSCALE_SHARP;
         else if (!strcmp(key, "output")) {  // ("auto", "screen", or the final image's lines: 1080 / 900 / 720 / 540)
             int n = atoi(val);
-            g_settings.out_lines = !strcmp(val, "auto") ? OUT_AUTO : out_lines_ok(n) ? n : 0;
+            g_settings.out_lines = !strcmp(val, "auto") ? OUT_AUTO : n == 1080 || n == 900 || n == 720 || n == 540 ? n : 0;
             output_key = true;
         }
         else if (!strcmp(key, "output_scaling")) g_settings.out_display = !strcmp(val, "display");
@@ -458,8 +455,6 @@ void settings_load(void) {
         else if (!strcmp(key, "ambient_occlusion")) g_settings.ambient_occlusion = atoi(val) != 0;
         else if (!strcmp(key, "local_lights")) g_settings.local_lights = atoi(val) != 0;
         else if (!strcmp(key, "light_shafts")) g_settings.light_shafts = atoi(val) != 0;
-        else if (!strcmp(key, "grass")) g_settings.grass = atoi(val) != 0;
-        else if (!strcmp(key, "dynamic_min")) g_settings.dyn_min = atoi(val) < 50 ? 50 : atoi(val) > 100 ? 100 : atoi(val);
         else if (!strcmp(key, "language")) {  // ("auto" or one of the game's codes; anything else: auto)
             g_settings.language = LANG_AUTO;
             const char *v = !strcmp(val, "zh-CN") ? "zh-Hans" : !strcmp(val, "zh-TW") ? "zh-Hant" : val;  // (saved before #15)
@@ -556,8 +551,6 @@ static void settings_save_locked(void) {
     fprintf(f, "touch_cam_direct = %d\ntouch_cam_sens = %.2f\ntouch_cam_sens_y = %.2f\ntouch_cam_aim = %.2f\n",
             g_settings.touch_cam_direct, g_settings.touch_cam_sens, g_settings.touch_cam_sens_y, g_settings.touch_cam_aim);
     fprintf(f, "touch_minimap_top = %d\n", g_settings.touch_minimap_top ? 1 : 0);
-    fprintf(f, "touch_lock_toggle = %d\ntouch_run_toggle = %d\ntouch_auto_run = %d\n", g_settings.touch_lock_toggle, g_settings.touch_run_toggle, g_settings.touch_auto_run);
-    fprintf(f, "touch_dpad = %d\ntouch_hide_events = %d\ntouch_ride = %d\n", g_settings.touch_dpad, g_settings.touch_hide_events, g_settings.touch_ride);
     fprintf(f, "stick_deadzone = %.2f\n", g_settings.stick_deadzone);
     fprintf(f, "stick_anti_deadzone = %.2f\n", g_settings.stick_anti_deadzone);
     fprintf(f, "vibration = %d\nvibration_phone = %d\n", g_settings.vibration, g_settings.vibration_phone ? 1 : 0);
@@ -575,8 +568,7 @@ static void settings_save_locked(void) {
     fprintf(f, "\n");
 #endif
     fprintf(f, "upscaler = %s\n", g_settings.upscaler == UPSCALE_METALFX ? "metalfx" : g_settings.upscaler == UPSCALE_FSR1 ? "fsr1" :
-                                   g_settings.upscaler == UPSCALE_SGSR1 ? "sgsr1" : g_settings.upscaler == UPSCALE_BICUBIC ? "bicubic" :
-                                   g_settings.upscaler == UPSCALE_BICUBIC_SHARP ? "bicubic_sharp" : "bilinear");
+                                   g_settings.upscaler == UPSCALE_SGSR1 ? "sgsr1" : "bilinear");
     if (g_settings.out_lines > 0) fprintf(f, "output = %d\n", g_settings.out_lines);
     else fprintf(f, "output = %s\n", g_settings.out_lines == OUT_AUTO ? "auto" : "screen");
 #ifdef __ANDROID__
@@ -591,7 +583,6 @@ static void settings_save_locked(void) {
     fprintf(f, "bloom = %d\ndepth_of_field = %d\nambient_occlusion = %d\nlocal_lights = %d\nlight_shafts = %d\n",
             g_settings.bloom, g_settings.depth_of_field, g_settings.ambient_occlusion, g_settings.local_lights,
             g_settings.light_shafts);
-    fprintf(f, "grass = %d\ndynamic_min = %d\n", g_settings.grass ? 1 : 0, g_settings.dyn_min);
     if (g_settings.res_mode == RES_DYNAMIC) fprintf(f, "resolution = dynamic\n");
     else if (g_settings.res_mode == RES_Q75) fprintf(f, "resolution = 75%%\n");
     else if (g_settings.res_mode == RES_Q25) fprintf(f, "resolution = 25%%\n");
