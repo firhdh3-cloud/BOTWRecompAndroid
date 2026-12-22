@@ -43,8 +43,10 @@ for brand in ("Snapdragon", "Adreno", "Qualcomm", "Vulkan", "Turnip", "Mesa", "N
 for word in ("Auto", "Game version", "Import failed", "In use", "Log folder", "Controller", "Text:", "button names", "Connected through", "Folder:", "Can't run", "Installing the DLC", "Wrong game version", "ZIP or 7z mods"):
     assert not any(word in value for value in visible_values), f"Untranslated English UI word in Arabic launcher: {word}"
 theme = (root / "runtime/ui/ui_theme.mm").read_text(encoding="utf-8")
-assert "if (i18n_is_rtl()) fs *= 1.20f;" in theme, "Arabic launcher font size boost is missing"
-assert "font_scale() * 0.90f" in theme, "Launcher baseline font size increase is missing"
+assert "if (i18n_is_rtl()) fs *= 1.28f;" in theme, "Arabic launcher font size boost is missing"
+assert "font_scale() * 0.95f" in theme, "Launcher baseline font size increase is missing"
+assert "size_px * 0.92f" in (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8"), "Arabic fallback glyphs are still undersized"
+
 assert "if (i18n_is_rtl()) tr = 0;" in theme, "Arabic text tracking still separates contextual glyphs"
 assert not any("ملف موارد اللعبة.bin" in value for _, value in arabic), "Untranslated internal ROMFS filename suffix remains in Arabic UI"
 launcher = (root / "runtime/ui/launcher.mm").read_text(encoding="utf-8")
