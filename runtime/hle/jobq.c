@@ -9,7 +9,7 @@
 // rt_jobq_pass runs at the loop's back-edge (`cbz w14, <the lock pass>`, w14 = 0: the pass took nothing): Native mode
 // through a fix (native.c), Recompiled mode through a patch (tools/patches.py). After an empty pass the worker waits for
 // the loop's own exit condition (the flag clear or the cursor past 0) with plain loads, the lock left alone, then makes
-// its pass under the lock as before: only timing changes. The first 2 ms it polls (the yield hint), then sched_yield,
+// its pass under the lock as before: only timing changes. It polls for a short configurable window (750 us on Android, 2 ms elsewhere by default), then sched_yield,
 // past 8 ms short sleeps; past the poll its core goes to its other threads meanwhile (Switch-style core turns), as the
 // Switch's scheduler would give it to a thread of higher priority, and its turn comes back before the lock pass.
 //
