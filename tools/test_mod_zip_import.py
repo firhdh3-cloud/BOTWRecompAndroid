@@ -32,6 +32,8 @@ required_java = (
     "findZipModRoot(unpacked, 0, new int[] {5000})",
     'lowerArchive.endsWith(".pchtxt")',
     "ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش",
+    'lowerArchive.endsWith(".rar")',
+    "أرشيفات RAR غير مدعومة حالياً",
     "String baseName = name",
     'lowerArchive.endsWith(".7z")',
     "nativeExtractMod7z(archiveFile.getPath(), unpacked.getPath())",
