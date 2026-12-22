@@ -12,7 +12,7 @@ required_java = (
     "new ZipInputStream(raw)",
     "entry.getName().replace('\\\\', '/')",
     'if (part.equals(".."))',
-    "entry count",
+    "if (++entries > 50000)",
     "total > (1L << 30)",
     "findZipModRoot(unpacked, 0, new int[] {5000})",
     'lowerArchive.endsWith(".pchtxt")',
@@ -20,8 +20,6 @@ required_java = (
     "String baseName = name",
 )
 for marker in required_java:
-    if marker == "entry count":
-        continue
     assert marker in java, f"ZIP importer is missing safety/compatibility guard: {marker}"
 
 assert "static void import_mod_archive(void)" in ui
