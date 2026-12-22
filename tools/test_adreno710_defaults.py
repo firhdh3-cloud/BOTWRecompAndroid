@@ -82,6 +82,15 @@ assert 'skipping draw instead of hanging' in vk_exec
 assert 'else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;' in vk_exec
 assert 'env_int_cached(&shader_workers_env, "LARECOMP_SHADER_WORKERS", n)' in vk_exec
 
+# Keep the 8-GB Adreno 710 transient upload ring compact without switching on
+# the broad low-RAM profile (which would lower Auto output resolution to 720p).
+assert "vk_adreno_7xx(g_vk.props.deviceName) && total_mb > 0 && total_mb <= 8L * 1024" in vk_exec
+assert "vk_low_ram() ? 16ull << 20 : (adreno_7xx_compact_memory() ? 32ull << 20 : 64ull << 20)" in vk_exec
+assert "((vk_low_ram() || adreno_7xx_compact_memory()) ? 2 : 4)" in vk_exec
+assert "transient_size_aware = vk_low_ram() || adreno_7xx_compact_memory() || mali_trim;" in vk_exec
+assert "size-aware transient ring trim enabled" in vk_exec
+assert ".out_lines = OUT_AUTO," in settings
+
 # A slow Turnip pipeline compile must never execute on Adreno 7xx's render thread.
 # Its first-use draw is bounded to 500 ms by default; explicit env overrides remain.
 assert 'vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000' in vk_exec
