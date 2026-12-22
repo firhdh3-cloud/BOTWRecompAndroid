@@ -73,7 +73,9 @@ assert "row_bytes > UINT64_MAX / rows" in copy_layout
 assert "slice > UINT64_MAX / slices" in copy_layout
 assert "if (!readback_size)" in vk
 assert "invalid or overflowing layout" in vk
-assert "overflow guards passed" in copy_test
+assert "overflow, and copy slices passed" in copy_test
+assert "copy_slice_count" in copy_layout and "copy_slice(" in copy_layout
+assert "if (depth < 0 || z0 < 0" in copy_layout
 assert "#define DL_N 4096" in vk
 assert "#define DL_DUMP 400" in vk
 assert "GPU operations from submission" in vk
