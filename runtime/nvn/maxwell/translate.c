@@ -584,7 +584,7 @@ static const char *glsl_tex_kind(const Ctx *c, int slot) {
 // Write texture results: component mask selects which of r,g,b,a go to consecutive registers.
 static void write_tex_result(Ctx *c, int slot, const char *call, uint32_t mask, int d0, int d1, bool texs, bool f16) {
     const char *kind = glsl_tex_kind(c, slot);
-    if (*kind) sp(&c->body, "    { float4 t = %sBitsToFloat(%s);\\n", *kind == 'u' ? "uint" : "int", call);
+    if (*kind) sp(&c->body, "    { float4 t = %sBitsToFloat(%s);\n", *kind == 'u' ? "uint" : "int", call);
     else sp(&c->body, "    { float4 t = %s;\\n", call);
     if (f16) {
         // TEXS/TLDS .F16: components (in mask order) packed as half pairs into d0 (lo, hi) and d1 (lo, hi)
@@ -2986,7 +2986,7 @@ static ShaderInfo *glsl_finish(Ctx *c, bool any_branch, bool dbg) {
     }
     for (int i = 0; i < info->ntex; i++) {
         ShaderTexture *t = &info->tex[i];
-        sp(&s, "layout(set = %d, binding = %d) uniform %s%s t%d;\\n", set, 32 + i, glsl_tex_kind(c, i), glsl_sampler_type(t), i);
+        sp(&s, "layout(set = %d, binding = %d) uniform %s%s t%d;\n", set, 32 + i, glsl_tex_kind(c, i), glsl_sampler_type(t), i);
         // size of level l as (width, height, depth or layers)
         switch (t->type) {
         case TEXTYPE_1D: sp(&s, "ivec3 tsize%d(int l) { return ivec3(textureSize(t%d, l), 1, 1); }\n", i, i); break;
