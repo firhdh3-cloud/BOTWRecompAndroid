@@ -2184,6 +2184,17 @@ VkFormat vk_sampled_format(NvnTexture *t, const NvnTextureView *v, bool has_view
     return view_format(vf, bc_vf, bc_am, asp, false, VK_FORMAT_UNDEFINED, t, v, has_view, false);
 }
 
+VkFormat vk_view_format(const NvnTexture *t, const TexBackend *b, const NvnTextureView *v) {
+#ifdef __ANDROID__
+    VkFormat bc_vf = b->bc_vf;
+    uint8_t bc_am = b->bc_astc_mode;
+#else
+    VkFormat bc_vf = VK_FORMAT_UNDEFINED;
+    uint8_t bc_am = 0;
+#endif
+    return view_format(b->format, bc_vf, bc_am, b->aspect, b->fixed_fmt, b->view_alt, t, v, v != NULL, false);
+}
+
 VkImageView vk_view(NvnTexture *t, const NvnTextureView *v, bool has_view, bool render, int want_textype) {
     TexBackend *b = vk_tex(t, render);
     if (!has_view) v = NULL;
