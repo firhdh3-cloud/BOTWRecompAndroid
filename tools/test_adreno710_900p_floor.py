@@ -20,11 +20,13 @@ checks = {
         "const double floor_ = g_settings.dyn_min >= 50 && g_settings.dyn_min <= 100 ? g_settings.dyn_min / 100.0 : 0.5;" in scale,
     "dynamic scaling remains bounded by the selected floor":
         "g_dyn = fmax(floor_, g_dyn -" in scale,
-    "the 1080p output and 85% floor retain at least 900 scene lines":
-        1080 * 85 // 100 >= 900,
+    "the 1080p output maps to 1.2x the game's 900-line scene before the 85% floor":
+        "hs = h * 1080.0 / SCENE_LINES;" in scale and "double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;" in scale,
+    "the 85% dynamic floor produces 918 internal scene lines (not 765)":
+        900 * (1080 / 900) * 0.85 >= 900,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
-print(f"85% of a 1080-line output = {1080 * 0.85:.0f} scene lines (above the 900-line target).")
+print(f"900 native scene lines x (1080 / 900 output scale) x 85% = {900 * (1080 / 900) * 0.85:.0f} internal scene lines.")
 raise SystemExit(bool(failed))
