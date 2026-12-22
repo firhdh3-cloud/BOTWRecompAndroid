@@ -14,11 +14,11 @@ building an APK in the source account.
 6. When the import finishes, open the destination repository and select the branch:
    `contrib/adreno710-launcher-arabic-only`.
 7. Confirm that the branch's latest commit is:
-   `d514293f447ceced2e1257bf7fee235b029787f4`
+   the latest commit shown on the source branch's Commits page
 8. Open **Actions** in the destination repository. If GitHub asks, enable Actions for the repository.
 9. If no run appears automatically, open Actions, select the workflow, choose **Run workflow**, and select `contrib/adreno710-launcher-arabic-only`. This starts the build only in the destination account. Do not use `main` for this work.
 
-The importer should preserve commit history and branches. Verify the branch and exact latest commit after import before building. The expected latest commit at the time this guide was updated is `d514293f447ceced2e1257bf7fee235b029787f4`.
+The importer should preserve commit history and branches. Verify the branch and its latest commit after import before building; compare the full commit SHA shown on the source and destination repositories.
 
 ## Build the APK in the destination account
 
