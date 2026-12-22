@@ -57,6 +57,7 @@ typedef struct {
     uint64_t soft_linear_mip;    // subset of soft_linear using mipmapped min_filter (select LOD when >= 2)
     uint64_t soft_linear_rep_u;  // subset of soft_linear using REPEAT wrap on U (wrap[0] == 1; else CLAMP_TO_EDGE)
     uint64_t soft_linear_rep_v;  // subset of soft_linear using REPEAT wrap on V (wrap[1] == 1; else CLAMP_TO_EDGE)
+    uint32_t tex_uint, tex_sint; // GLSL texture slots bound to unsigned / signed integer formats
 } ShaderKey;
 // ShaderKey.perf (gu-native, khorne-hub, 1df350c1):
 // NMINMAX fmin / fmax / saturate as GLSL.std.450 NMin / NMax / NClamp (one instruction each, NaN rules kept); IPA a
