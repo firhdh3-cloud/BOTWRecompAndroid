@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Unit tests for the Adreno 710 runtime log analyzer."""
+import importlib.util
+import unittest
+from pathlib import Path
+
+MODULE = Path(__file__).with_name("analyze_adreno710_log.py")
+SPEC = importlib.util.spec_from_file_location("adreno_log_analyzer", MODULE)
+ANALYZER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ANALYZER)
+
+
+class AnalyzerTests(unittest.TestCase):
+    def test_parses_frame_threads_and_gpu(self):
+        log = (
+            "[pace] period 33.33 blocked 1.00 busy 29.00 exec 12.00 tex 2.00 "
+            "interval 1 slow 1 game 8.00 render 11.00 gpu 25.00 ab 0\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Frame samples: 1", result)
+        self.assertIn("average game/render/GPU: 8.00 ms/11.00 ms/25.00 ms", result)
+        self.assertIn("GPU time is near the frame budget", result)
+        self.assertIn("render-thread work is near the frame budget", result)
+
+    def test_parses_texture_decode_categories(self):
+        log = (
+            "[texture-trace] window 2.00s frame 120 kind bc-cpu levels 4 "
+            "source 8.00MiB staging 16.00MiB cpu-decode 6.500ms max-level 3.000ms\n"
+            "[texture-trace] window 2.00s frame 120 kind native levels 2 "
+            "source 2.00MiB staging 2.00MiB cpu-decode 0.000ms max-level 0.000ms\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("bc-cpu: 4 levels, 8.00 MiB source, 16.00 MiB staging, 6.50 ms CPU decode", result)
+        self.assertIn("native: 2 levels", result)
+
+    def test_parses_power_and_gpu_floor(self):
+        log = (
+            "[power] 2.10 W battery 41.0 C soc 57.0 C cpu 82% mhz 1800/2200 "
+            "thermal 4 headroom 0.20 frame 500 ab 0\n"
+            "[gpufloor] clock 610 MHz, floor 1 (mode auto), 12 frames missed in all, 7 beats\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("battery temp avg/max 41.00 C/41.0 C", result)
+        self.assertIn("SoC temp avg/max 57.00 C/57.0 C", result)
+        self.assertIn("latest 610 MHz, floor 1, mode auto", result)
+
+    def test_parses_hitch_breakdown(self):
+        log = (
+            "[hitch] frame 12: 75 ms = backend exec 40.0 "
+            "(of which GPU waits 22.0) + present 5.0 + other 30.0; "
+            "700 draws, 12 submits, compiles 2 pending\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Slow-frame hitch samples: 1", result)
+        self.assertIn("average total/backend/GPU-wait/present/other 75.00 ms/40.00 ms/22.00 ms/5.00 ms/30.00 ms", result)
+
+    def test_missing_diagnostics_is_explicit(self):
+        result = ANALYZER.analyze("ordinary startup text only\n")
+        self.assertIn("No recognized diagnostic records found", result)
+        self.assertIn("not proof of a fix", result)
+
+
+if __name__ == "__main__":
+    unittest.main()
