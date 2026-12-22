@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Summarize Adreno 710 BOTWRecompAndroid runtime diagnostics from a log file."""
+from __future__ import annotations
+
+import argparse
+import re
+import statistics
+from pathlib import Path
+
+FLOAT = r"(-?\d+(?:\.\d+)?)"
+PACE_RE = re.compile(
+    rf"\[pace\] period {FLOAT} blocked {FLOAT} busy {FLOAT} exec {FLOAT} tex {FLOAT}"
+    rf"(?: interval (-?\d+) slow (-?\d+) game {FLOAT} render {FLOAT} gpu {FLOAT} ab (-?\d+))?"
+)
+TEXTURE_RE = re.compile(
+    rf"\[texture-trace\] window {FLOAT}s frame (\d+) kind (\S+) levels (\d+) "
+    rf"source {FLOAT}MiB staging {FLOAT}MiB cpu-decode {FLOAT}ms max-level {FLOAT}ms"
+)
+POWER_RE = re.compile(
+    rf"\[power\] {FLOAT} W battery {FLOAT} C soc {FLOAT} C cpu {FLOAT}% "
+    rf"mhz (\S+) thermal (-?\d+) headroom {FLOAT} frame (\d+) ab (-?\d+)"
+)
+GPU_RE = re.compile(
+    r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
+    r"(\d+) frames missed in all, (\d+) beats"
+)
+HITCH_RE = re.compile(
+    rf"\[hitch\] frame (\d+): {FLOAT} ms = backend exec {FLOAT} "
+    rf"\(of which GPU waits {FLOAT}\) \+ present {FLOAT} \+ other {FLOAT}; "
+    r"(\d+) draws, (\d+) submits, compiles (\d+) pending"
+)
+
+
+def mean(rows, index):
+    values = [row[index] for row in rows]
+    return statistics.fmean(values) if values else None
+
+
+def fmt(value, suffix=""):
+    return "n/a" if value is None else f"{value:.2f}{suffix}"
+
+
+def analyze(text: str) -> str:
+    pace, texture, power, gpu, hitches = [], [], [], [], []
+    for line in text.splitlines():
+        m = PACE_RE.search(line)
+        if m:
+            values = [float(m.group(i)) for i in range(1, 6)]
+            extra = m.group(6, 7, 8, 9, 10, 11)
+            if extra[0] is not None:
+                values += [int(extra[0]), int(extra[1]), *[float(v) for v in extra[2:5]], int(extra[5])]
+            pace.append(values)
+        m = TEXTURE_RE.search(line)
+        if m:
+            texture.append((float(m.group(1)), m.group(3), int(m.group(4)),
+                            float(m.group(5)), float(m.group(6)), float(m.group(7)), float(m.group(8))))
+        m = POWER_RE.search(line)
+        if m:
+            power.append((float(m.group(1)), float(m.group(2)), float(m.group(3)),
+                          float(m.group(4)), m.group(5), int(m.group(6)), float(m.group(7))))
+        m = GPU_RE.search(line)
+        if m:
+            gpu.append((int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))))
+        m = HITCH_RE.search(line)
+        if m:
+            hitches.append(tuple(float(m.group(i)) for i in range(2, 7)) +
+                           tuple(int(m.group(i)) for i in range(7, 10)))
+
+    out = ["Adreno 710 runtime diagnostic summary"]
+    if pace:
+        out.append(f"Frame samples: {len(pace)}")
+        out.append("  average period/busy/exec/texture-check: " +
+                   "/".join(fmt(mean(pace, i), " ms") for i in range(4)))
+        if len(pace[0]) >= 11:
+            out.append("  average game/render/GPU: " +
+                       "/".join(fmt(mean(pace, i), " ms") for i in (7, 8, 9)))
+            avg_period, avg_gpu, avg_game, avg_render = mean(pace, 0), mean(pace, 9), mean(pace, 7), mean(pace, 8)
+            if avg_period and avg_gpu is not None and avg_gpu >= avg_period * 0.70:
+                out.append("  signal: GPU time is near the frame budget; inspect GPU-bound effects and clock telemetry.")
+            if avg_period and avg_game is not None and avg_game >= avg_period * 0.70:
+                out.append("  signal: game-thread work is near the frame budget; inspect CPU/game-thread scheduling.")
+            if avg_period and avg_render is not None and avg_render >= avg_period * 0.70:
+                out.append("  signal: render-thread work is near the frame budget; inspect command translation and waits.")
+    else:
+        out.append("Frame samples: none ([pace] lines absent).")
+
+    if texture:
+        out.append(f"Texture trace windows: {len(texture)}")
+        for kind in ("native", "bc-cpu", "astc-cpu"):
+            rows = [r for r in texture if r[1] == kind]
+            if rows:
+                out.append(f"  {kind}: {sum(r[2] for r in rows)} levels, "
+                           f"{sum(r[3] for r in rows):.2f} MiB source, "
+                           f"{sum(r[4] for r in rows):.2f} MiB staging, "
+                           f"{sum(r[5] for r in rows):.2f} ms CPU decode, "
+                           f"max level {max(r[6] for r in rows):.2f} ms")
+    else:
+        out.append("Texture trace: none ([texture-trace] lines absent).")
+
+    if power:
+        out.append(f"Power samples: {len(power)}; battery temp avg/max "
+                   f"{fmt(mean(power, 1), ' C')}/{max(r[1] for r in power):.1f} C; "
+                   f"SoC temp avg/max {fmt(mean(power, 2), ' C')}/{max(r[2] for r in power):.1f} C; "
+                   f"CPU load avg {fmt(mean(power, 3), '%')}; latest cluster MHz {power[-1][4]}; "
+                   f"latest thermal/headroom {power[-1][5]}/{power[-1][6]:.2f}")
+    else:
+        out.append("Power/thermal samples: none ([power] lines absent).")
+
+    if gpu:
+        out.append(f"GPU clock samples: {len(gpu)}; latest {gpu[-1][0]} MHz, floor {gpu[-1][1]}, "
+                   f"mode {gpu[-1][2]}, missed frames {gpu[-1][3]}, beats {gpu[-1][4]}")
+    else:
+        out.append("GPU clock samples: none ([gpufloor] clock lines absent).")
+
+    if hitches:
+        out.append(f"Slow-frame hitch samples: {len(hitches)}; average total/backend/GPU-wait/present/other "
+                   + "/".join(fmt(mean(hitches, i), " ms") for i in range(5)))
+        out.append(f"  average draws/submits/pending compiles: "
+                   f"{mean(hitches, 5):.1f}/{mean(hitches, 6):.1f}/{mean(hitches, 7):.1f}")
+    else:
+        out.append("Hitch breakdown: none ([hitch] lines absent).")
+
+    if not (pace or texture or power or gpu or hitches):
+        out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
+    out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
+    return "\n".join(out)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path, help="BOTWRecompAndroid runtime log")
+    args = parser.parse_args()
+    try:
+        data = args.log.read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        parser.error(str(exc))
+    print(analyze(data))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
