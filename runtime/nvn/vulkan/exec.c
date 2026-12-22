@@ -1703,7 +1703,7 @@ static void ring_retire(void) {
         ring_remove(i);
     }
     if (freed)
-        LOG("[mali-ring] retired %llu MiB of idle transient buffers; %d chunks left\n",
+        LOG("[vk-ring] retired %llu MiB of idle transient buffers; %d chunks left\n",
             (unsigned long long)(freed >> 20), nchunks);
 #endif
 }
