@@ -597,16 +597,19 @@ static uint8_t *texture_scratch(size_t size);
 // Copy guest BC blocks into the decoded image representation used by this backend.
 VkSpan vk_bc_decode_copy(const TexBackend *b, const uint8_t *src, uint64_t row, uint64_t img,
                          uint32_t wb, uint32_t hb, uint32_t nz, uint32_t bsize) {
+    if (!b || !src || !wb || !hb || !nz || !bsize) return (VkSpan){0};
     uint32_t bpp = 0;
     uint8_t astc_mode = VK_BC_ASTC_NONE;
     (void)bc_target_ex(b->bc_vf, b->bc_astc_mode != VK_BC_ASTC_NONE, false, &bpp, &astc_mode);
-    if (!b || !src || !wb || !hb || !nz || !bsize) return (VkSpan){0};
     uint64_t blocks_per_slice = (uint64_t)wb * hb;
     if (blocks_per_slice > UINT64_MAX / bsize) return (VkSpan){0};
     uint64_t slice_in = blocks_per_slice * bsize;
-    uint64_t texels_per_slice = (uint64_t)wb * hb * 16;
+    if (blocks_per_slice > UINT64_MAX / 16) return (VkSpan){0};
+    uint64_t texels_per_slice = blocks_per_slice * 16;
+    if (bpp && texels_per_slice > UINT64_MAX / bpp) return (VkSpan){0};
     uint64_t slice_out = bpp ? texels_per_slice * bpp : blocks_per_slice * 16;
-    if (slice_out > UINT64_MAX / nz || slice_in > UINT64_MAX / nz) return (VkSpan){0};
+    if (slice_out > UINT64_MAX / nz || slice_in > UINT64_MAX / nz ||
+        slice_in * nz > SIZE_MAX || img > UINT64_MAX / nz) return (VkSpan){0};
     if (row < (uint64_t)wb * bsize || img < (uint64_t)hb * row) return (VkSpan){0};
     uint8_t *blocks = texture_scratch((size_t)(slice_in * nz));
     for (uint32_t z = 0; z < nz; z++)
