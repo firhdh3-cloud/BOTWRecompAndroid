@@ -63,5 +63,7 @@ jobs:
         run: python tools/test_command_snapshot.py "$(command -v cc)" --host
       - name: Validate Vulkan async queue cache-line layout
         run: python tools/test_vk_async_cache_layout.py
+      - name: Compile and run Android audio recovery state-machine tests
+        run: cc -std=c11 -O2 -Wall -Wextra -Werror tools/test_audio_recovery.c -o /tmp/test_audio_recovery && /tmp/test_audio_recovery
       - name: Compile and run Maxwell CB3 reach regression tests
         run: cc -O2 -Wall -Iruntime/nvn/maxwell runtime/nvn/maxwell/translate.c tools/test_cb_reach.c -o /tmp/test_cb_reach && /tmp/test_cb_reach
