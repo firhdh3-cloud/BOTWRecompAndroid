@@ -2834,11 +2834,11 @@ extern "C" void launcher_run(const char *root) {
         bool b2 = p == own.c_str() || getenv("LARECOMP_LAUNCHER_FONT");
         // (each followed by the menu language's other letters, if it needs any: ui/i18n.mm - not the title's, the
         // app's name)
-        g_font_small = io.Fonts->AddFontFromFileTTF(p, 30 * (b2 ? 1.75f : 1), NULL, ranges);
+        g_font_small = io.Fonts->AddFontFromFileTTF(p, 36 * (b2 ? 1.75f : 1), NULL, ranges);
         i18n_merge_fonts(io.Fonts, 30 * (b2 ? 1.75f : 1));
-        g_font_menu = io.Fonts->AddFontFromFileTTF(p, 52 * (b2 ? 1.85f : 1), NULL, ranges);
+        g_font_menu = io.Fonts->AddFontFromFileTTF(p, 58 * (b2 ? 1.85f : 1), NULL, ranges);
         i18n_merge_fonts(io.Fonts, 52 * (b2 ? 1.85f : 1));
-        g_font_title = io.Fonts->AddFontFromFileTTF(p, 92 * (b2 ? 2.3f : 1), NULL, ranges);
+        g_font_title = io.Fonts->AddFontFromFileTTF(p, 98 * (b2 ? 2.3f : 1), NULL, ranges);
     }
     if (!g_font_menu) g_font_small = g_font_menu = g_font_title = io.Fonts->AddFontDefault();
     {   // the v2 menu's Karla faces (ui/ui_theme.mm), baked for the density of the height the start screen renders at
