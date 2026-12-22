@@ -11796,7 +11796,7 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     // CPU-decoded BC/ASTC images no longer contain the guest's compressed blocks; don't copy texels as blocks.
     if (b->bc_vf || b->astc_bw) {
         static int nlog;
-        if (nlog++ < 5) LOG("[vk] texture -> buffer from CPU-decoded compressed texture skipped (%ux%u f%#x)\\n",
+        if (nlog++ < 5) LOG("[vk] texture -> buffer from CPU-decoded compressed texture skipped (%ux%u f%#x)\n",
                             t->width, t->height, t->format);
         return;
     }
