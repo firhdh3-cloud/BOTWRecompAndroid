@@ -38,7 +38,7 @@ class AnalyzerTests(unittest.TestCase):
         log = (
             "[pace-trace] n 100 one 100 late-only 24 work-over 8 forced30 0 "
             "period 20.00 blocked 3.00 game 7.00 render 8.00 max 24.00 "
-            "avg-step 15.00 over 5 retry 4\\n"
+            "avg-step 15.00 over 5 retry 4\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Frame pacing trace windows: 1; 100 frames, late-only 24, work-over 8", result)
@@ -47,9 +47,9 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_parses_worker_queue_spin_and_wait_windows(self):
         log = (
-            "[jobq] initial worker spin: 750 us\\n"
+            "[jobq] initial worker spin: 750 us\n"
             "[jobq] last 10 s (waiting without the lock): 12 waits for core 0's item, "
-            "90 empty passes, 4.5 ms in all, longest 1.20 ms, 0 over 8 ms, 0 over 30 ms\\n"
+            "90 empty passes, 4.5 ms in all, longest 1.20 ms, 0 over 8 ms, 0 over 30 ms\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Worker queue initial spin windows: 750 us", result)
