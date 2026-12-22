@@ -2233,6 +2233,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             int entries = 0;
             String root = destination.getCanonicalPath() + File.separator;
             String longName = null, paxPath = null, paxSizeText = null;
+            String globalPaxPath = null, globalPaxSizeText = null;
             while (readTarHeader(in, header)) {
                 boolean empty = true;
                 for (byte b : header) if (b != 0) { empty = false; break; }
@@ -2262,11 +2263,21 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                         throw new IOException("روابط PAX غير مسموحة داخل أرشيف التعديل.");
                     continue;
                 }
-                if (type == 'g')
-                    throw new IOException("ترويسات PAX العامة غير مدعومة؛ أعد ضغط التعديل بصيغة PAX محلية أو GNU.");
+                if (type == 'g') {
+                    byte[] metadata = readTarMetadata(in, size);
+                    String nextPath = paxValue(metadata, "path");
+                    String nextSize = paxValue(metadata, "size");
+                    if (nextPath != null) globalPaxPath = nextPath.isEmpty() ? null : nextPath;
+                    if (nextSize != null) globalPaxSizeText = nextSize.isEmpty() ? null : nextSize;
+                    if (paxValue(metadata, "linkpath") != null)
+                        throw new IOException("روابط PAX العامة غير مسموحة داخل أرشيف التعديل.");
+                    continue;
+                }
                 if (longName != null) { name = longName; longName = null; }
                 if (paxPath != null) { name = paxPath; paxPath = null; }
-                long paxSize = paxSize(paxSizeText);
+                else if (globalPaxPath != null) name = globalPaxPath;
+                String effectivePaxSize = paxSizeText != null ? paxSizeText : globalPaxSizeText;
+                long paxSize = paxSize(effectivePaxSize);
                 if (paxSize >= 0) size = paxSize;
                 paxSizeText = null;
 
