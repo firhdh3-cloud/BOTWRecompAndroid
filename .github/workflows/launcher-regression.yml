@@ -90,6 +90,7 @@ jobs:
         run: python3 tools/test_adreno710_runtime_guards.py
       - name: Test Adreno 710 runtime log analyzer
         run: python3 tools/test_adreno710_log_analyzer.py
+      # Keep the analyzer fixture tests in the same job as the source guards.
       - name: Validate upstream 0.9.0 compatibility and Adreno safety guards
         run: python tools/test_upstream_090_compat.py
       - name: Guard unsupported upstream 0.9 NPU/frame-generation features on Adreno 710
