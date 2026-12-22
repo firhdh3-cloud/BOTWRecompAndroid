@@ -21,6 +21,7 @@ on:
       - 'runtime/kernel.c'
       - 'runtime/services/audio.c'
       - 'tools/test_thread_name.c'
+      - 'tools/test_vk_view_format_wiring.py'
       - 'runtime/nvn/maxwell/**'
       - 'tools/test_cb_reach.c'
       - 'tools/test_mouse_camera_input.py'
