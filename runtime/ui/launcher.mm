@@ -3024,7 +3024,7 @@ extern "C" void launcher_run(const char *root) {
 
             ImVec2 ds = io.DisplaySize;
             float s = ds.y / 720.0f;  // layout scale (fonts are built for ~2x)
-            ImGui::GetIO().FontGlobalScale = s * 0.5f;
+            ImGui::GetIO().FontGlobalScale = s * 0.56f;
             ImDrawList *bg = ImGui::GetBackgroundDrawList();
 #ifdef __ANDROID__
             const bool v2_home = page == MAIN;  // (the v2 start screen draws its own art and gradients: home_draw)
