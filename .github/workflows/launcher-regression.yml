@@ -64,6 +64,8 @@ jobs:
         run: python tools/test_upstream_090_compat.py
       - name: Validate placed-heap descriptor windows for Adreno memory above 2 GB
         run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
+      - name: Validate Vulkan render-pass view format compatibility
+        run: python3 tools/test_vk_view_format_wiring.py
       - name: Validate Vulkan readback guest strides and padding
         run: cc -std=c11 -Wall -Wextra -Werror tools/test_copy_layout.c -o /tmp/test_copy_layout && /tmp/test_copy_layout
       - name: Compile and run NVN command snapshot regressions with scratch reuse off and on
