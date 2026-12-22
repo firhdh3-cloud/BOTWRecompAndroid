@@ -11960,7 +11960,7 @@ static void copy_texture(const TexRefRec *src, const TexRefRec *dst, uint64_t fl
             dt->height, dt->format, dlv, dr[0], dr[1], dr[3], dr[4], d->width, d->height, sx0, sy0, sw, sh, dx0, dy0, dw, dh,
             (unsigned long long)flags);
     if (copy_opt() && sx0 == 0 && sy0 == 0 && dx0 == 0 && dy0 == 0 && sw == (int)s->width && sh == (int)s->height && dw == (int)d->width &&
-        dh == (int)d->height && slv == 0 && dlv == 0 && sly == 0 && dly == 0 && !sr[2] && !dr[2] && nz == 1 && alias_make(st_, dt, s, d) {
+        dh == (int)d->height && slv == 0 && dlv == 0 && sly == 0 && dly == 0 && !sr[2] && !dr[2] && nz == 1 && alias_make(st_, dt, s, d)) {
         if (ct_on()) LOG("[ct] alias made %p -> %p\n", (void *)st_, (void *)dt);
         return;
     }
