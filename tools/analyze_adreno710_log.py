@@ -74,7 +74,11 @@ def analyze(text: str) -> str:
         if len(pace[0]) >= 11:
             out.append("  average game/render/GPU: " +
                        "/".join(fmt(mean(pace, i), " ms") for i in (7, 8, 9)))
-            avg_period, avg_gpu, avg_game, avg_render = mean(pace, 0), mean(pace, 9), mean(pace, 7), mean(pace, 8)
+            avg_period, avg_gpu, avg_game, avg_render, avg_exec = (
+                mean(pace, 0), mean(pace, 9), mean(pace, 7), mean(pace, 8), mean(pace, 3)
+            )
+            if avg_period and avg_exec is not None and avg_exec >= avg_period * 0.70:
+                out.append("  signal: Vulkan command-list execution/translation is near the frame budget; inspect opcode mix, submits, and render-thread waits.")
             if avg_period and avg_gpu is not None and avg_gpu >= avg_period * 0.70:
                 out.append("  signal: GPU time is near the frame budget; inspect GPU-bound effects and clock telemetry.")
             if avg_period and avg_game is not None and avg_game >= avg_period * 0.70:
@@ -117,6 +121,12 @@ def analyze(text: str) -> str:
                    + "/".join(fmt(mean(hitches, i), " ms") for i in range(5)))
         out.append(f"  average draws/submits/pending compiles: "
                    f"{mean(hitches, 5):.1f}/{mean(hitches, 6):.1f}/{mean(hitches, 7):.1f}")
+        backend = mean(hitches, 1)
+        waits = mean(hitches, 2)
+        if backend and waits is not None and waits >= backend * 0.30:
+            out.append("  signal: GPU waits are a substantial share of slow-frame backend time; inspect fence/queue completion before changing thread scheduling.")
+        if mean(hitches, 7) > 0:
+            out.append("  signal: shader compiles were pending during slow frames; inspect pipeline prewarming and compile scheduling.")
     else:
         out.append("Hitch breakdown: none ([hitch] lines absent).")
 
