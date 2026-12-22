@@ -2113,13 +2113,13 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
 
     private void copyZipTree(File from, File to) throws IOException {
         if (from.isDirectory()) {
-            if (!to.isDirectory() && !to.mkdirs()) throw new IOException("Could not create " + to.getName());
+            if (!to.isDirectory() && !to.mkdirs()) throw new IOException("تعذر إنشاء " + to.getName());
             File[] children = from.listFiles();
-            if (children == null) throw new IOException("Could not read " + from.getName());
+            if (children == null) throw new IOException("تعذرت قراءة " + from.getName());
             for (File child : children) copyZipTree(child, new File(to, child.getName()));
         } else {
             File parent = to.getParentFile();
-            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Could not create mod folder.");
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("تعذر إنشاء مجلد التعديل.");
             try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
                 byte[] buffer = new byte[65536];
                 for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
@@ -2138,7 +2138,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             }
             String lowerArchive = archiveName.toLowerCase(java.util.Locale.ROOT);
             if (lowerArchive.endsWith(".pchtxt"))
-                throw new IOException("PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.");
+                throw new IOException("ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. استخدم تعديلاً متوافقاً يحتوي على مجلد موارد اللعبة أو ملفات التنفيذ.");
             boolean zipArchive = lowerArchive.endsWith(".zip");
             boolean sevenZipArchive = lowerArchive.endsWith(".7z");
             if (!zipArchive && !sevenZipArchive) throw new IOException("اختر ملف زيب أو 7z أو مجلد تعديل مفكوك الضغط أو ملف بي إن بي من بي سي إم إل.");
@@ -2158,22 +2158,22 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 int entries = 0;
                 String rootPath = unpacked.getCanonicalPath() + File.separator;
                 try (InputStream raw = getContentResolver().openInputStream(uri); ZipInputStream zip = new ZipInputStream(raw)) {
-                    if (raw == null) throw new IOException("Could not open the archive.");
+                    if (raw == null) throw new IOException("تعذر فتح الأرشيف.");
                     for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
-                        if (++entries > 50000) throw new IOException("The archive contains too many files.");
+                        if (++entries > 50000) throw new IOException("يحتوي الأرشيف على عدد ملفات يتجاوز الحد المسموح.");
                         String entryName = entry.getName().replace('\\', '/');
-                        if (entryName.startsWith("/") || entryName.matches("^[A-Za-z]:.*")) throw new IOException("Unsafe archive path.");
-                        for (String part : entryName.split("/")) if (part.equals("..")) throw new IOException("Unsafe archive path.");
+                        if (entryName.startsWith("/") || entryName.matches("^[A-Za-z]:.*")) throw new IOException("يحتوي الأرشيف على مسار ملفات غير آمن.");
+                        for (String part : entryName.split("/")) if (part.equals("..")) throw new IOException("يحتوي الأرشيف على مسار ملفات غير آمن.");
                         File out = new File(unpacked, entryName);
                         String canonical = out.getCanonicalPath();
-                        if (!canonical.startsWith(rootPath) && !canonical.equals(unpacked.getCanonicalPath())) throw new IOException("Unsafe archive path.");
-                        if (entry.isDirectory()) { if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Could not create archive folder."); }
+                        if (!canonical.startsWith(rootPath) && !canonical.equals(unpacked.getCanonicalPath())) throw new IOException("يحتوي الأرشيف على مسار ملفات غير آمن.");
+                        if (entry.isDirectory()) { if (!out.isDirectory() && !out.mkdirs()) throw new IOException("تعذر إنشاء مجلد داخل الأرشيف."); }
                         else {
                             File parent = out.getParentFile();
-                            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Could not create archive folder.");
+                            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("تعذر إنشاء مجلد داخل الأرشيف.");
                             try (OutputStream stream = new FileOutputStream(out)) {
                                 byte[] buffer = new byte[65536];
-                                for (int n; (n = zip.read(buffer)) > 0;) { total += n; if (total > (1L << 30)) throw new IOException("The unpacked mod exceeds 1 GB."); stream.write(buffer, 0, n); }
+                                for (int n; (n = zip.read(buffer)) > 0;) { total += n; if (total > (1L << 30)) throw new IOException("يتجاوز حجم التعديل بعد فك الضغط 1 جيجابايت."); stream.write(buffer, 0, n); }
                             }
                         }
                         zip.closeEntry();
@@ -2186,7 +2186,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
-            if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("Could not create the mods folder.");
+            if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("تعذر إنشاء مجلد التعديلات.");
             stage = new File(mods, ".import-" + name);
             deleteTree(stage);
             File romfs = new File(mod, "romfs"), exefs = new File(mod, "exefs");
@@ -2200,7 +2200,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             for (int suffix = 2; new File(mods, name).exists() || new File(mods, name + ".link").exists(); suffix++)
                 name = baseName + " (" + suffix + ")";
             File dst = new File(mods, name);
-            if (!stage.renameTo(dst)) throw new IOException("Could not move the imported mod into place.");
+            if (!stage.renameTo(dst)) throw new IOException("تعذر نقل التعديل المستورد إلى مجلده النهائي.");
             stage = null;
             nativeModImportDone("1|" + name);
         } catch (Exception e) {
@@ -2283,7 +2283,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 return;
             }
             File dst = new File(cheatTarget), dir = dst.getParentFile();
-            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("Could not create the cheats folder.");
+            if (dir != null && !dir.isDirectory() && !dir.mkdirs()) throw new IOException("تعذر إنشاء the cheats folder.");
             tmp = new File(dir, ".import-cheat.tmp");
             try (FileOutputStream o = new FileOutputStream(tmp)) {
                 o.write(buf);
@@ -2331,7 +2331,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
         if (name.isEmpty() || name.startsWith(".")) name = "mod";
         if (name.length() > 80) name = name.substring(0, 80);
         File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
-        if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("Could not create the mods folder.");
+        if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("تعذر إنشاء مجلد التعديلات.");
         File file = new File(mods, ".import-" + name + ".bnp"), stage = new File(mods, ".import-" + name);
         try {
             copyNoClose(in, file);
@@ -2401,7 +2401,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     }
 
     private void copyDocs(Uri tree, Doc dir, File to) throws IOException {
-        if (!to.isDirectory() && !to.mkdirs()) throw new IOException("Could not create " + to.getName());
+        if (!to.isDirectory() && !to.mkdirs()) throw new IOException("تعذر إنشاء " + to.getName());
         for (Doc k : children(tree, dir.id)) {
             if (k.name == null || k.name.contains("/")) continue;
             if (k.dir) copyDocs(tree, k, new File(to, k.name));
@@ -2447,7 +2447,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
-            if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("Could not create the mods folder.");
+            if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("تعذر إنشاء مجلد التعديلات.");
             if (modInPlace) {  // its folder where it is: noted, not copied
                 String at = documentPath(mod.id);
                 if (at == null || !(new File(at, "romfs").isDirectory() || new File(at, "exefs").isDirectory()))
