@@ -122,3 +122,14 @@ No speculative change was made to queue depth, fence lifetime, command submissio
 - The Android native and Java compile-only workflow passed at an earlier commit before the last launcher-language-only commits.
 - No APK was assembled.
 - No current Adreno 710 on-device FPS or frame-time capture was available during this source audit.
+
+## Follow-up: transient Vulkan ring on 8-GB Adreno 7xx
+
+The branch now uses a separate transient-memory policy for Adreno 7xx devices with at most 8 GiB of reported RAM. This is deliberately separate from `vk_low_ram()`: the latter also changes graphics effects and Auto output resolution, so enabling it on the 8-GB Motorola would silently reduce Auto output to 720p.
+
+- Adreno 7xx with 8 GiB RAM or less: 32 MiB transient chunks, retain two regular chunks, and use size-aware retirement after the buffers are no longer referenced by submitted GPU work.
+- Existing low-RAM profile: unchanged 16 MiB chunks and two retained chunks.
+- Other devices: unchanged 64 MiB chunks and four retained chunks.
+- Mali's explicit `LARECOMP_MALI_TRANSIENT_TRIM` behavior remains supported.
+
+The renderer logs the selected chunk size and retention count at startup. This is a bounded residency reduction intended to reduce memory pressure during long sessions; it is not yet an on-device-confirmed fix for the reported SIGSEGV. It does not force a lower output resolution, change the 30-FPS target, enable the placed guest heap, or enable experimental frame generation.
