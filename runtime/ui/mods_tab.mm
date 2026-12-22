@@ -75,6 +75,31 @@ static void import_mod(bool bnp) {
     pthread_mutex_unlock(&g_lock);
 }
 
+static void import_mod_archive(void) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = (jobject)SDL_GetAndroidActivity();
+    bool called = false;
+    if (env && act) {
+        jclass c = env->GetObjectClass(act);
+        jmethodID method = env->GetStaticMethodID(c, "importModArchive", "(Ljava/lang/String;)V");
+        if (method) {
+            char dir[1200];
+            snprintf(dir, sizeof dir, "%s/mods", rt_data_root());
+            jstring d = env->NewStringUTF(dir);
+            env->CallStaticVoidMethod(c, method, d);
+            env->DeleteLocalRef(d);
+            called = true;
+        }
+        if (env->ExceptionCheck()) env->ExceptionClear(), called = false;
+        env->DeleteLocalRef(c);
+        env->DeleteLocalRef(act);
+    }
+    pthread_mutex_lock(&g_lock);
+    g_busy = called;
+    g_msg = called ? "" : "0|Could not open the archive picker.";
+    pthread_mutex_unlock(&g_lock);
+}
+
 // ---- Import cheat file, the Cheats tab's button (#735, #728): where the app's folder can't be written to by the user
 // (HarmonyOS, some phones), BOTWRecompAndroidActivity.importCheat opens the system file picker and copies the picked
 // Atmosphere .txt to the file runtime/cheatvm.c loads. Its answer, nativeCheatImportDone: "1|" imported, "3|<backup>"
@@ -289,24 +314,7 @@ extern "C" void mods_tab_draw(float scale) {
     ui::actions_next("Import a .bnp file (BCML)", ui::B_SECONDARY);
     if (ui::button("Import a .bnp file (BCML)", ui::B_SECONDARY, ui::I_NONE, false, busy)) import_mod(true);
     ui::actions_next("Import a ZIP mod", ui::B_SECONDARY);
-    if (ui::button("Import a ZIP mod", ui::B_SECONDARY, ui::I_NONE, false, busy)) {
-        JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
-        jobject act = (jobject)SDL_GetAndroidActivity();
-        if (env && act) {
-            jclass c = env->GetObjectClass(act);
-            jmethodID method = env->GetStaticMethodID(c, "importModArchive", "(Ljava/lang/String;)V");
-            if (method) {
-                char dir[1200];
-                snprintf(dir, sizeof dir, "%s/mods", rt_data_root());
-                jstring d = env->NewStringUTF(dir);
-                env->CallStaticVoidMethod(c, method, d);
-                env->DeleteLocalRef(d);
-            }
-            if (env->ExceptionCheck()) env->ExceptionClear();
-            env->DeleteLocalRef(c);
-            env->DeleteLocalRef(act);
-        }
-    }
+    if (ui::button("Import a ZIP mod", ui::B_SECONDARY, ui::I_NONE, false, busy)) import_mod_archive();
     ui::actions_end();
     // its explanation, a short help line under the button
     ImGui::Dummy(ImVec2(0, 12 * ui::k));
