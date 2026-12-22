@@ -26,7 +26,14 @@ int main(void) {
     if (readback_guest_span(4, 2, 2, 8, 11, &guest_span)) return 9;
     if (readback_guest_span(UINT64_MAX, 2, 1, UINT64_MAX, 0, &guest_span)) return 10;
     if (readback_guest_span(4, 1, 2, 4, UINT64_MAX, &guest_span)) return 11;
-    if (copy_slice_count(2, 3, 8) != 3) return 12;
+    uint8_t invalid_dst[16], invalid_src[16] = {0};
+    ReadbackLayout bad_row = {3, 6, 12};
+    ReadbackLayout bad_slice = {4, 7, 14};
+    ReadbackLayout bad_size = {4, 8, 15};
+    if (readback_to_guest(invalid_dst, invalid_src, bad_row, 4, 2, 2, 8, 16)) return 12;
+    if (readback_to_guest(invalid_dst, invalid_src, bad_slice, 4, 2, 2, 8, 16)) return 13;
+    if (readback_to_guest(invalid_dst, invalid_src, bad_size, 4, 2, 2, 8, 16)) return 14;
+    if (copy_slice_count(2, 3, 8) != 3) return 15;
     if (copy_slice_count(7, 3, 8) != 1) return 13;
     if (copy_slice_count(8, 1, 8) != 0) return 14;
     if (copy_slice_count(-1, 1, 8) != 0) return 15;
