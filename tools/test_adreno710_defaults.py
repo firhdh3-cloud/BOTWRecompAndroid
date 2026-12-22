@@ -20,12 +20,13 @@ checks = {
         "g_gpu_slow_windows >= 2" in scale and "g_gpu_good_windows >= 4" in scale
         and "avg_gpu > want * 0.82" in scale,
     "GPU-pressure monitoring remains active at fixed internal resolutions":
-        "#ifdef __ANDROID__\\n        dyn_update(now, gpu_ms);\\n#endif\\n        if (mode == RES_DYNAMIC) share = g_dyn;" in scale,
+        "#ifdef __ANDROID__\\n    // Monitor GPU pressure for every internal-resolution mode, including fixed 1x..8x selections.\\n    dyn_update(now, gpu_ms);\\n#endif" in scale,
     "GPU-pressure state is exposed to Vulkan effect selection":
         "bool output_scale_gpu_pressure(void);" in scale_header
         and "output_scale_gpu_pressure()" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "low-RAM devices automatically skip expensive post-processing and foliage draws":
-        "const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : vk_low_ram();" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
+        "const bool gpu_pressure_fx_skip = low_ram_fx_env < 0 && output_scale_gpu_pressure();" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
+        and "vk_low_ram() || gpu_pressure_fx_skip" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "(!g_settings.ambient_occlusion || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "(!g_settings.grass || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "Android shader compiler workers are capped for Adreno 710 and other constrained GPUs":

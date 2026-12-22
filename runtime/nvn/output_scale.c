@@ -103,14 +103,14 @@ static void dyn_update(double now, double gpu_ms) {
             if (g_gpu_slow_windows < 2) g_gpu_slow_windows++;
             if (!g_gpu_pressure && g_gpu_slow_windows >= 2) {
                 g_gpu_pressure = true;
-                LOG("[gpu-profile] sustained GPU pressure: optional effects temporarily skipped (GPU %.1f ms / %.1f ms budget)\\n", avg_gpu, want);
+                LOG("[gpu-profile] sustained GPU pressure: optional effects temporarily skipped (GPU %.1f ms / %.1f ms budget)\n", avg_gpu, want);
             }
         } else if (avg_gpu < want * 0.63) {
             g_gpu_slow_windows = 0;
             if (g_gpu_good_windows < 4) g_gpu_good_windows++;
             if (g_gpu_pressure && g_gpu_good_windows >= 4) {
                 g_gpu_pressure = false;
-                LOG("[gpu-profile] GPU headroom recovered: optional effects restored (GPU %.1f ms / %.1f ms budget)\\n", avg_gpu, want);
+                LOG("[gpu-profile] GPU headroom recovered: optional effects restored (GPU %.1f ms / %.1f ms budget)\n", avg_gpu, want);
             }
         } else {
             g_gpu_slow_windows = g_gpu_good_windows = 0;
@@ -196,6 +196,10 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
     o->sx = sx; o->sy = sy; o->shape = shape;
     // the 3D scene, in units of its own 900 lines: the size it takes in the final image (Match display), or N times
     // the Switch's
+#ifdef __ANDROID__
+    // Monitor GPU pressure for every internal-resolution mode, including fixed 1x..8x selections.
+    dyn_update(now, gpu_ms);
+#endif
     double hs;
     int mode = g_settings.res_mode;
     if (forced > 0) hs = forced;
@@ -205,11 +209,6 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         // (Auto output: the shares below are of the screen's lines, as they were before it - only the final image is
         // smaller - and at most the scene's size in it: 50% on a 1440-line screen stays 720 lines, 75% is 1080)
         double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;
-        // Keep the GPU-pressure monitor active even when the player selects a fixed scene scale.
-        // It only changes optional effects; it never changes the selected resolution.
-#ifdef __ANDROID__
-        dyn_update(now, gpu_ms);
-#endif
         if (mode == RES_DYNAMIC) share = g_dyn;
         else if (mode == RES_Q75) share = 0.75;
         else if (mode == RES_Q25) share = 0.25;
