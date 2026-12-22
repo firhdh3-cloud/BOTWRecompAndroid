@@ -37,6 +37,8 @@ static bool vk_driver_is_qualcomm(void) { return qualcomm; }
 static bool no_chunks_now(void) { return chunks_off; }
 static uint64_t SDL_GetTicksNS(void) { return now_ns; }
 static void renderer_submit(void) { submits++; }
+enum GpSplit { GP_LONG_PASS = 3 };
+static void submit_profiled_split(enum GpSplit reason) { assert(reason == GP_LONG_PASS); renderer_submit(); }
 """
 
 TEST = r"""
