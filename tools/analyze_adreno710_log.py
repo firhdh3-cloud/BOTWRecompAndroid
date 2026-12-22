@@ -13,9 +13,9 @@ PACE_RE = re.compile(
     rf"(?: interval (-?\d+) slow (-?\d+) game {FLOAT} render {FLOAT} gpu {FLOAT} ab (-?\d+))?"
 )
 PACE_TRACE_RE = re.compile(
-    rf"\\[pace-trace\\] n (\\d+) one (\\d+) late-only (\\d+) work-over (\\d+) "
-    rf"forced30 (\\d+) period {FLOAT} blocked {FLOAT} game {FLOAT} render {FLOAT} "
-    rf"max {FLOAT} avg-step {FLOAT} over (\\d+) retry {FLOAT}"
+    rf"\[pace-trace\] n (\d+) one (\d+) late-only (\d+) work-over (\d+) "
+    rf"forced30 (\d+) period {FLOAT} blocked {FLOAT} game {FLOAT} render {FLOAT} "
+    rf"max {FLOAT} avg-step {FLOAT} over (\d+) retry {FLOAT}"
 )
 TEXTURE_RE = re.compile(
     rf"\[texture-trace\] window {FLOAT}s frame (\d+) kind (\S+) levels (\d+) "
