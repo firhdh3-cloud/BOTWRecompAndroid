@@ -211,6 +211,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     private static native void nativeModImportDone(String message);
     // A .bnp (BCML mod) unpacked into dir (runtime/bnp.h bnp_unpack): "" done, else why not (English, for the menu)
     private static native String nativeBnpUnpack(String bnp, String dir);
+    private static native String nativeExtractMod7z(String archive, String dir);
     // The cheat file import's outcome: "1|" imported, "3|<backup name>" imported over an old file (kept as that backup),
     // "0|<why>" failed, "2|" cancelled (#735, #728)
     private static native void nativeCheatImportDone(String message);
@@ -2127,7 +2128,8 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     }
 
     private void importModArchiveFile(Uri uri) {
-        File unpacked = new File(getCacheDir(), "mod-zip-" + android.os.SystemClock.uptimeMillis());
+        File unpacked = new File(getCacheDir(), "mod-archive-" + android.os.SystemClock.uptimeMillis());
+        File archiveFile = null;
         File stage = null;
         try {
             String archiveName = "mod.zip";
@@ -2137,47 +2139,50 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             String lowerArchive = archiveName.toLowerCase(java.util.Locale.ROOT);
             if (lowerArchive.endsWith(".pchtxt"))
                 throw new IOException("PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.");
-            if (!lowerArchive.endsWith(".zip"))
-                throw new IOException("Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.");
-            if (!unpacked.mkdirs()) throw new IOException("Could not create temporary folder.");
-            long total = 0;
-            int entries = 0;
-            String rootPath = unpacked.getCanonicalPath() + File.separator;
-            try (InputStream raw = getContentResolver().openInputStream(uri);
-                 ZipInputStream zip = new ZipInputStream(raw)) {
-                if (raw == null) throw new IOException("Could not open the archive.");
-                for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
-                    if (++entries > 50000) throw new IOException("The archive contains too many files.");
-                    String name = entry.getName().replace('\\', '/');
-                    if (name.startsWith("/") || name.matches("^[A-Za-z]:.*"))
-                        throw new IOException("Unsafe archive path.");
-                    for (String part : name.split("/"))
-                        if (part.equals("..")) throw new IOException("Unsafe archive path.");
-                    File out = new File(unpacked, name);
-                    String canonical = out.getCanonicalPath();
-                    if (!canonical.startsWith(rootPath) && !canonical.equals(unpacked.getCanonicalPath()))
-                        throw new IOException("Unsafe archive path.");
-                    if (entry.isDirectory()) {
-                        if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Could not create archive folder.");
-                    } else {
-                        File parent = out.getParentFile();
-                        if (parent != null && !parent.isDirectory() && !parent.mkdirs())
-                            throw new IOException("Could not create archive folder.");
-                        try (OutputStream stream = new FileOutputStream(out)) {
-                            byte[] buffer = new byte[65536];
-                            for (int n; (n = zip.read(buffer)) > 0;) {
-                                total += n;
-                                if (total > (1L << 30)) throw new IOException("The unpacked mod exceeds 1 GB.");
-                                stream.write(buffer, 0, n);
+            boolean zipArchive = lowerArchive.endsWith(".zip");
+            boolean sevenZipArchive = lowerArchive.endsWith(".7z");
+            if (!zipArchive && !sevenZipArchive) throw new IOException("اختر ملف زيب أو 7z أو مجلد تعديل مفكوك الضغط أو ملف بي إن بي من بي سي إم إل.");
+            if (!unpacked.mkdirs()) throw new IOException("تعذر إنشاء مجلد مؤقت.");
+            if (sevenZipArchive) {
+                archiveFile = new File(getCacheDir(), "mod-source-" + android.os.SystemClock.uptimeMillis() + ".7z");
+                long copied = 0;
+                try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(archiveFile)) {
+                    if (in == null) throw new IOException("تعذر فتح الأرشيف.");
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = in.read(buffer)) > 0;) { copied += n; if (copied > (1L << 30)) throw new IOException("حجم ملف الأرشيف أكبر من الحد المسموح."); out.write(buffer, 0, n); }
+                }
+                String why = nativeExtractMod7z(archiveFile.getPath(), unpacked.getPath());
+                if (why != null && !why.isEmpty()) throw new IOException("تعذر فك ضغط أرشيف 7z. تأكد من سلامة الملف واحتوائه على تعديل متوافق.");
+            } else {
+                long total = 0;
+                int entries = 0;
+                String rootPath = unpacked.getCanonicalPath() + File.separator;
+                try (InputStream raw = getContentResolver().openInputStream(uri); ZipInputStream zip = new ZipInputStream(raw)) {
+                    if (raw == null) throw new IOException("Could not open the archive.");
+                    for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                        if (++entries > 50000) throw new IOException("The archive contains too many files.");
+                        String entryName = entry.getName().replace('\\', '/');
+                        if (entryName.startsWith("/") || entryName.matches("^[A-Za-z]:.*")) throw new IOException("Unsafe archive path.");
+                        for (String part : entryName.split("/")) if (part.equals("..")) throw new IOException("Unsafe archive path.");
+                        File out = new File(unpacked, entryName);
+                        String canonical = out.getCanonicalPath();
+                        if (!canonical.startsWith(rootPath) && !canonical.equals(unpacked.getCanonicalPath())) throw new IOException("Unsafe archive path.");
+                        if (entry.isDirectory()) { if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Could not create archive folder."); }
+                        else {
+                            File parent = out.getParentFile();
+                            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Could not create archive folder.");
+                            try (OutputStream stream = new FileOutputStream(out)) {
+                                byte[] buffer = new byte[65536];
+                                for (int n; (n = zip.read(buffer)) > 0;) { total += n; if (total > (1L << 30)) throw new IOException("The unpacked mod exceeds 1 GB."); stream.write(buffer, 0, n); }
                             }
                         }
+                        zip.closeEntry();
                     }
-                    zip.closeEntry();
                 }
             }
             File mod = findZipModRoot(unpacked, 0, new int[] {5000});
-            if (mod == null) throw new IOException("No Switch romfs/ or exefs/ folder was found in this ZIP.");
-            String name = archiveName.replaceFirst("(?i)\\.zip$", "").replaceAll("[^\\p{L}\\p{N} ._()\\-]", "_").trim();
+            if (mod == null) throw new IOException("لم يتم العثور على مجلد موارد اللعبة أو ملفات التنفيذ داخل الأرشيف.");
+            String name = archiveName.replaceFirst("(?i)\\.(zip|7z)$", "").replaceAll("[^A-Za-z0-9 ._()\\-]", "_").trim();
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
@@ -2203,6 +2208,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             nativeModImportDone("0|" + e.getMessage());
         } finally {
             deleteTree(unpacked);
+            if (archiveFile != null) archiveFile.delete();
             if (stage != null) deleteTree(stage);
         }
     }
