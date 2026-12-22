@@ -257,7 +257,7 @@
  "Importar una carpeta de mod"},
 {"Import a ZIP / 7z mod",
  "Importar un mod comprimido en formato ZIP"},
-{"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.",
+{"ZIP, 7z, RAR, TAR or TAR.GZ mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.",
  "Elige un archivo ZIP que contenga una carpeta romfs/ o exefs/ de Switch."},
 {"Import cancelled.",
  "Importación cancelada."},
@@ -1459,7 +1459,7 @@
 {"Could not open the archive picker.",
  "Could not open the archive picker."},
 
-{"Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.",
+{"Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives, and BCML BNP files. PCHTXT code patches and Wii U/Cemu packs are not compatible with this Android recompiler.",
  "Formatos compatibles: carpetas de mods extraídas, archivos ZIP y 7z, y archivos BNP de BCML. Los parches PCHTXT, archivos RAR y paquetes de Wii U/Cemu no son compatibles con esta versión recompilada para Android."},
 
 {"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.",
