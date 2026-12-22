@@ -100,6 +100,11 @@ checks = {
     "game job-queue wait mode remains configurable and bounded":
         "value < 0 || value > 3" in jobq
         and 'getenv("LARECOMP_JOBQ_WAIT")' in jobq,
+    "Android game workers use a shorter bounded initial spin with an A/B override":
+        "long selected = 750;" in jobq
+        and "if (d < rt_jobq_spin_ns()) continue;" in jobq
+        and 'getenv("LARECOMP_JOBQ_SPIN_US")' in jobq
+        and "parsed < 0 || parsed > 5000" in jobq,
 }
 
 failed = [name for name, ok in checks.items() if not ok]
