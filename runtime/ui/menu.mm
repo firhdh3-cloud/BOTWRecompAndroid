@@ -913,7 +913,7 @@ static void tab_display(void) {
         if (opt_choice("Internal resolution", &ri, res, NRES, RES_MATCH_AT, d, false)) g_settings.res_mode = res_mode[ri];
         if (g_settings.res_mode == RES_DYNAMIC) {  // (nvn/output_scale.c dyn_update)
             opt_indent(1);
-            opt_int("Lowest dynamic resolution", &g_settings.dyn_min, 50, 100, 5, 50, "%d%%",
+            opt_int("Lowest dynamic resolution", &g_settings.dyn_min, 50, 100, 5, 85, "%d%%",
                     "How far Dynamic may lower the resolution, as a share of the display. With Output resolution at 900p, 80% "
                     "keeps the picture between 720p and 900p. Higher: sharper, but the frame rate drops where the GPU can't "
                     "keep up.");
