@@ -14,6 +14,7 @@ Enable these diagnostic environment flags for a diagnostic run:
 | Flag | What it records |
 | --- | --- |
 | `LARECOMP_LOG_PACE=1` | Per-frame period, blocked time, busy time, command-list execution, texture checks, and Android game/render/GPU timings |
+| `LARECOMP_PACE_TRACE=1` | Low-volume two-second summaries separating late presentation from measured game/render work |
 | `LARECOMP_VK_PROF=1` | Detailed Vulkan render-thread categories and slow-frame breakdowns, including GPU waits and pending shader compiles |
 | `LARECOMP_TEXTURE_TRACE=1` | Two-second texture upload windows, source/staging bytes, CPU decode time, and maximum decode time |
 | `LARECOMP_LOG_POWER=1` | Battery/SoC temperatures, CPU load and cluster clocks, thermal status and headroom; power readings are intended for battery operation |
@@ -33,6 +34,7 @@ python3 tools/analyze_adreno710_log.py /path/to/botwrecomp-log.txt
 ```
 
 The analyzer reports averages and points to likely areas to inspect:
+- `pace-trace` windows distinguish frames that missed presentation despite low measured work from frames whose game/render work exceeded the budget.
 - GPU time near the frame budget: GPU-bound effects and clock telemetry.
 - Game-thread time near the budget: game CPU work and scheduling.
 - Render-thread time or Vulkan execution near the budget: command translation and waits.
