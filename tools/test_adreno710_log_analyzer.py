@@ -34,6 +34,20 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", result)
         self.assertIn("GPU time is near the frame budget", result)
 
+    def test_parses_worker_queue_spin_and_wait_windows(self):
+        log = (
+            "[jobq] initial worker spin: 750 us\\n"
+            "[jobq] last 10 s (waiting without the lock): 12 waits for core 0's item, "
+            "90 empty passes, 4.5 ms in all, longest 1.20 ms, 0 over 8 ms, 0 over 30 ms\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Worker queue initial spin windows: 750 us", result)
+        self.assertIn("waits 12", result)
+        self.assertIn("empty passes 90", result)
+        self.assertIn("wait time 4.5 ms", result)
+        self.assertIn("longest 1.20 ms", result)
+        self.assertIn("waiting without the lock", result)
+
     def test_flags_vulkan_translation_pressure(self):
         log = (
             "[pace] period 33.33 blocked 1.00 busy 29.00 ms exec 25.00 tex 2.00 "
