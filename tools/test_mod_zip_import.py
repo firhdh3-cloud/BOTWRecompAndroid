@@ -11,6 +11,20 @@ ui_header = (root / "runtime/bnp.h").read_text()
 
 required_java = (
     "private void importModArchiveFile(Uri uri)",
+    "private void extractRarMod(File archiveFile, File destination)",
+    "import com.github.junrar.Archive;",
+    "import com.github.junrar.rarfile.FileHeader;",
+    "new Archive(archiveFile)",
+    "archive.hasBrokenHeaders()",
+    "header.isEncrypted()",
+    "header.isSplitBefore() || header.isSplitAfter()",
+    "header.getRedirection() != null",
+    "header.getFileName()",
+    "maxEntries = 50000",
+    "maxExpanded = 1L << 30",
+    "boolean rarArchive = lowerArchive.endsWith(\".rar\")",
+    "if (rarArchive)",
+    'lowerArchive.endsWith(".rar")',
     "private void extractTarMod(InputStream source, File destination, boolean gzip)",
     "private static byte[] readTarMetadata(InputStream in, long size)",
     "private static String paxValue(byte[] data, String wanted)",
@@ -56,4 +70,4 @@ assert "(1ULL << 30) - total_size" in seven
 assert "استيراد تعديل مضغوط" in ar
 assert "بي سي إتش تي إكس تي" in ar
 assert "bnp_7z_extract" in seven
-print("Android mod import checks: ZIP, 7z, TAR/TAR.GZ, GNU long names, PAX local path/size metadata, metadata bounds, traversal protection, 1 GB and entry-count limits, Switch folder discovery, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
+print("Android mod import checks: ZIP, 7z, RAR, TAR/TAR.GZ, GNU long names, PAX local path/size metadata, metadata bounds, traversal/link/encryption protection, 1 GB and entry-count limits, Switch folder discovery, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
