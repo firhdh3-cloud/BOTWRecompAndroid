@@ -19,6 +19,8 @@ checks = {
         ".dyn_min = 85," in settings,
     "Android output defaults to 1080 lines for the 900p internal-resolution target":
         ".out_lines = 1080," in settings,
+    "Android output reset defaults to 1080p rather than Auto/720p":
+        "enum { OUT_DEFAULT = 3 };  // (1080p: Adreno 710 900p scene floor; settings.c)" in menu,
     "dynamic floor remains user-configurable from 50 to 100 percent":
         'opt_int("Lowest dynamic resolution", &g_settings.dyn_min, 50, 100, 5, 85, "%d%%",' in menu,
     "async render queue defaults to one frame ahead":
