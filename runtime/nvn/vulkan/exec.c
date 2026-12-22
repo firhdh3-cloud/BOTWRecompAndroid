@@ -10421,11 +10421,19 @@ static void draw_(CmdRec *r, bool indexed) {
             // / grass, or :fx for all six (measuring): the effect drawn on side B even while it is off. Each effect's first draw
             // found is logged once ("[fx] ..."): its programs are in this game version.
             const uint64_t h = last_hash;
+            // On low-memory phones, use a conservative GPU-work profile by default.
+            // LARECOMP_LOW_RAM_FX=0 opts out for A/B testing; =1 forces it on any device.
+            static int low_ram_fx_env = -2;
+            if (low_ram_fx_env == -2) {
+                const char *e = getenv("LARECOMP_LOW_RAM_FX");
+                low_ram_fx_env = e ? (atoi(e) != 0) : -1;
+            }
+            const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : vk_low_ram();
 #define FX_DRAWN(name) (AB(name) == 1 || AB("fx") == 1)
             static unsigned fx_seen;
 #define FX_SEEN(bit, name) \
     do { if (!(fx_seen & (bit))) fx_seen |= (bit), LOG("[fx] %s: its draws found (fs %016llx)\n", name, (unsigned long long)h); } while (0)
-            if (!g_settings.bloom && !FX_DRAWN("bloom")) {
+            if ((!g_settings.bloom || low_ram_fx_skip) && !FX_DRAWN("bloom")) {
                 bool bloom = false;
                 for (int i = 0; i < st.rt.ncolor; i++) {
                     NvnTexture *t = st.rt.color[i];
@@ -10437,12 +10445,12 @@ static void draw_(CmdRec *r, bool indexed) {
                 }
                 if (bloom) { FX_SEEN(1, "bloom"); stat_skipped++; return; }
             }
-            if (!g_settings.depth_of_field && h == FX_DOF_BLUR && !FX_DRAWN("dof")) {
+            if ((!g_settings.depth_of_field || low_ram_fx_skip) && h == FX_DOF_BLUR && !FX_DRAWN("dof")) {
                 FX_SEEN(2, "depth of field");
                 stat_skipped++;
                 return;
             }
-            if (!g_settings.ambient_occlusion && (h == FX_AO_DRAW || h == FX_AO_BLUR || h == FX_AO_LAST) && !FX_DRAWN("ao")) {
+            if ((!g_settings.ambient_occlusion || low_ram_fx_skip) && (h == FX_AO_DRAW || h == FX_AO_BLUR || h == FX_AO_LAST) && !FX_DRAWN("ao")) {
                 FX_SEEN(4, "ambient occlusion");
                 if (h == FX_AO_LAST && st.rt.ncolor > 0 && st.rt.color[0]) {
                     static const float one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -10451,17 +10459,17 @@ static void draw_(CmdRec *r, bool indexed) {
                 stat_skipped++;
                 return;
             }
-            if (!g_settings.local_lights && h == FX_LOCAL_LIGHTS && !FX_DRAWN("lights")) {
+            if ((!g_settings.local_lights || low_ram_fx_skip) && h == FX_LOCAL_LIGHTS && !FX_DRAWN("lights")) {
                 FX_SEEN(8, "lamp and torch light");
                 stat_skipped++;
                 return;
             }
-            if (!g_settings.light_shafts && h == FX_LIGHT_SHAFTS && !FX_DRAWN("shafts")) {
+            if ((!g_settings.light_shafts || low_ram_fx_skip) && h == FX_LIGHT_SHAFTS && !FX_DRAWN("shafts")) {
                 FX_SEEN(16, "light shafts");
                 stat_skipped++;
                 return;
             }
-            if (!g_settings.grass && fx_grass(h) && !FX_DRAWN("grass")) {
+            if ((!g_settings.grass || low_ram_fx_skip) && fx_grass(h) && !FX_DRAWN("grass")) {
                 FX_SEEN(32, "grass");
                 stat_skipped++;
                 return;
