@@ -14,6 +14,8 @@
 #ifdef __ANDROID__
 #include <dirent.h>
 #include <strings.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 bool g_codemods_active;
@@ -221,6 +223,7 @@ static bool pchtxt_value(const char *p, uint8_t *bytes, size_t *n) {
                     case 't': value = '\t'; break;
                     case '0': value = 0; break;
                     case 'x': {
+                        if (!p[0] || !p[1]) return false;
                         int a = pchtxt_hex(p[0]), b = pchtxt_hex(p[1]);
                         if (a < 0 || b < 0) return false;
                         value = (unsigned)(a * 16 + b);
@@ -362,7 +365,7 @@ static bool pchtxt_make_ips(const char *source, const char *build_id, char *out_
         LOG("[codemods] %s: PCHTXT file is missing, empty or larger than 4 MB\n", source);
         return false;
     }
-    uint64_t sig = hash_file(0xcbf29ce484222325ull, source, source);
+    uint64_t sig = hash_file(fnv(0xcbf29ce484222325ull, build_id, strlen(build_id) + 1), source, source);
     char cache[1100], tmp[1200], why[180] = "";
     snprintf(cache, sizeof cache, "%s/cache", rt_data_root());
     mkdir(cache, 0755);
