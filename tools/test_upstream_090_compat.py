@@ -6,6 +6,7 @@ root = Path(__file__).resolve().parents[1]
 settings_h = (root / "runtime/settings.h").read_text(encoding="utf-8")
 settings_c = (root / "runtime/settings.c").read_text(encoding="utf-8")
 menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
+controls_ui = (root / "runtime/ui/controls_ui.mm").read_text(encoding="utf-8")
 touch = (root / "runtime/ui/touch_controls.mm").read_text(encoding="utf-8")
 scale = (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
 vk = (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
@@ -24,8 +25,9 @@ for token in ("bicubic", "bicubic_sharp", "touch_lock_toggle", "touch_run_toggle
               "dynamic_min", "grass"):
     assert token in settings_c, f"Setting is not persisted: {token}"
 for token in ("Grass", "Bicubic", "1440p", "810p", "630p",
-              "Lowest dynamic resolution", "Power draw", "Riding layout"):
+              "Lowest dynamic resolution", "Power draw"):
     assert token in menu, f"Missing 0.9.0 menu option: {token}"
+assert '"Riding layout"' in controls_ui, "Missing 0.9.0 riding layout control"
 for token in ("touch_lock_toggle", "touch_run_toggle", "touch_auto_run",
               "touch_dpad", "touch_hide_events", "touch_ride"):
     assert token in touch, f"Missing touch implementation: {token}"
