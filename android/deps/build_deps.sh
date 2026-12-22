@@ -20,7 +20,13 @@ SDK=${SDK//\\//}
 NDK=${ANDROID_NDK:-$SDK/ndk/30.0.16248370}
 CMAKE_DIR=$SDK/cmake/3.30.4/bin
 API=30
-JOBS=$(nproc 2>/dev/null || echo 8)
+# Allow CI and constrained devices to cap parallel native builds. Default to the
+# available CPU count, but never silently force a single-threaded build.
+JOBS=${BUILD_JOBS:-$(nproc 2>/dev/null || echo 8)}
+case "$JOBS" in
+    ''|*[!0-9]*) echo "BUILD_JOBS must be a positive integer" >&2; exit 2 ;;
+esac
+[ "$JOBS" -ge 1 ] || { echo "BUILD_JOBS must be >= 1" >&2; exit 2; }
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) EXE=.exe ;; *) EXE= ;; esac
 CMAKE=$CMAKE_DIR/cmake$EXE
 ANDROID_CMAKE=(-G Ninja -DCMAKE_MAKE_PROGRAM="$CMAKE_DIR/ninja$EXE" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake"
