@@ -18,7 +18,7 @@ checks = {
         "const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : vk_low_ram();" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "(!g_settings.ambient_occlusion || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "(!g_settings.grass || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
-    "low-RAM Android devices cap shader compiler workers to reduce CPU contention":
+    "Android shader compiler workers are capped for Adreno 710 and other constrained GPUs":
         "if (adreno_model == 710 && n > 1) n = 1;" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "Android defaults to a fixed 30 fps target":
