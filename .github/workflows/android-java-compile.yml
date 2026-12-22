@@ -11,6 +11,7 @@ on:
       - "runtime/settings.c"
       - "runtime/framepace.h"
       - "runtime/hle/framepace.c"
+      - "runtime/hle/jobq.c"
       - "runtime/nvn/vulkan/gpu_floor.c"
       - "tools/test_adreno710_runtime_guards.py"
       - "runtime/ui/i18n.mm"
