@@ -175,11 +175,14 @@ bool bnp_7z_extract(const char *archive, const char *dest, char *why, size_t why
     if (ok && SzArEx_Open(&db, &look.vt, &g_alloc, &g_alloc_temp) != SZ_OK)
         ok = fail(why, why_size, "This is not a .bnp file (a 7z archive), or it is damaged.");
     UInt32 block = 0xFFFFFFFF, cur_folder = 0xFFFFFFFF;
+    UInt32 entries = 0;
+    UInt64 total_size = 0;
     Byte *whole = NULL;
     size_t whole_size = 0;
     Stream s = {0};
     bool streamed = false;
     for (UInt32 i = 0; ok && i < db.NumFiles; i++) {
+        if (++entries > 50000) { ok = fail(why, why_size, "The archive contains too many files."); break; }
         char rel[1024], path[1400];
         if (!entry_path(&db, i, rel, sizeof rel)) { ok = fail(why, why_size, "The archive has a file with an unsafe name."); break; }
         if (SzArEx_IsDir(&db, i)) {
@@ -188,6 +191,8 @@ bool bnp_7z_extract(const char *archive, const char *dest, char *why, size_t why
             continue;
         }
         UInt64 size = SzArEx_GetFileSize(&db, i);
+        if (size > (1ULL << 30) - total_size) { ok = fail(why, why_size, "The unpacked archive exceeds 1 GB."); break; }
+        total_size += size;
         UInt32 folder = db.FileToFolder[i];
         FILE *f = open_out(dest, rel, path, sizeof path);
         if (!f) { ok = fail(why, why_size, "Could not write %s.", rel); break; }
