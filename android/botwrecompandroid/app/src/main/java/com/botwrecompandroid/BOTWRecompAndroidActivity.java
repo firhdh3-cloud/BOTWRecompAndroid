@@ -2199,7 +2199,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                     throw new IOException("طول سجل PAX غير صالح.");
                 length = length * 10 + digit;
             }
-            if (length <= space - pos + 2 || pos + length > data.length || data[pos + length - 1] != '\\n')
+            if (length <= space - pos + 2 || pos + length > data.length || data[pos + length - 1] != '\n')
                 throw new IOException("سجل PAX غير مكتمل.");
             int eq = space + 1;
             while (eq < pos + length - 1 && data[eq] != '=') eq++;
@@ -2249,7 +2249,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 if (type == 'L') {
                     byte[] metadata = readTarMetadata(in, size);
                     int end = 0;
-                    while (end < metadata.length && metadata[end] != 0 && metadata[end] != '\\n') end++;
+                    while (end < metadata.length && metadata[end] != 0 && metadata[end] != '\n') end++;
                     longName = new String(metadata, 0, end, java.nio.charset.StandardCharsets.UTF_8);
                     continue;
                 }
