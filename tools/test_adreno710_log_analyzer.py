@@ -69,11 +69,11 @@ class AnalyzerTests(unittest.TestCase):
     def test_parses_command_opcode_histogram(self):
         log = (
             "[cmdhist] 3000 lists, 120 frames: 9000 records 512.0 KB a frame "
-            "(420.0 KB of it copied data, header 16 bytes)\\n"
+            "(420.0 KB of it copied data, header 16 bytes)\n"
             "[cmdhist]   BIND_TEXTURES               1200 a frame, 220.0 KB a frame "
-            "(data 200.0 KB), largest 4096 bytes\\n"
+            "(data 200.0 KB), largest 4096 bytes\n"
             "[cmdhist]   DRAW_ELEMENTS                800 a frame, 80.0 KB a frame "
-            "(data 64.0 KB), largest 2048 bytes\\n"
+            "(data 64.0 KB), largest 2048 bytes\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Command-list histogram: 3000 lists over 120 frames", result)
