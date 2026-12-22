@@ -11,6 +11,11 @@ ui_header = (root / "runtime/bnp.h").read_text()
 
 required_java = (
     "private void importModArchiveFile(Uri uri)",
+    "private void extractTarMod(InputStream source, File destination, boolean gzip)",
+    "new java.util.zip.GZIPInputStream(source, 65536)",
+    "lowerArchive.endsWith(\".tar.gz\")",
+    "lowerArchive.endsWith(\".tgz\")",
+    "extractTarMod(in, unpacked, gzipTarArchive)",
     "new ZipInputStream(raw)",
     "entry.getName().replace('\\\\', '/')",
     'if (part.equals(".."))',
@@ -31,13 +36,14 @@ for marker in required_java:
 assert "static void import_mod_archive(void)" in ui
 assert "g_busy = called;" in ui
 assert "import_mod_archive();" in ui
-assert "Import a ZIP / 7z mod" in ui
-assert "أرشيفاً بصيغة زيب أو 7z" in ar
+assert "Import a mod archive" in ui
+assert "TAR or TAR.GZ" in ui
+assert "أرشيفاً بصيغة زيب أو 7z أو تار" in ar
 assert "ملفات التصحيح النصية بي سي إتش تي إكس تي" in ar
 assert "bnp_7z_extract" in ui_header and "bnp_7z_extract(a, d, why, sizeof why)" in ui
 assert "if (++entries > 50000)" in seven
 assert "(1ULL << 30) - total_size" in seven
-assert "Import a ZIP / 7z mod" in ar
+assert "استيراد أرشيف تعديل" in ar
 assert "بي سي إتش تي إكس تي" in ar
 assert "bnp_7z_extract" in seven
-print("Android mod import checks: ZIP and 7z detection, traversal protection, 1 GB and entry-count limits, Switch folder discovery, duplicate preservation, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
+print("Android mod import checks: ZIP, 7z, TAR and TAR.GZ detection, traversal protection, 1 GB and entry-count limits, Switch folder discovery, duplicate preservation, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
