@@ -591,6 +591,44 @@ static void bc_decode(VkFormat bc, const uint8_t *blocks, uint32_t wb, uint32_t 
     }
     bc_decode_rows(bc, blocks, wb, 0, hb, bsize, out, bpp);
 }
+ 
+static uint8_t *texture_scratch(size_t size);
+
+// Copy guest BC blocks into the decoded image representation used by this backend.
+VkSpan vk_bc_decode_copy(const TexBackend *b, const uint8_t *src, uint64_t row, uint64_t img,
+                         uint32_t wb, uint32_t hb, uint32_t nz, uint32_t bsize) {
+    uint32_t bpp = 0;
+    uint8_t astc_mode = VK_BC_ASTC_NONE;
+    (void)bc_target_ex(b->bc_vf, b->bc_astc_mode != VK_BC_ASTC_NONE, false, &bpp, &astc_mode);
+    if (!b || !src || !wb || !hb || !nz || !bsize) return (VkSpan){0};
+    uint64_t blocks_per_slice = (uint64_t)wb * hb;
+    if (blocks_per_slice > UINT64_MAX / bsize) return (VkSpan){0};
+    uint64_t slice_in = blocks_per_slice * bsize;
+    uint64_t texels_per_slice = (uint64_t)wb * hb * 16;
+    uint64_t slice_out = bpp ? texels_per_slice * bpp : blocks_per_slice * 16;
+    if (slice_out > UINT64_MAX / nz || slice_in > UINT64_MAX / nz) return (VkSpan){0};
+    if (row < (uint64_t)wb * bsize || img < (uint64_t)hb * row) return (VkSpan){0};
+    uint8_t *blocks = texture_scratch((size_t)(slice_in * nz));
+    for (uint32_t z = 0; z < nz; z++)
+        for (uint32_t y = 0; y < hb; y++)
+            memcpy(blocks + z * slice_in + (uint64_t)y * wb * bsize,
+                   src + z * img + (uint64_t)y * row, (uint64_t)wb * bsize);
+    VkSpan out = vk_transient(slice_out * nz, 16);
+    if (!out.ptr) return (VkSpan){0};
+    for (uint32_t z = 0; z < nz; z++) {
+        uint8_t *dst = (uint8_t *)out.ptr + z * slice_out;
+        const uint8_t *in = blocks + z * slice_in;
+        if (bpp) bc_decode(b->bc_vf, in, wb, hb, bsize, dst, bpp);
+        else if (astc_mode == VK_BC_ASTC_LA)
+            bc5_unorm_to_astc_la(in, dst, blocks_per_slice);
+        else if (b->bc_vf == VK_FORMAT_BC3_UNORM_BLOCK || b->bc_vf == VK_FORMAT_BC3_SRGB_BLOCK)
+            bc3_to_astc(in, dst, blocks_per_slice);
+        else
+            bc1_to_astc(in, dst, blocks_per_slice);
+    }
+    return out;
+}
+
 #endif
 
 // ================================================================== output resolution / per-frame clears
