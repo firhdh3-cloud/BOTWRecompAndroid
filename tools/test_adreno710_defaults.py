@@ -60,6 +60,13 @@ device_vk = (root / "runtime/nvn/vulkan/device.c").read_text()
 heap_fn = device_vk.split("bool vk_turnip_heap_on(int setting)", 1)[1].split("\n}", 1)[0]
 assert heap_fn.index("if (vk_turnip_heap_ram_off())") < heap_fn.index("if (setting >= 0")
 assert "placed guest heap forced off" in heap_fn
+assert "atomic_exchange_explicit(&guard_logged, true, memory_order_relaxed)" in heap_fn
+assert "vk_low_ram_auto(&total_mb);" in heap_fn
+assert "setting=%d" in heap_fn
+compat = (root / "runtime/nvn/vulkan/device_compat.h").read_text(encoding="utf-8")
+assert "return n >= 600 && n < 800 && total_mb > 0 && total_mb < 9L * 1024;" in compat
+# The device log reported MemTotal=7461 MB; this must be inside the guard's range.
+assert 0 < 7461 < 9 * 1024
 
 # Shader compilation must leave CPU headroom for guest execution and Vulkan translation.
 # Adreno 710 additionally serializes driver pipeline creation to avoid cold-scene
