@@ -26,14 +26,29 @@
 // Dynamic resolution: a factor on the Match display scale, 0.5 .. 1 in 0.05 steps.
 static double g_dyn = 1.0;
 static double g_dyn_gpu_sum, g_dyn_dt_sum, g_last_t;
+static bool g_dyn_have_time;
 static int g_dyn_n, g_dyn_gpu_n, g_dyn_good;
 static double g_dyn_cool_until, g_dyn_probe_wait = 5.0, g_dyn_probe_at;
 static double g_dyn_last_raise = -100;
 
 static void dyn_update(double now, double gpu_ms) {
-    double dt = g_last_t > 0 ? (now - g_last_t) * 1000.0 : 16.7;
+    // The caller uses a monotonic clock. Ignore invalid samples instead of allowing one bad timestamp
+    // (or a driver timing sentinel such as NaN) to poison the moving averages for the rest of the session.
+    if (!isfinite(now) || now < 0) return;
+    if (g_dyn_have_time && now <= g_last_t) {
+        g_dyn_dt_sum = g_dyn_gpu_sum = 0;
+        g_dyn_n = g_dyn_gpu_n = 0;
+        g_last_t = now;
+        return;
+    }
+    double dt = g_dyn_have_time ? (now - g_last_t) * 1000.0 : 16.7;
     g_last_t = now;
-    if (dt > 250) return;  // (loading, menus, a stall: not the GPU's steady state)
+    g_dyn_have_time = true;
+    if (!isfinite(dt) || dt <= 0 || dt > 250) {
+        g_dyn_dt_sum = g_dyn_gpu_sum = 0;
+        g_dyn_n = g_dyn_gpu_n = 0;
+        return;  // (loading, menus, a stall, or a discontinuous clock: not the GPU's steady state)
+    }
     double want = framepace_on() && framepace_target() > 0 ? 1000.0 / framepace_target() : 1000.0 / 30;  // (ms a frame)
 #ifdef __ANDROID__
     // the frame rate it keeps: 60 with Frame rate at 60 fps, else 30 - Auto's 60 comes by itself where the GPU has room.
@@ -42,17 +57,28 @@ static void dyn_update(double now, double gpu_ms) {
 #endif
     g_dyn_dt_sum += dt;
     g_dyn_n++;
-    if (gpu_ms >= 0) { g_dyn_gpu_sum += gpu_ms; g_dyn_gpu_n++; }
+    if (isfinite(gpu_ms) && gpu_ms >= 0 && gpu_ms <= 250) { g_dyn_gpu_sum += gpu_ms; g_dyn_gpu_n++; }
     if (g_dyn_n < 30) return;  // decide every ~half second
-    double avg_dt = g_dyn_dt_sum / g_dyn_n, avg_gpu = g_dyn_gpu_n ? g_dyn_gpu_sum / g_dyn_gpu_n : -1;
+    double avg_dt = g_dyn_dt_sum / g_dyn_n;
+    // A few successful timestamp reads are not representative of the whole decision window.
+    // Require at least 75% coverage before treating the GPU average as evidence of a GPU bottleneck;
+    // otherwise use the conservative no-timing path and probe recovery only while below native scale.
+    bool gpu_coverage = g_dyn_gpu_n * 4 >= g_dyn_n * 3;
+    double avg_gpu = gpu_coverage ? g_dyn_gpu_sum / g_dyn_gpu_n : -1;
     g_dyn_dt_sum = g_dyn_gpu_sum = 0;
     g_dyn_n = g_dyn_gpu_n = 0;
     if (now < g_dyn_cool_until) return;
     double prev = g_dyn;
     // With the GPU's time: slow frames lower the scale only while the GPU is busy most of them - else the CPU holds
     // them, and a smaller image doesn't help (on the POCO 36 ms frames with 25 ms of GPU kept lowering it)
-    bool slow = avg_gpu >= 0 ? avg_gpu > want * 0.87 || (avg_dt > want * 1.08 && avg_gpu > want * 0.7)
-                             : avg_dt > want * 1.04;
+    // Leave a little more GPU headroom on Android: Adreno 7xx devices can lose frame time quickly
+    // when clocks or thermals shift. Start reducing the scene before the GPU consumes almost the
+    // entire frame budget; keep the recovery threshold lower so resolution changes do not oscillate.
+    // Without a valid GPU timestamp, total frame time cannot distinguish a GPU-bound frame
+    // from a CPU-bound one. Lowering resolution in that case only softens the image and cannot
+    // recover the missed frame. Keep the current scale until GPU timing is available; recovery
+    // probes below remain available when the controller is already below native scale.
+    bool slow = avg_gpu >= 0 && (avg_gpu > want * 0.82 || (avg_dt > want * 1.08 && avg_gpu > want * 0.7));
     if (slow) {
         g_dyn = fmax(0.5, g_dyn - (avg_dt > want * 1.3 ? 0.1 : 0.05));
         g_dyn_good = 0;
@@ -87,6 +113,7 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         env_init = true;
         forced = getenv("LARECOMP_SCALE") ? atof(getenv("LARECOMP_SCALE")) : 0;
         if (!isfinite(forced) || forced <= 0) forced = 0;
+        else forced = fmin(forced, MAX_TEX / SCENE_LINES);
         wide_test = getenv("LARECOMP_WIDE_TEST") ? atof(getenv("LARECOMP_WIDE_TEST")) : 0;
         if (!isfinite(wide_test) || wide_test <= 0 || wide_test > 16.0) wide_test = 0;
     }
@@ -110,7 +137,10 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         // window when presented - the game's last passes and the scene's upscale over fewer pixels, the HUD softer
         // (LARECOMP_OUT_LINES=<n> for tests: the same, over the setting)
         static double env_lines = -1;
-        if (env_lines < 0) env_lines = getenv("LARECOMP_OUT_LINES") ? atof(getenv("LARECOMP_OUT_LINES")) : 0;
+        if (env_lines < 0) {
+            env_lines = getenv("LARECOMP_OUT_LINES") ? atof(getenv("LARECOMP_OUT_LINES")) : 0;
+            if (!isfinite(env_lines) || env_lines < 0) env_lines = 0;
+        }
         out_auto = env_lines <= 0 && g_settings.out_lines == OUT_AUTO;  // (Auto: 1080 lines at most)
         // Auto with RAM saving on (vulkan/exec.c vk_low_ram - the weak devices): 720. On a Galaxy Tab A9+ (Adreno 619,
         // 1920x1200) the scene's upscale and the final image's passes at 1080 lines took ~23 of the frame's ~74 ms of
@@ -141,7 +171,7 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         else if (mode == RES_Q50) share = 0.5;
         if (mode != RES_MATCH) hs = fmin(base * share, hs);
     }
-    hs = fmax(hs, 0.1);
+    hs = fmin(fmax(hs, 0.1), MAX_TEX / SCENE_LINES);
     o->scene_sx = hs * shape; o->scene_sy = hs;
     double scap = fmin(MAX_TEX / (1920.0 * o->scene_sx), MAX_TEX / (1080.0 * o->scene_sy));
     if (scap < 1.0) { o->scene_sx *= scap; o->scene_sy *= scap; }

@@ -1182,37 +1182,78 @@ static void uclamp_min_thread(void) {
         LOG("[android] uclamp.min %d for the game's threads: %s\n", want, r ? strerror(errno) : "ok");
 }
 
-// The render thread (vulkan/async.c, ours: no part of the game's job system that LARECOMP_PIN broke) on the fastest
-// cores. Left to the scheduler on a Galaxy Tab A9+ (Snapdragon 695: 2 x A78, 6 x A55) it sat on a little core,
-// 90 ms a frame translating the world, while the game's thread had a big one (2026-11-08). Default: on low RAM
-// (vulkan/exec.c vk_low_ram - the weak phones); LARECOMP_RENDER_BIG=1 / 0.
+// The Vulkan render thread does not run the game's job system, so it can use the fastest CPU cluster without
+// pinning or serializing the guest workers. On heterogeneous phones the scheduler may otherwise leave command
+// translation on a LITTLE core while the game thread runs on a big core (90 ms world translation on a Snapdragon
+// 695 was observed). Default on: use the fastest cores allowed to this app; LARECOMP_RENDER_BIG=0 opts out.
+// Intersect with the app's cpuset: including an unavailable CPU in sched_setaffinity would reject the whole mask.
 void plat_render_thread_pin(void) {
     const char *e = getenv("LARECOMP_RENDER_BIG");
-    extern bool vk_low_ram(void);
-    if (e ? !atoi(e) : !vk_low_ram()) return;
-    long best = 0, mhz[64] = {0};
+    if (e && !atoi(e)) return;
+    cpu_set_t allowed, set;
+    if (sched_getaffinity(0, sizeof allowed, &allowed)) return;
+    long best = 0, mhz[CPU_SETSIZE] = {0};
     int n = 0;
-    for (int c = 0; c < 64; c++) {
+    for (int c = 0; c < CPU_SETSIZE; c++) {
+        if (!CPU_ISSET(c, &allowed)) continue;
         char path[96];
         snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", c);
         FILE *f = fopen(path, "re");
         if (!f) continue;
-        if (fscanf(f, "%ld", &mhz[c]) != 1) mhz[c] = 0;
+        if (fscanf(f, "%ld", &mhz[c]) != 1 || mhz[c] < 0) mhz[c] = 0;
         fclose(f);
         if (mhz[c] > best) best = mhz[c];
-        n = c + 1;
+        n++;
     }
-    cpu_set_t set;
     CPU_ZERO(&set);
     int k = 0;
-    for (int c = 0; c < n; c++)
-        if (mhz[c] == best) {
+    for (int c = 0; c < CPU_SETSIZE; c++)
+        if (CPU_ISSET(c, &allowed) && mhz[c] == best && best > 0) {
             CPU_SET(c, &set);
             k++;
         }
     if (!best || k == 0 || k == n) return;
     int r = sched_setaffinity(0, sizeof set, &set);
-    LOG("[android] render thread on the %d fastest cores (%ld MHz): %s\n", k, best / 1000, r ? strerror(errno) : "ok");
+    LOG("[android] render thread on the %d fastest allowed cores (%ld MHz): %s\n", k, best / 1000, r ? strerror(errno) : "ok");
+}
+
+ 
+// Optional experiment: keep background pipeline prewarming on the slowest allowed cluster. A warm-lane job can
+// become needed by a draw while it is already running, so pinning it to LITTLE cores could increase that draw's wait.
+// Keep this opt-in until device benchmarks show a net frame-time benefit. A single-cluster device or unreadable
+// per-core frequency data leaves normal scheduler placement unchanged.
+void plat_warm_thread_pin(void) {
+    const char *e = getenv("LARECOMP_WARM_LITTLE");
+    if (!e || !atoi(e)) return;
+    cpu_set_t allowed, set;
+    if (sched_getaffinity(0, sizeof allowed, &allowed)) return;
+    long slowest = 0, fastest = 0, mhz[CPU_SETSIZE] = {0};
+    int n = 0;
+    for (int c = 0; c < CPU_SETSIZE; c++) {
+        if (!CPU_ISSET(c, &allowed)) continue;
+        char path[96];
+        snprintf(path, sizeof path, "/sys/devices/system/cpu/cpu%d/cpufreq/cpuinfo_max_freq", c);
+        FILE *f = fopen(path, "re");
+        if (!f) continue;
+        if (fscanf(f, "%ld", &mhz[c]) != 1 || mhz[c] <= 0) mhz[c] = 0;
+        fclose(f);
+        if (!mhz[c]) continue;
+        if (!slowest || mhz[c] < slowest) slowest = mhz[c];
+        if (mhz[c] > fastest) fastest = mhz[c];
+        n++;
+    }
+    if (!slowest || slowest == fastest || n < 2) return;
+    CPU_ZERO(&set);
+    int k = 0;
+    for (int c = 0; c < CPU_SETSIZE; c++)
+        if (CPU_ISSET(c, &allowed) && mhz[c] == slowest) {
+            CPU_SET(c, &set);
+            k++;
+        }
+    if (!k || k == n) return;
+    int r = sched_setaffinity(0, sizeof set, &set);
+    LOG("[android] background warm thread on %d efficiency cores (%ld MHz): %s\n",
+        k, slowest / 1000, r ? strerror(errno) : "ok");
 }
 
 void plat_thread_unpin(void) {
@@ -1263,6 +1304,19 @@ static int s_game_cpu = -1, s_render_cpu = -1;
 static pthread_mutex_t adpf_lock = PTHREAD_MUTEX_INITIALIZER;
 
 // Caller holds adpf_lock, including initialization and session replacement.
+// Parse ADPF tuning overrides without atoi overflow or accepting trailing garbage.
+static int adpf_env_int(const char *name, int fallback, int min_value, int max_value) {
+    const char *e = getenv(name);
+    if (!e || !*e) return fallback;
+    errno = 0;
+    char *end = NULL;
+    long value = strtol(e, &end, 10);
+    if (errno || end == e || *end) return fallback;
+    if (value < min_value) return min_value;
+    if (value > max_value) return max_value;
+    return (int)value;
+}
+
 static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uint64_t gpu_ns, uint64_t game_ns) {
     static APerformanceHintManager *(*get_manager)(void);
     static APerformanceHintSession *(*create)(APerformanceHintManager *, const int32_t *, size_t, int64_t);
@@ -1314,10 +1368,9 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
     // vsync, target ~13.3 ms for 60 fps; LARECOMP_ADPF_MARGIN=n to change, =0 to disable; LARECOMP_ADPF_TARGET_US=n)
     static int target_override_us = -1, margin_pct = -1;
     if (target_override_us < 0) {
-        const char *to = getenv("LARECOMP_ADPF_TARGET_US");
-        target_override_us = to ? atoi(to) : 0;
-        const char *mp = getenv("LARECOMP_ADPF_MARGIN");
-        margin_pct = mp ? atoi(mp) : 20;
+        target_override_us = adpf_env_int("LARECOMP_ADPF_TARGET_US", 0, 0, 1000000);
+        if (target_override_us > 0 && target_override_us < 1000) target_override_us = 1000;
+        margin_pct = adpf_env_int("LARECOMP_ADPF_MARGIN", 20, 0, 100);
     }
     if (target_override_us > 0) target_ns = (uint64_t)target_override_us * 1000ull;
     else if (margin_pct > 0 && margin_pct < 100) target_ns = target_ns * (100 - margin_pct) / 100;

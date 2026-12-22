@@ -85,9 +85,9 @@ Settings g_settings = {
     .depth16 = -1,
     .event_fps_unlock = false,  // (some events count frames: hle/framepace.c in_event)
     .fps_mode = 1,  // (30: the game's own choice dropped the overworld to 20, where the GPU's clocks settled low)
-    .gpu_floor = 0,  // (vulkan/gpu_floor.c: off - the GPU clock dominates the watts)
+    .gpu_floor = 0,  // (off by default: Auto can raise heat when misses are CPU-bound; opt in after device A/B)
     .thermal_cap = true,  // (hle/framepace.c: 60 / 45 fps drop to 30 while the phone is too hot)
-    .res_mode = 1,  // (1x: the Switch's 900p scene, the HUD at the screen's resolution - Match display drew the scene at
+    .res_mode = RES_DYNAMIC,  // (start at the Switch's 900p scene; lower it only when GPU time shows the frame is GPU-bound)
                     // 2560x1440 on the POCO F7 Ultra: 22 fps)
 #else
     .show_fps = false,
@@ -95,11 +95,11 @@ Settings g_settings = {
 #ifdef __ANDROID__
     .upscaler = UPSCALE_SGSR1,  // (one pass: ~1 ms on the Adreno 830 to 2560x1440, FSR 1's two ~2.7 ms; 40 fps against 38)
     .native_code = false,       // (an experiment: runtime/native.c)
-    .pipe_prewarm = false,      // (an experiment: vulkan/pipeline_prewarm.inc)
+    .pipe_prewarm = true,       // (Android: warm recorded Vulkan pipelines during loading screens to reduce first-use shader stutter)
     .core_turns = false,        // (an experiment for #401: kernel.c core0_init)
-    .sync_lag = true,           // (a few more fps; the CPU's reads of GPU results a frame old: nvn/objects.c nvnSyncWait)
-    .out_lines = OUT_AUTO,      // (POCO F7 Ultra, 3200x1440, 1.8.2's Great Plateau: GPU 22.8 ms a frame at the screen's,
-                                // 18.6 at 1080 lines with a larger scene - the final image's passes over 2.2x the pixels)
+    .sync_lag = false,          // (low-latency default: avoid reading GPU write-backs a frame late; Sync lag remains opt-in)
+    .out_lines = 720,           // (Android performance default: render the scene + HUD at 720 lines before upscaling;
+                                // reduces scene and post-processing pixel cost on mid-range Adreno GPUs)
     .scale_filter = SCALE_FILTER_BILINEAR,  // (the present's bilinear sampling, as it always was)
 #else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
@@ -122,9 +122,9 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
                                                    "Chinese (Traditional)", "Portuguese (Brazil)",
                                                    "Spanish (Latin America)", "French (Canada)"};
 
-// The app's own menus (ui/i18n.mm): the game's Language when one is chosen - one setting for both, read once (the menus
-// change when the app starts again) - else the phone's first preferred language, which is the app's own when Android
-// 13+ has one set for it (res/xml/locales_config.xml)
+// The app's own menus (ui/i18n.mm): Arabic Android app/system locale is an app-only override; otherwise the game's
+// Language when one is chosen - one setting for both, read once (the menus change when the app starts again) - else the
+// phone's first preferred language, which is the app's own when Android 13+ has one set for it (res/xml/locales_config.xml).
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
     static const char *lang;
@@ -132,6 +132,14 @@ const char *settings_menu_language(void) {
         char l[16] = "", country[16] = "";
         const char *e = getenv("LARECOMP_HOST_LANG");
         int chosen = g_settings.language;
+        // Arabic is an app-menu language only: a user's Arabic Android locale must not change the game's text language.
+        if (!(e && *e)) {
+            int n = 0;
+            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
+            bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
+            SDL_free(loc);
+            if (arabic) return lang = "ar";
+        }
         if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
             static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
                                                           "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
@@ -152,6 +160,7 @@ const char *settings_menu_language(void) {
         }
         static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
         lang = "en";
+        if (!strcmp(l, "ar")) lang = "ar";
         for (size_t i = 0; i < sizeof own / sizeof *own; i++)
             if (!strcmp(l, own[i])) lang = own[i];
         if (!strcmp(l, "zh"))  // (Taiwan, Hong Kong, Macau: traditional characters)

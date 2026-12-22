@@ -1,4 +1,6 @@
 // NVN objects, builders, and state objects (everything except command recording).
+#include <ctype.h>
+#include <errno.h>
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +14,24 @@
 #include "vulkan/watchdog.h"
 
 void renderer_sync(void);
+
+#ifdef __ANDROID__
+// Read bounded diagnostic/benchmark overrides without atoi's overflow or partial-string ambiguity.
+// An invalid value keeps the feature's documented default rather than silently changing synchronization.
+static int env_int_range(const char *name, int fallback, int min, int max) {
+    const char *value = getenv(name);
+    if (!value || !*value) return fallback;
+    errno = 0;
+    char *end = NULL;
+    long parsed = strtol(value, &end, 10);
+    while (end && *end && isspace((unsigned char)*end)) end++;
+    if (errno == ERANGE || end == value || (end && *end) || parsed < min || parsed > max) {
+        LOG("[nvn] invalid %s; using %d\n", name, fallback);
+        return fallback;
+    }
+    return (int)parsed;
+}
+#endif
 
 static uint64_t next_debug_id = 1;
 
@@ -319,7 +339,7 @@ NVN(nvnSyncWait) {  // NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED
     // store to global memory (vk_last_gmem_store_seq), 3 the wait covers its write-backs (vk_last_writeback_seq);
     // LARECOMP_AB=<frames>:synclag alternates.
     static int env_lag = -2;
-    if (env_lag == -2) env_lag = getenv("LARECOMP_SYNC_LAG") ? atoi(getenv("LARECOMP_SYNC_LAG")) : -1;
+    if (env_lag == -2) env_lag = getenv("LARECOMP_SYNC_LAG") ? env_int_range("LARECOMP_SYNC_LAG", -1, 0, 3) : -1;
     int lag = env_lag >= 0 ? env_lag : g_settings.sync_lag ? 1 : 0;
     // Only once the world has been on screen for a while (LAG_SETTLE frames, the pause menu and map counting): with the
     // lag on from the start, some ponds stayed white for the whole session, and turned on later in play they were right
@@ -338,7 +358,7 @@ NVN(nvnSyncWait) {  // NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED
             LAG_SETTLE = nvn_sync_lag_settle_frames(vk_gcopy_mode(), getenv("LARECOMP_LAG_SETTLE"));
         }
         static int lag_away = -1;  // (LARECOMP_LAG_AWAY=<frames>, 0: as before - an A/B)
-        if (lag_away < 0) lag_away = getenv("LARECOMP_LAG_AWAY") ? atoi(getenv("LARECOMP_LAG_AWAY")) : 45;
+        if (lag_away < 0) lag_away = env_int_range("LARECOMP_LAG_AWAY", 45, 0, 100000);
         extern uint64_t vk_scene_frame(void), renderer_present_count(void);
         static uint64_t world_since, away_since;
         uint64_t now = renderer_present_count(), seen = vk_scene_frame();
@@ -1378,17 +1398,18 @@ NVN(nvnSamplerPoolGetSize) { RET(G(uint32_t, A(0), 24)); }
 // BOTW recycles slots without a fence wait between (its bloom's mip chain then read a recycled 0..0 LOD clamp: only
 // level 0, a blocky glow around the Sheikah lights). Like a texture slot replaced (register_texture): drain first.
 static void register_sampler(NvnSamplerDesc *e, const NvnSamplerDesc *n) {
-    NvnSamplerDesc v = *n;
-    v.backend = NULL;  // (the VkSampler is made per slot, from its fields)
-    NvnSamplerDesc o = *e;
-    o.backend = NULL;
-    if (!memcmp(&o, &v, sizeof v)) return;
+    // Snapshot only immutable description fields: n may alias e, and backend is published atomically.
+    const size_t fields_size = offsetof(NvnSamplerDesc, backend);
+    uint8_t fields[offsetof(NvnSamplerDesc, backend)];
+    memcpy(fields, n, fields_size);
+    if (!memcmp(e, fields, fields_size)) return;
 #ifdef __ANDROID__
     static int off = -1;
     if (off < 0) off = getenv("LARECOMP_NO_SMP_DRAIN") != NULL;
     if (!off) vk_async_drain();
 #endif
-    *e = v;
+    memcpy(e, fields, fields_size);
+    __atomic_store_n(&e->backend, NULL, __ATOMIC_RELEASE);  // (the VkSampler is made per slot, from its fields)
 }
 NVN(nvnSamplerPoolRegisterSampler) {
     NvnDescPool *d = HOST(NvnDescPool, A(0));
@@ -1679,7 +1700,7 @@ NVN(nvnQueuePresentTexture) {
             int catchup = catchup_env > 0 ? catchup_env : fps_mode_now() == 5 && framepace_target() == 120 ? 3 : 1;
             bool on_grid = last && t1 < target + period * (uint64_t)catchup;
             last = on_grid ? target : t1;
-            framepace_presented(last, on_grid);
+            framepace_presented(last, t1, on_grid);
             // The grid's phase against the display (vulkan/device.c backend_vsync_offset): the next frame queued half
             // a vsync before one - at once when the grid starts again (after a long frame, a hitch anyway), else by
             // 0.25 ms a frame once it is 0.5 ms off (the render thread's share of a frame changed, the grid drifted).

@@ -33,9 +33,13 @@
 //   LARECOMP_MOVIE_FPS / LARECOMP_MENU_FPS / LARECOMP_EVENT_FPS=<n>  the frame rate there (default 30; 0: the chosen one)
 //   LARECOMP_LOG_FRAMEPACE=<n>   every n clock updates: target, frame length, VFR ratio and interval
 //   LARECOMP_NO_CONTROLLER_STEP=1  the controllers count presented frames (as the game does)
+#include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <string.h>
 
 #include "../hle.h"
@@ -61,27 +65,73 @@ extern volatile int g_movie_playing;  // runtime/hle/movie.c: video decoders run
 
 static int env_int(const char *name, int def) {
     const char *e = getenv(name);
-    return e && *e ? atoi(e) : def;
+    if (!e) return def;
+    while (isspace((unsigned char)*e)) e++;
+    if (!*e) return def;
+    errno = 0;
+    char *end = NULL;
+    long value = strtol(e, &end, 10);
+    if (errno == ERANGE || end == e || value < INT_MIN || value > INT_MAX) return def;
+    while (isspace((unsigned char)*end)) end++;
+    return *end ? def : (int)value;
+}
+
+// Cache immutable environment settings safely: these hooks can be reached from more than
+// one guest/render worker during startup. The first valid publication wins.
+static int env_int_cached(int *cache, const char *name, int def) {
+    int value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    if (value == INT_MIN) {
+        int selected = env_int(name, def);
+        int expected = INT_MIN;
+        __atomic_compare_exchange_n(cache, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    }
+    return value;
 }
 
 bool framepace_on(void) {
     static int on = -1;
-    if (on < 0) {
-        if (g_game_version >= 182) on = env_int("LARECOMP_FRAMEPACE", 1) != 0;
-        else on = g_game_version == 160 && env_int("LARECOMP_FRAMEPACE", 0) != 0;  // (1.6.0: only when asked for)
+    int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    if (value < 0) {
+        int selected = g_game_version >= 182 ? env_int("LARECOMP_FRAMEPACE", 1) != 0 :
+                       g_game_version == 160 && env_int("LARECOMP_FRAMEPACE", 0) != 0;
+        int expected = -1;
+        __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
     }
-    return on;
+    return value != 0;
+}
+
+// Guest pointers read from game-owned managers can be stale while screens/events are being replaced.
+// Check the complete byte range before dereferencing; GUEST_HI is exclusive.
+static bool guest_span(uint64_t addr, size_t size) {
+    return addr >= GUEST_LO && addr <= GUEST_HI && size <= GUEST_HI - addr;
+}
+
+// The pause-state global is game memory too; keep all reads behind the same range check.
+static bool game_paused(void) {
+    return KNOWN_GLOBALS && guest_span(PAUSE_STATE, sizeof(uint32_t)) &&
+           *(uint32_t *)(uintptr_t)PAUSE_STATE != 0;
 }
 
 // ------------------------------------------------------------------ the frame rate
 // The menus: the game is paused (pause menu, map), or the title screen's menu is up (screen 1 in the UI screen
 // manager [0x7001c05d88]: +0x28 count, +0x30 screens by id).
+static uint64_t ui_screen_manager(void) {
+    if (!KNOWN_GLOBALS || !guest_span(UI_SCREENS, sizeof(uint64_t))) return 0;
+    uint64_t holder = *(uint64_t *)(uintptr_t)UI_SCREENS;
+    if (!guest_span(holder, sizeof(uint64_t))) return 0;
+    uint64_t mgr = *(uint64_t *)(uintptr_t)holder;
+    return guest_span(mgr, 0x38) ? mgr : 0;
+}
+
 static bool in_menu(void) {
     if (!KNOWN_GLOBALS) return false;
-    if (*(uint32_t *)(uintptr_t)PAUSE_STATE) return true;
-    uint64_t mgr = *(uint64_t *)(uintptr_t)*(uint64_t *)(uintptr_t)UI_SCREENS;
-    return mgr && VF(uint32_t, mgr, 0x28) > 1 && VF(uint64_t, mgr, 0x30) &&
-           *(uint64_t *)(uintptr_t)(VF(uint64_t, mgr, 0x30) + 8);
+    if (game_paused()) return true;
+    uint64_t mgr = ui_screen_manager();
+    if (!mgr || VF(uint32_t, mgr, 0x28) <= 1) return false;
+    uint64_t screens = VF(uint64_t, mgr, 0x30);
+    return guest_span(screens, 16) && *(uint64_t *)(uintptr_t)(screens + 8);
 }
 
 // (widescreen.c: the HUD stays in place in the menus)
@@ -89,42 +139,46 @@ bool framepace_in_menu(void) { return g_game_version >= 182 && in_menu(); }
 
 // The menu flag is only the UI screen stack (not the pause state): the title's menu, or a screen the game puts over the
 // world (an item pickup's popup, #620) - widescreen_in_menu tells them apart by the world being drawn.
-bool framepace_menu_screens_only(void) { return g_game_version >= 182 && !*(uint32_t *)(uintptr_t)PAUSE_STATE && in_menu(); }
+bool framepace_menu_screens_only(void) { return g_game_version >= 182 && !game_paused() && in_menu(); }
 
 // (widescreen.c) the title screen's menu is up - screen 1 in the UI screen manager, as in_menu - and the game isn't paused
 bool framepace_on_title(void) {
     if (g_game_version < 182) return false;
-    uint64_t holder = *(uint64_t *)(uintptr_t)UI_SCREENS;
-    uint64_t mgr = holder ? *(uint64_t *)(uintptr_t)holder : 0;
-    bool on = mgr && !*(uint32_t *)(uintptr_t)PAUSE_STATE && VF(uint32_t, mgr, 0x28) > 1 && VF(uint64_t, mgr, 0x30) &&
-              *(uint64_t *)(uintptr_t)(VF(uint64_t, mgr, 0x30) + 8);
-    static int last = -1;
-    if (getenv("LARECOMP_LOG_TITLE") && on != last) {
-        last = on;
+    uint64_t mgr = ui_screen_manager();
+    uint64_t screens = mgr ? VF(uint64_t, mgr, 0x30) : 0;
+    bool on = mgr && !game_paused() && VF(uint32_t, mgr, 0x28) > 1 &&
+              guest_span(screens, 16) && *(uint64_t *)(uintptr_t)(screens + 8);
+    static _Atomic int last = -1;
+    static int log_title = INT_MIN;
+    if (env_int_cached(&log_title, "LARECOMP_LOG_TITLE", 0) &&
+        on != atomic_exchange_explicit(&last, on, memory_order_relaxed))
         LOG("[framepace] title screen %d (screens %u, menu %d)\n", on, mgr ? VF(uint32_t, mgr, 0x28) : 0, in_menu());
-    }
     return on;
 }
 
 // An event is running: a cutscene, a talk, an item fanfare (ksys::evt::Manager [0x7001cd8db8]: its active event at
 // +0x1d2b8). Some of their waits count frames: the new game's opening gave Link control 2 s early at 60 fps.
-static bool in_event(void) {
-    if (!KNOWN_GLOBALS) return false;
-    uint64_t evt = *(uint64_t *)(uintptr_t)GV(0x7001cd8db8ull, 0x7001e3a638ull);
-    return evt && *(uint64_t *)(uintptr_t)(evt + 0x1d2b8);
+static uint64_t active_event(void) {
+    if (!KNOWN_GLOBALS) return 0;
+    uint64_t manager_global = GV(0x7001cd8db8ull, 0x7001e3a638ull);
+    if (!guest_span(manager_global, sizeof(uint64_t))) return 0;
+    uint64_t manager = *(uint64_t *)(uintptr_t)manager_global;
+    if (!guest_span(manager, 0x1d2c0)) return 0;
+    uint64_t event = *(uint64_t *)(uintptr_t)(manager + 0x1d2b8);
+    return guest_span(event, sizeof(uint64_t)) ? event : 0;
 }
+static bool in_event(void) { return active_event() != 0; }
 
 bool framepace_in_event(void) { return g_game_version >= 182 && in_event(); }  // (hle/benchmark.c)
 
 // The active event's name ("Demo011_0"; 1.9.0): a char pointer at +0x68 of the event (coop_world.inc; the layout is
 // SavageWind-Coop's). "" when there is none or it isn't readable text.
 const char *framepace_event_name(void) {
-    if (g_game_version != 190 || !in_event()) return "";
-    uint64_t evt = *(uint64_t *)(uintptr_t)GV(0x7001cd8db8ull, 0x7001e3a638ull);
-    uint64_t ev = *(uint64_t *)(uintptr_t)(evt + 0x1d2b8), s = 0;
-    if (ev < GUEST_LO || ev + 0x70 >= GUEST_HI) return "";
-    s = *(uint64_t *)(uintptr_t)(ev + 0x68);
-    if (s < GUEST_LO || s + 32 >= GUEST_HI) return "";
+    if (g_game_version != 190) return "";
+    uint64_t ev = active_event();
+    if (!guest_span(ev, 0x70)) return "";
+    uint64_t s = *(uint64_t *)(uintptr_t)(ev + 0x68);
+    if (!guest_span(s, 33)) return "";
     const char *p = (const char *)(uintptr_t)s;
     size_t n = 0;
     while (n < 32 && p[n] >= 0x20 && p[n] < 0x7f) n++;
@@ -140,13 +194,29 @@ const char *framepace_event_name(void) {
 // the others are 30 or less already, or the game's own choice. LARECOMP_THERMAL_CAP=1 / 0 over the setting.
 // (2026-12-11) At 120 fps the step is two: 60 first, then 30 if the phone is still too hot a minute (60 readings) later -
 // 120 straight to 30 was a jump from the smoothest mode to the plainest for a phone a little hot.
-static volatile int g_thermal_hot;  // (1: capped now - 120 fps: to 60; 2: to 30)
+static _Atomic int g_thermal_hot;  // (1: capped now - 120 fps: to 60; 2: to 30)
 static int thermal_cap_on(void) {
-    static int env = -2;
-    if (env == -2) env = getenv("LARECOMP_THERMAL_CAP") ? atoi(getenv("LARECOMP_THERMAL_CAP")) != 0 : -1;
-    return env >= 0 ? env : g_settings.thermal_cap;
+    static _Atomic int env = -2;
+    int value = atomic_load_explicit(&env, memory_order_acquire);
+    if (value == -2) {
+        const char *e = getenv("LARECOMP_THERMAL_CAP");
+        int selected = -1;
+        if (e && *e) {
+            int parsed = env_int("LARECOMP_THERMAL_CAP", -1);
+            if (parsed == 0 || parsed == 1) selected = parsed;
+            else LOG("[framepace] invalid LARECOMP_THERMAL_CAP (expected 0 or 1); using the saved setting\n");
+        }
+        int expected = -2;
+        atomic_compare_exchange_strong_explicit(&env, &expected, selected,
+                                                memory_order_acq_rel, memory_order_acquire);
+        value = atomic_load_explicit(&env, memory_order_acquire);
+    }
+    return value >= 0 ? value : g_settings.thermal_cap;
 }
 void framepace_thermal_sample(int thermal, float headroom) {
+    // Android may report an unavailable/invalid thermal headroom on some vendors. Treat
+    // non-finite forecasts as unavailable, not as an immediate overheat or a valid cool sample.
+    if (!isfinite(headroom)) headroom = -1.0f;
     static uint64_t last_ns;
     static int cool;  // readings in a row below both lines
     static int still;  // hot readings in a row once capped (120 fps: 60 -> 30)
@@ -168,20 +238,25 @@ void framepace_thermal_sample(int thermal, float headroom) {
     }
     bool hot = thermal >= 3 || headroom >= 1.0f;
     bool cold = thermal >= 0 && thermal < 3 && (headroom < 0 || headroom < 0.9f);
+    int hot_state = atomic_load_explicit(&g_thermal_hot, memory_order_acquire);
     if (gap) cool = 0, still = 0;
     if (hot) {
         cool = 0;
-        if (!g_thermal_hot) {
-            g_thermal_hot = 1, still = 0;
+        if (!hot_state) {
+            hot_state = 1;
+            atomic_store_explicit(&g_thermal_hot, hot_state, memory_order_release);
+            still = 0;
             LOG("[framepace] the phone is too hot (thermal status %d, headroom %.2f): %d fps until it cools%s\n", thermal,
                 headroom, g_settings.fps_mode == 5 ? 60 : 30, thermal_cap_on() ? "" : " (cap off in the settings: not applied)");
-        } else if (g_thermal_hot == 1 && ++still >= 60) {
-            g_thermal_hot = 2;
+        } else if (hot_state == 1 && ++still >= 60) {
+            hot_state = 2;
+            atomic_store_explicit(&g_thermal_hot, hot_state, memory_order_release);
             if (g_settings.fps_mode == 5)
                 LOG("[framepace] still too hot at 60 (thermal status %d, headroom %.2f): 30 fps until it cools\n", thermal, headroom);
         }
-    } else if (cold && g_thermal_hot && ++cool >= 30) {
-        g_thermal_hot = 0, cool = 0, still = 0;
+    } else if (cold && hot_state && ++cool >= 30) {
+        atomic_store_explicit(&g_thermal_hot, 0, memory_order_release);
+        cool = 0, still = 0;
         LOG("[framepace] the phone has cooled (thermal status %d, headroom %.2f): the chosen frame rate again\n", thermal, headroom);
     }
 }
@@ -194,18 +269,28 @@ void framepace_thermal_sample(int thermal, float headroom) {
 bool framepace_120_ok(void) {
     if (g_game_version && g_game_version < 182) return false;
 #ifdef __ANDROID__
-    static float hz = -1;
-    static uint64_t next;
-    if (hz <= 0) {  // (0: not known yet - asked again a second later; a rate once known stays)
+    // fps_mode_now() is queried from more than one guest/render thread. Publish the
+    // refresh-rate probe atomically and let only one caller perform each 1 s retry.
+    static _Atomic float hz;
+    static _Atomic uint64_t next;
+    float known = atomic_load_explicit(&hz, memory_order_acquire);
+    if (known <= 0) {
         uint64_t now = plat_now_ns();
-        if (now >= next) {
+        uint64_t due = atomic_load_explicit(&next, memory_order_relaxed);
+        if (now >= due && atomic_compare_exchange_strong_explicit(&next, &due, now + 1000000000ull,
+                                                                  memory_order_acq_rel, memory_order_relaxed)) {
             extern float plat_max_refresh_hz(void);
-            next = now + 1000000000ull;
-            hz = plat_max_refresh_hz();
-            if (hz > 0) LOG("[framepace] the screen offers up to %.0f Hz: 120 fps %s\n", hz, hz >= 110 ? "offered" : "not offered");
+            float measured = plat_max_refresh_hz();
+            if (measured > 0) {
+                atomic_store_explicit(&hz, measured, memory_order_release);
+                LOG("[framepace] the screen offers up to %.0f Hz: 120 fps %s\n", measured,
+                    measured >= 110 ? "offered" : "not offered");
+                known = measured;
+            }
         }
     }
-    return hz >= 110;
+    if (known <= 0) known = atomic_load_explicit(&hz, memory_order_acquire);
+    return known >= 110;
 #else
     return true;
 #endif
@@ -213,7 +298,8 @@ bool framepace_120_ok(void) {
 int fps_mode_now(void) {
     int m = g_settings.fps_mode;
     if (m == 5 && !framepace_120_ok()) m = 2;
-    if (g_thermal_hot && (m == 2 || m == 4 || m == 5) && thermal_cap_on()) return m == 5 && g_thermal_hot == 1 ? 2 : 1;
+    int hot_state = atomic_load_explicit(&g_thermal_hot, memory_order_acquire);
+    if (hot_state && (m == 2 || m == 4 || m == 5) && thermal_cap_on()) return m == 5 && hot_state == 1 ? 2 : 1;
     return m;
 }
 int fps_mode_fps(void) {
@@ -223,22 +309,34 @@ int fps_mode_fps(void) {
 }
 bool framepace_thermal_capped(void) {
     int m = g_settings.fps_mode;
-    return g_thermal_hot && thermal_cap_on() && (m == 2 || m == 4 || m == 5);
+    return atomic_load_explicit(&g_thermal_hot, memory_order_acquire) && thermal_cap_on() && (m == 2 || m == 4 || m == 5);
 }
 
+static int env_fps(const char *name, int def);
+static int env_fps_cached(_Atomic int *cache, const char *name, int def) {
+    int value = atomic_load_explicit(cache, memory_order_acquire);
+    if (value == -2) {
+        int selected = env_fps(name, def);
+        int expected = -2;
+        atomic_compare_exchange_strong_explicit(cache, &expected, selected,
+                                                memory_order_acq_rel, memory_order_acquire);
+        value = atomic_load_explicit(cache, memory_order_acquire);
+    }
+    return value;
+}
 int framepace_target(void) {
-    static int forced = -2, movie = -2, menu = -2, event = -2;
-    if (forced == -2) forced = env_int("LARECOMP_FPS", -1);
-    if (movie == -2) movie = env_int("LARECOMP_MOVIE_FPS", 30);
-    if (menu == -2) menu = env_int("LARECOMP_MENU_FPS", 30);
-    if (event == -2) event = env_int("LARECOMP_EVENT_FPS", -1);  // (-1: the setting - Cutscenes at 60 fps, else 30)
+    static _Atomic int forced = -2, movie = -2, menu = -2, event = -2;
+    int forced_fps = env_fps_cached(&forced, "LARECOMP_FPS", -1);
+    int movie_fps = env_fps_cached(&movie, "LARECOMP_MOVIE_FPS", 30);
+    int menu_fps = env_fps_cached(&menu, "LARECOMP_MENU_FPS", 30);
+    int event_fps = env_fps_cached(&event, "LARECOMP_EVENT_FPS", -1);  // (-1: the setting - Cutscenes at 60 fps, else 30)
     // (Video > Frame rate: 20, 30, 40 / 45, 60, 120; Auto is 60 here - the clock follows whatever the frames really take.
     // 40 / 45: whichever the screen shows evenly, vulkan/device.c vk_between_fps - the game in its 60 fps way)
     // (120: framepace_120_ok)
-    int fps = forced >= 0 ? forced : fps_mode_fps();
-    if (movie > 0 && __atomic_load_n(&g_movie_playing, __ATOMIC_RELAXED) > 0 && (fps == 0 || fps > movie)) fps = movie;
-    if (menu > 0 && (fps == 0 || fps > menu) && in_menu()) fps = menu;
-    int ev = event >= 0 ? event : g_settings.event_fps_unlock ? 0 : 30;
+    int fps = forced_fps >= 0 ? forced_fps : fps_mode_fps();
+    if (movie_fps > 0 && __atomic_load_n(&g_movie_playing, __ATOMIC_RELAXED) > 0 && (fps == 0 || fps > movie_fps)) fps = movie_fps;
+    if (menu_fps > 0 && (fps == 0 || fps > menu_fps) && in_menu()) fps = menu_fps;
+    int ev = event_fps >= 0 ? event_fps : g_settings.event_fps_unlock ? 0 : 30;
     if (ev > 0 && (fps == 0 || fps > ev) && in_event()) fps = ev;
     return fps;
 }
@@ -246,6 +344,18 @@ int framepace_target(void) {
 // No limit still stops at 300 fps: shorter steps lose precision in the game's float clocks (the time of day, 0..360,
 // takes 1/30 of a minute times the step each frame).
 #define FPS_CEILING 300
+
+// Environment overrides are diagnostic/user inputs, not trusted frame-rate values.
+// Keep them in the same safe range as the no-limit ceiling so an accidental huge
+// integer cannot request a near-zero frame period or destabilize VFR calculations.
+static int env_fps(const char *name, int def) {
+    int value = env_int(name, def);
+    if (value < -1 || value > FPS_CEILING) {
+        LOG("[framepace] invalid %s (expected -1..%d); using %d\n", name, FPS_CEILING, def);
+        return def;
+    }
+    return value;
+}
 
 uint64_t framepace_period_ns(void) {
     int fps = framepace_target();
@@ -269,8 +379,12 @@ void rt_stale_actor(void) {
 // (Native) call it; #401's 0.5.0 link was inside the guest window but in the game's code.
 uint64_t kernel_heap_size(void);
 static int heap_holds(uint64_t a, uint64_t n) {
-    uint64_t top = HEAP_BASE + kernel_heap_size();
-    return !(a & 7) && a >= HEAP_BASE && a + n <= top;
+    if ((a & 7) || a < HEAP_BASE) return 0;
+    uint64_t offset = a - HEAP_BASE;
+    uint64_t size = kernel_heap_size();
+    // Subtract only after proving offset is in range: avoid wrapping either
+    // HEAP_BASE + size or a + n for malformed guest pointers near UINT64_MAX.
+    return offset <= size && n <= size - offset;
 }
 int rt_actor_link_valid(uint64_t actor) {
     if (heap_holds(actor, 0x578)) {
@@ -290,7 +404,7 @@ static float g_step = 1;   // the last frame's length between presents, in conso
 static float g_present_step = 1;  // ... in real time, averaged over about 4 (g_step follows the grid)
 static int g_grid_streak;  // presents in a row that kept the pace
 
-void framepace_presented(uint64_t t, bool on_grid) {
+void framepace_presented(uint64_t t, uint64_t real_t, bool on_grid) {
     if (!framepace_on()) return;
     static uint64_t prev;
     static double smooth;
@@ -305,16 +419,17 @@ void framepace_presented(uint64_t t, bool on_grid) {
     // a game held at ~65 fps by its CPU had g_step at 0.25, a quarter, for frames half a console frame long.
     static uint64_t prev_real;
     static double real_smooth;
-    uint64_t now = plat_now_ns();
-    double r = prev_real && now > prev_real ? (now - prev_real) / 1e9 : 1.0 / 30;
-    prev_real = now;
+    // Use the timestamp captured immediately after the present wait. Besides avoiding another
+    // clock read on every frame, this measures real present cadence rather than function-entry time.
+    double r = prev_real && real_t > prev_real ? (real_t - prev_real) / 1e9 : 1.0 / 30;
+    prev_real = real_t;
     if (r > 0.25) r = 0.25;
     real_smooth = real_smooth > 0 ? real_smooth + (r - real_smooth) * 0.25 : r;
     float real_step = (float)(real_smooth * 30);
     g_present_step = real_step < 0.1f ? 0.1f : real_step > 1.5f ? 1.5f : real_step;
-    static int fixed = -1;
-    if (fixed < 0) fixed = env_int("LARECOMP_NO_CONTROLLER_STEP", 0);
-    if (!fixed && KNOWN_GLOBALS) *(float *)(uintptr_t)CONTROLLER_STEP = g_step;
+    static int fixed = INT_MIN;
+    if (!env_int_cached(&fixed, "LARECOMP_NO_CONTROLLER_STEP", 0) && KNOWN_GLOBALS)
+        *(float *)(uintptr_t)CONTROLLER_STEP = g_step;
 }
 
 // ------------------------------------------------------------------ the game's code above 30 fps
@@ -327,25 +442,31 @@ void framepace_presented(uint64_t t, bool on_grid) {
 
 // The frame's length in console frames (VFR's interval ratio as rt_vfr_update sets it: 1 at 30 fps, 0.5 at 60, 0.25
 // at 120; slow motion left out; the last frame played, not a paused one's)
-static volatile float g_frame_ratio = 1;
+static _Atomic float g_frame_ratio = 1.0f;
+static inline float frame_ratio_raw(void) { return atomic_load_explicit(&g_frame_ratio, memory_order_relaxed); }
 static uint64_t g_game_frames;  // rt_vfr_update calls: the game's frames
 
 static int fixes_on(void) {
     static int on = -1;
-    if (on < 0) on = env_int("LARECOMP_HIGH_FPS_FIXES", 1) != 0;
-    return on;
+    int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    if (value < 0) {
+        int selected = env_int("LARECOMP_HIGH_FPS_FIXES", 1) != 0;
+        int expected = -1;
+        __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    }
+    return value;
 }
-static float frame_ratio(void) { return fixes_on() ? g_frame_ratio : 1.0f; }
+static float frame_ratio(void) { return fixes_on() ? frame_ratio_raw() : 1.0f; }
 
 // Arrows (#144): once in their fall, an arrow's velocity is its last direction x its speed plus a gravity vector,
 // added once per update with no time step: above 30 fps arrows fell 2 or 4 times as fast a second and landed short.
 // The gravity is scaled to the frame's length. LARECOMP_LOG_ARROW=1 logs each falling arrow's update.
 float rt_arrow_gravity(uint64_t arrow, float g) {
-    static int log = -1;
-    if (log < 0) log = env_int("LARECOMP_LOG_ARROW", 0);
-    if (log > 0)
+    static int log = INT_MIN;
+    if (env_int_cached(&log, "LARECOMP_LOG_ARROW", 0) > 0)
         LOG("[arrow] %.3f s %#llx ratio %.3f gravity %.2f velocity %.2f %.2f %.2f\n", plat_now_ns() / 1e9,
-            (unsigned long long)arrow, g_frame_ratio, g, VF(float, arrow, 0x110), VF(float, arrow, 0x114),
+            (unsigned long long)arrow, frame_ratio_raw(), g, VF(float, arrow, 0x110), VF(float, arrow, 0x114),
             VF(float, arrow, 0x118));
     return g * frame_ratio();
 }
@@ -375,7 +496,9 @@ float rt_solver_steps(float delta_frame, float per_frame) {
 // quaternion, which reads turns under about a milliradian - a Divine Beast's floor over one 120 fps frame - as none: the
 // floor stood still a few steps and caught up at once, and Link on it hopped. 2 atan2(|xyz|, |w|): the same angle.
 float rt_kf_angle(uint64_t q) {
+    if (!guest_span(q, 4 * sizeof(float))) return 0.0f;
     const float *v = (const float *)(uintptr_t)q;
+    if (!isfinite(v[0]) || !isfinite(v[1]) || !isfinite(v[2]) || !isfinite(v[3])) return 0.0f;
     float w = fabsf(v[3]);
     if (!fixes_on()) return w >= 1.0f ? 0.0f : 2.0f * acosf(w);
     return 2.0f * atan2f(sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), w);
@@ -401,7 +524,7 @@ typedef struct {
     float put_r;       // the step length they were scaled for
 } PhysWorld;
 static PhysWorld g_phys[PHYS_WORLDS];
-static int g_phys_tick = -1;
+static int g_phys_tick = INT_MIN;
 
 RT_ON_RESET(phys_tick_reset) { memset(g_phys, 0, sizeof g_phys); }
 
@@ -421,13 +544,21 @@ static PhysWorld *phys_world(uint64_t world, bool add) {
     return NULL;
 }
 
+static bool phys_tick_on(void) {
+    return fixes_on() && framepace_on() &&
+           env_int_cached(&g_phys_tick, "LARECOMP_PHYS_TICK", 1) != 0;
+}
+
 // A world's step (its deactivation counter's update): whether it completes a console frame
 int rt_phys_tick(uint64_t world) {
-    if (g_phys_tick < 0) g_phys_tick = fixes_on() && framepace_on() && env_int("LARECOMP_PHYS_TICK", 1) != 0;
-    if (!g_phys_tick) return 1;
+    if (!phys_tick_on()) return 1;
+    // Six Havok deactivation classes are read and written below. Validate the
+    // entire last class before forming any guest pointer into the world.
+    const size_t classes_end = PHYS_CLASSES + 5 * 0x20 + 8 + 2 * sizeof(float);
+    if (!guest_span(world, classes_end)) return 1;
     PhysWorld *p = phys_world(world, true);
     if (!p) return 1;
-    float r = g_frame_ratio;
+    float r = frame_ratio_raw();
     if (!(r > 0) || r > 1) r = 1;  // (a frame of 1/30 s or longer: the game's values, as on the console)
     p->frames += r;
     int tick = p->frames >= 0.999f;
@@ -448,7 +579,11 @@ int rt_phys_tick(uint64_t world) {
 
 // A body's deactivation check (handed the world's solver info): whether its world's step completes a console frame
 int rt_phys_ticked(uint64_t solver_info) {
-    PhysWorld *p = g_phys_tick > 0 ? phys_world(solver_info - PHYS_SOLVER_INFO, false) : NULL;
+    if (!phys_tick_on() || solver_info < PHYS_SOLVER_INFO) return 1;
+    uint64_t world = solver_info - PHYS_SOLVER_INFO;
+    const size_t classes_end = PHYS_CLASSES + 5 * 0x20 + 8 + 2 * sizeof(float);
+    if (!guest_span(world, classes_end)) return 1;
+    PhysWorld *p = phys_world(world, false);
     return !p || p->tick;
 }
 
@@ -469,16 +604,16 @@ float rt_rail_point_radius(float radius) { return fixes_on() && radius < 1.0f ? 
 // The sound system's frame (#145): the game hands it the delta frame, at least 0.5 (a 60 fps frame), and every sound
 // timer and fade steps by it: above 60 fps the sound's clock ran ahead (x2 at 120) and the field battle music started
 // each segment while the last one still played. The floor is 0.5 x the frame's length: 0.5 at 30 and 60 fps.
-float rt_snd_frame_floor(void) { return fixes_on() && framepace_on() ? 0.5f * g_frame_ratio : 0.5f; }
+float rt_snd_frame_floor(void) { return fixes_on() && framepace_on() ? 0.5f * frame_ratio_raw() : 0.5f; }
 
 // The GUI's speed: every frame the game stores its integer interval x 0.5 (1 at 30 fps, 0.5 at 60 and never lower) as
 // the GUI speed, so the HUD's and menus' animations ran twice as fast at 120 fps (and slow at 40 / 45). It becomes the
 // frame's length in console frames, as Cemu's FPS++ does: the real time between presents (not the pacer's grid, which
 // stays at a quarter at 120 fps while late frames catch up). LARECOMP_NO_GUI_SPEED=1: the game's own.
 float rt_gui_speed(float game) {
-    static int off = -1;
-    if (off < 0) off = env_int("LARECOMP_NO_GUI_SPEED", 0);
-    g_gui_game = game, g_gui_given = off || !fixes_on() || !framepace_on() ? game : g_present_step;
+    static int off = INT_MIN;
+    int no_gui_speed = env_int_cached(&off, "LARECOMP_NO_GUI_SPEED", 0);
+    g_gui_game = game, g_gui_given = no_gui_speed || !fixes_on() || !framepace_on() ? game : g_present_step;
     return g_gui_given;
 }
 
@@ -493,11 +628,10 @@ static struct {
 static int surf_takeoff_on(void) { return fixes_on() && framepace_on(); }
 
 static void surf_takeoff_log(const char *event) {
-    static int log = -1;
-    if (log < 0) log = env_int("LARECOMP_LOG_SURF", 0);
-    if (log)
+    static int log = INT_MIN;
+    if (env_int_cached(&log, "LARECOMP_LOG_SURF", 0))
         LOG("[surf] %s controller %#llx frame %llu ratio %.4f grace %.4f\n", event,
-            (unsigned long long)surf_takeoff.controller, (unsigned long long)surf_takeoff.frame, g_frame_ratio,
+            (unsigned long long)surf_takeoff.controller, (unsigned long long)surf_takeoff.frame, frame_ratio_raw(),
             surf_takeoff.remaining);
 }
 
@@ -510,7 +644,7 @@ void rt_surf_contact(uint64_t controller, unsigned flags) {
             surf_takeoff.remaining = 0;
             surf_takeoff_log("airborne");
         } else {
-            surf_takeoff.remaining -= g_frame_ratio;
+            surf_takeoff.remaining -= frame_ratio_raw();
             if (surf_takeoff.remaining <= 0) surf_takeoff_log("timeout");
         }
     }
@@ -525,7 +659,8 @@ int rt_surf_takeoff_pending(uint64_t controller) {
 
 int rt_surf_jump_request(uint64_t controller) {
     if (rt_surf_takeoff_pending(controller)) return 0;
-    if (surf_takeoff_on() && g_frame_ratio > 0 && g_frame_ratio < 0.30f) {
+    float current_ratio = frame_ratio_raw();
+    if (surf_takeoff_on() && current_ratio > 0 && current_ratio < 0.30f) {
         surf_takeoff.controller = controller;
         surf_takeoff.frame = __atomic_load_n(&g_game_frames, __ATOMIC_RELAXED);
         surf_takeoff.remaining = 1;
@@ -552,7 +687,7 @@ uint32_t framepace_interval(void) { return g_vfr_iv; }
 // not found) the pause shows in the clock: a paused game updates it twice a frame, so a second update since the last
 // present, or two in the frame before, says so. Called once an update.
 static bool paused_now(void) {
-    if (KNOWN_GLOBALS) return *(uint32_t *)(uintptr_t)PAUSE_STATE != 0;
+    if (KNOWN_GLOBALS) return game_paused();
     extern uint64_t renderer_present_count(void);
     static uint64_t seen;
     static int calls, before;
@@ -572,7 +707,7 @@ void rt_vfr_update(uint64_t vfr) {
     }
     __atomic_fetch_add(&g_game_frames, 1, __ATOMIC_RELAXED);
     if (!framepace_on()) {
-        g_frame_ratio = VF(float, vfr, VFR_RATIO);
+        atomic_store_explicit(&g_frame_ratio, VF(float, vfr, VFR_RATIO), memory_order_relaxed);
         touch_cam_frame(VF(float, vfr, VFR_RATIO));
         return;
     }
@@ -583,9 +718,9 @@ void rt_vfr_update(uint64_t vfr) {
     static int last_target = -1;
     static double slow = 1;     // the step in console frames, averaged over about 20 (the interval follows it)
     static uint32_t last_iv;
-    static int log_every = -1;
+    static int log_every = INT_MIN;
     static uint64_t nframe;
-    if (log_every < 0) log_every = env_int("LARECOMP_LOG_FRAMEPACE", 0);
+    (void)env_int_cached(&log_every, "LARECOMP_LOG_FRAMEPACE", 0);
     uint64_t now = plat_now_ns();
     double s = last_t && now > last_t ? (now - last_t) / 1e9 : 1.0 / 30;
     last_t = now;
@@ -636,15 +771,13 @@ void rt_vfr_update(uint64_t vfr) {
     // (Frame rate 40 / 45: the game's 60 fps way, interval 1, whatever the ratio - at 40 (0.75) the rule below kept 2
     // while the frame loop ran at 1 (nvn/objects.c), the mismatch that sank Link at 20 fps)
     extern double vk_frame_work_ms(void);
-    static int no_escape = -1;
-    if (no_escape < 0) no_escape = env_int("LARECOMP_NO_INTERVAL_ESCAPE", 0);
-    double w = no_escape ? -1 : vk_frame_work_ms();
+    static int no_escape = INT_MIN;
+    double w = env_int_cached(&no_escape, "LARECOMP_NO_INTERVAL_ESCAPE", 0) ? -1 : vk_frame_work_ms();
     // Into 20 fps only when the frames themselves are slow: a hitch's frames (a menu closing, a save, shaders compiling;
     // over 100 ms, left out of the work) pushed the average over 1.3 while the work still fit 30 fps' 33 ms, and the
     // game spent the next ~15 s at 20 (#374 #439 #433, POCO F7).
-    static int old_rules = -1;  // (LARECOMP_INTERVAL_OLD=1: 0.4.3's - no hitch check, no tries at 30; a test)
-    if (old_rules < 0) old_rules = env_int("LARECOMP_INTERVAL_OLD", 0);
-    bool hitch_only = !old_rules && w > 0 && w < 30.0;
+    static int old_rules = INT_MIN;  // (LARECOMP_INTERVAL_OLD=1: 0.4.3's - no hitch check, no tries at 30; a test)
+    bool hitch_only = !env_int_cached(&old_rules, "LARECOMP_INTERVAL_OLD", 0) && w > 0 && w < 30.0;
     if (fps_mode_now() == 4) iv = 1, slow = ratio;
     else if (iv == 1 && slow > 0.85) iv = 2;
     else if (iv == 2 && slow < 0.7) iv = 1;
@@ -690,10 +823,9 @@ void rt_vfr_update(uint64_t vfr) {
         // Kohga's dialogue with the interval going 2 -> 3 -> 2 dozens of times (20 fps, a try at 30, back to 20); a third
         // went through on the AnTuTu-named APK, faster, with two changes. The event keeps the interval it began with
         // (frames slower than it: slow motion there, as at a fixed 30). LARECOMP_EVENT_INTERVAL_FREE=1: as before.
-        static int free_iv = -1;
+        static int free_iv = INT_MIN;
         static bool told;
-        if (free_iv < 0) free_iv = env_int("LARECOMP_EVENT_INTERVAL_FREE", 0);
-        bool ev = !free_iv && g_game_version >= 182 && fps_mode_now() != 4 && g_vfr_iv && in_event();
+        bool ev = !env_int_cached(&free_iv, "LARECOMP_EVENT_INTERVAL_FREE", 0) && g_game_version >= 182 && fps_mode_now() != 4 && g_vfr_iv && in_event();
         if (ev && iv != g_vfr_iv) {
             if (!told) LOG("[framepace] in an event: the interval stays %u (not %u) until it ends\n", g_vfr_iv, iv);
             told = true;
@@ -703,7 +835,7 @@ void rt_vfr_update(uint64_t vfr) {
     }
     VF(float, vfr, VFR_RATIO) = ratio;
     VF(float, vfr, VFR_NEW_RATIO) = ratio;
-    if (!paused) g_frame_ratio = ratio;  // (the high frame rate fixes above)
+    if (!paused) atomic_store_explicit(&g_frame_ratio, ratio, memory_order_relaxed);  // (the high frame rate fixes above)
     touch_cam_frame(ratio);
     VF(uint32_t, vfr, VFR_INTERVAL) = iv;
     VF(uint8_t, vfr, VFR_CHANGED) = last_iv && iv != last_iv;

@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <float.h>
 #include <math.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -25,6 +26,15 @@
 #include "../bc_eac.h"
 #endif
 #include "texture_trace.h"
+
+#ifdef __ANDROID__
+static pthread_once_t bc_keep_f4_once = PTHREAD_ONCE_INIT;
+static bool bc_keep_f4;
+static void bc_keep_f4_init(void) {
+    const char *e = getenv("LARECOMP_BC_KEEP_FLAG4");
+    bc_keep_f4 = e && *e && strtol(e, NULL, 10) != 0;
+}
+#endif
 
 static bool texture_trace_on(void);
 static TtState tt_state;
@@ -432,15 +442,55 @@ static VkBcPool g_bc_pool;
 // and PanVK unless LARECOMP_NO_BC=0 - (2026-12-12, from TOTKDroid 60ec7423) PanVK faux123 v1.1.8 / v1.1.9 on a
 // Mali-G68 lists BC, but the game's draws into its BC textures hang the GPU at the boot logo; decoded on the CPU
 // there, as on Arm's own driver, which has no BC
+// Publish lazily initialized process-wide option caches without racing texture work on
+// the game and render threads. Environment parsing happens only on the first call, not per texture.
+static int env_int_value(const char *e, int def) {
+    if (!e) return def;
+    if (!*e) return 0;
+    errno = 0;
+    char *end = NULL;
+    long value = strtol(e, &end, 10);
+    if (errno == ERANGE || end == e || *end || value < INT_MIN || value > INT_MAX) return def;
+    return (int)value;
+}
+static int cached_env_flag(int *cache, const char *name, int default_value, bool presence_only) {
+    int value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    if (value < 0) {
+        const char *e = getenv(name);
+        int selected = presence_only ? (e != NULL) : (e ? env_int_value(e, 0) != 0 : default_value);
+        int expected = -1;
+        __atomic_compare_exchange_n(cache, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    }
+    return value;
+}
+
+static int cached_env_int(int *cache, const char *name, int default_value) {
+    int value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    if (value < 0) {
+        int selected = env_int_value(getenv(name), default_value);
+        int expected = -1;
+        __atomic_compare_exchange_n(cache, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(cache, __ATOMIC_ACQUIRE);
+    }
+    return value;
+}
+
 static bool bc_off(void) {
     static int off = -1;
-    if (off < 0) {
+    int value = __atomic_load_n(&off, __ATOMIC_ACQUIRE);
+    if (value < 0) {
         extern bool vk_driver_is_panvk(void);
         const char *e = getenv("LARECOMP_NO_BC");
-        off = e ? atoi(e) != 0 || !*e : g_vk.phys && vk_driver_is_panvk();
-        if (off && !e) LOG("[vk] PanVK: BC textures decoded on the CPU (its BC hangs the GPU when drawn into)\n");
+        int selected = e ? (env_int_value(e, 0) != 0 || !*e) : g_vk.phys && vk_driver_is_panvk();
+        int expected = -1;
+        bool published = __atomic_compare_exchange_n(&off, &expected, selected, false,
+                                                       __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(&off, __ATOMIC_ACQUIRE);
+        if (published && value && !e)
+            LOG("[vk] PanVK: BC textures decoded on the CPU (its BC hangs the GPU when drawn into)\n");
     }
-    return off;
+    return value != 0;
 }
 
 static bool bc_cpu_device(void) {
@@ -566,8 +616,8 @@ static bool rs_stale(const TexBackend *b) {
 // exposure chains (sampled with normalized coordinates, they work at any size). LARECOMP_NO_SCALE=1: none scaled.
 static uint8_t tex_scale_group(const NvnTexture *t) {
     static int on = -1;
-    if (on < 0) on = getenv("LARECOMP_NO_SCALE") == NULL;
-    if (!on) return RS_NONE;
+    int enabled = !cached_env_flag(&on, "LARECOMP_NO_SCALE", 0, true);
+    if (!enabled) return RS_NONE;
     if ((t->target != 1 && t->target != 4) || t->samples > 1 || !(t->flags & 9) || t->width < 32 || t->height < 16) return RS_NONE;
     float a = (float)t->width / (float)t->height;
     if (a < 1.74f || a > 1.81f) return RS_NONE;
@@ -602,10 +652,10 @@ void vk_level_change_check(void) {
 // frame to frame, as on the Switch, where nothing clears them: opt-in, LARECOMP_FRAME_CLEAR=1.)
 bool renderer_texture_frame_fresh(NvnTexture *t) {
     static int on = -1;
-    if (on < 0) on = getenv("LARECOMP_FRAME_CLEAR") != NULL;
+    int enabled = cached_env_flag(&on, "LARECOMP_FRAME_CLEAR", 0, true);
     TexBackend *b = t ? (TexBackend *)t->backend : NULL;
     uint64_t total_frames = renderer_present_count();
-    if (!on || !b || !b->scalable || b->frame_cleared == total_frames + 1) return false;
+    if (!enabled || !b || !b->scalable || b->frame_cleared == total_frames + 1) return false;
     b->frame_cleared = total_frames + 1;
     return true;
 }
@@ -613,8 +663,8 @@ bool renderer_texture_frame_fresh(NvnTexture *t) {
 bool renderer_texture_level_fresh(NvnTexture *t) {
     TexBackend *b = t ? (TexBackend *)t->backend : NULL;
     static int keep = -1;
-    if (keep < 0) keep = getenv("LARECOMP_KEEP_TARGETS") != NULL;
-    if (!b || keep || b->level_gen == g_level_gen) return false;
+    int preserve = cached_env_flag(&keep, "LARECOMP_KEEP_TARGETS", 0, true);
+    if (!b || preserve || b->level_gen == g_level_gen) return false;
     if (!b->scalable) { b->level_gen = g_level_gen; return false; }
     bool fresh = b->level_gen != 0;
     b->level_gen = g_level_gen;
@@ -653,6 +703,7 @@ void vk_image_init_layout(VkCommandBuffer cb, VkImage img, VkImageAspectFlags as
 typedef struct { VkImage img; VmaAllocation mem; VkImageView view; uint64_t seq; } Dead;
 static Dead *dead;
 static int ndead, cap_dead;
+static int dead_scan_cursor;  // (rotate bounded collection work across the deferred list)
 static void views_forget(TexBackend *b);
 #ifdef __ANDROID__
 // (the render thread (vulkan/async.c) collects and defers too, the game thread meanwhile: the list grew under a
@@ -673,8 +724,7 @@ static uint64_t dv_tab[DV_N];
 static pthread_mutex_t dv_lock = PTHREAD_MUTEX_INITIALIZER;
 static int dv_on = -1;
 static void dv_set(VkImageView v, bool dead) {
-    if (dv_on < 0) { const char *e = getenv("LARECOMP_CHECK_VIEWS"); dv_on = !e || atoi(e) != 0; }
-    if (!dv_on || !v) return;
+    if (!cached_env_flag(&dv_on, "LARECOMP_CHECK_VIEWS", 1, false) || !v) return;
     uint64_t k = (uint64_t)v, h = (k * 0x9E3779B97F4A7C15ull) >> 48;
     pthread_mutex_lock(&dv_lock);
     for (int p = 0; p < 64; p++, h = (h + 1) & (DV_N - 1)) {
@@ -684,7 +734,7 @@ static void dv_set(VkImageView v, bool dead) {
     pthread_mutex_unlock(&dv_lock);
 }
 bool vk_view_is_dead(VkImageView v) {
-    if (dv_on <= 0 || !v) return false;
+    if (!cached_env_flag(&dv_on, "LARECOMP_CHECK_VIEWS", 1, false) || !v) return false;
     uint64_t k = (uint64_t)v, h = (k * 0x9E3779B97F4A7C15ull) >> 48;
     bool r = false;
     pthread_mutex_lock(&dv_lock);
@@ -695,20 +745,37 @@ bool vk_view_is_dead(VkImageView v) {
 }
 
 void vk_collect_dead(void) {
+    // Bound both driver destruction and the list scan: a long level with many deferred
+    // resources must not turn every submission into an O(n) render-thread critical section.
+    enum { DEAD_COLLECT_BUDGET = 64, DEAD_SCAN_BUDGET = 256 };
+    Dead ready[DEAD_COLLECT_BUDGET];
+    int nready = 0;
     uint64_t done = vk_completed_seq();
     DEAD_LOCK();
-    int k = 0;
-    for (int i = 0; i < ndead; i++) {
-        if (dead[i].seq > done) { dead[k++] = dead[i]; continue; }
-        if (dead[i].view) dv_set(dead[i].view, true);  // (#176: the check above)
-        if (dead[i].view) vk_rp_forget_view(dead[i].view), vkDestroyImageView(g_vk.dev, dead[i].view, NULL);
-        else {
-            if (dead[i].mem && texture_trace_on()) tt_note_gone(dead[i].mem, true);
-            vmaDestroyImage(g_vk.vma, dead[i].img, dead[i].mem);
+    int scan_limit = ndead < DEAD_SCAN_BUDGET ? ndead : DEAD_SCAN_BUDGET;
+    for (int scanned = 0; scanned < scan_limit && ndead > 0 && nready < DEAD_COLLECT_BUDGET; scanned++) {
+        if (dead_scan_cursor >= ndead) dead_scan_cursor = 0;
+        Dead d = dead[dead_scan_cursor];
+        if (d.seq <= done) {
+            ready[nready++] = d;
+            dead[dead_scan_cursor] = dead[--ndead];
+            if (dead_scan_cursor >= ndead) dead_scan_cursor = 0;
+        } else {
+            dead_scan_cursor++;
+            if (dead_scan_cursor >= ndead) dead_scan_cursor = 0;
         }
     }
-    ndead = k;
     DEAD_UNLOCK();
+
+    for (int i = 0; i < nready; i++) {
+        Dead *d = &ready[i];
+        if (d->view) dv_set(d->view, true);  // (#176: the check above)
+        if (d->view) vk_rp_forget_view(d->view), vkDestroyImageView(g_vk.dev, d->view, NULL);
+        else {
+            if (d->mem && texture_trace_on()) tt_note_gone(d->mem, true);
+            vmaDestroyImage(g_vk.vma, d->img, d->mem);
+        }
+    }
     vk_rp_collect(done);
 }
 
@@ -727,13 +794,15 @@ static VkFormat resolve_tex_format(const NvnTexture *t, VkFormat *bc_vf_out, uin
         const FormatInfo *fi = t->layout.fmt;
 #ifdef __ANDROID__
         uint32_t bpp;
-        static int keep_f4 = -1;
-        if (keep_f4 < 0) {
-            keep_f4 = getenv("LARECOMP_BC_KEEP_FLAG4") && atoi(getenv("LARECOMP_BC_KEEP_FLAG4"));
-            if (keep_f4) LOG("[vk] BC textures with image flag 0x4 kept compressed as EAC too (LARECOMP_BC_KEEP_FLAG4)\n");
+        pthread_once(&bc_keep_f4_once, bc_keep_f4_init);
+        if (bc_keep_f4) {
+            static atomic_bool keep_f4_logged;
+            bool expected = false;
+            if (!quiet && atomic_compare_exchange_strong(&keep_f4_logged, &expected, true))
+                LOG("[vk] BC textures with image flag 0x4 kept compressed as EAC too (LARECOMP_BC_KEEP_FLAG4)\n");
         }
         bool allow_astc = !(t->flags & 8) && t->target != 0 && t->target != 2 && t->target != 3 && t->samples <= 1;
-        bool allow_eac = allow_astc && (keep_f4 || !(t->flags & 4));
+        bool allow_eac = allow_astc && (bc_keep_f4 || !(t->flags & 4));
         VkFormat target_vf = is_bc(vf) ? bc_target_ex(vf, allow_astc, allow_eac, &bpp, &bc_am) : VK_FORMAT_UNDEFINED;
         if (is_bc(vf) && fi && (fi->bpb == 8 || fi->bpb == 16) && fi->bw == 4 && fi->bh == 4 &&
             format_supports(target_vf, need)) {
@@ -826,12 +895,10 @@ static void create_image(NvnTexture *t, TexBackend *b) {
     // neither RADV nor Samsung's driver compresses (DCC) a target whose views may take any format either (PR #789).
     // Mali and Xclipse GPUs only. LARECOMP_VK_RT_FORMAT_LIST=1 / 0 (LARECOMP_VK_NO_MUTABLE=1 as 1).
     static int rt_list = -1;
-    if (rt_list < 0) {
-        const char *e = getenv("LARECOMP_VK_RT_FORMAT_LIST");
-        uint32_t vendor = g_vk.props.vendorID;
-        rt_list = e ? atoi(e) != 0 : getenv("LARECOMP_VK_NO_MUTABLE") != NULL || vendor == 0x13B5 || vendor == 0x144D;
-        if (rt_list) LOG("[vk] render targets without mutable formats (their sRGB twin in a format list)\n");
-    }
+    uint32_t vendor = g_vk.props.vendorID;
+    rt_list = cached_env_flag(&rt_list, "LARECOMP_VK_RT_FORMAT_LIST",
+                              getenv("LARECOMP_VK_NO_MUTABLE") != NULL || vendor == 0x13B5 || vendor == 0x144D,
+                              false);
     VkFormat twin = vf == VK_FORMAT_R8G8B8A8_UNORM ? VK_FORMAT_R8G8B8A8_SRGB : vf == VK_FORMAT_R8G8B8A8_SRGB ? VK_FORMAT_R8G8B8A8_UNORM
                   : vf == VK_FORMAT_B8G8R8A8_UNORM ? VK_FORMAT_B8G8R8A8_SRGB : vf == VK_FORMAT_B8G8R8A8_SRGB ? VK_FORMAT_B8G8R8A8_UNORM
                   : vf == VK_FORMAT_A8B8G8R8_UNORM_PACK32 ? VK_FORMAT_A8B8G8R8_SRGB_PACK32
@@ -851,12 +918,8 @@ static void create_image(NvnTexture *t, TexBackend *b) {
         // at its second level - a quarter of the memory. A 4 GB tablet ran out of memory loading the world with 330 MB
         // of textures on the GPU (Galaxy Tab A9+, 2026-11-08). Not render targets, linear or small ones.
         static int half = -1;
-        if (half < 0) {
-            extern bool vk_low_ram(void);
-            const char *e = getenv("LARECOMP_HALF_TEXTURES");
-            half = e ? atoi(e) != 0 : vk_low_ram();
-            if (half) LOG("[vk] textures from their second level (half size): low RAM\n");
-        }
+        extern bool vk_low_ram(void);
+        half = cached_env_flag(&half, "LARECOMP_HALF_TEXTURES", vk_low_ram(), false);
         b->skip = 0;
         // Only block-compressed ones (BC / ASTC: colours, materials, most of the memory): an uncompressed one may be data
         // a shader reads texel by texel - the terrain's heights (R16, 1024x1024x8) at half size left the ground around
@@ -938,12 +1001,32 @@ static void create_image(NvnTexture *t, TexBackend *b) {
 }
 
 static void defer(Dead d) {
-    if (d.mem && texture_trace_on()) tt_note_gone(d.mem, false);
     d.seq = vk_pending_seq();
     DEAD_LOCK();
-    if (ndead == cap_dead) { cap_dead = cap_dead ? cap_dead * 2 : 256; dead = realloc(dead, cap_dead * sizeof *dead); }
+    if (ndead == cap_dead) {
+        if (cap_dead > INT_MAX / 2) {
+            DEAD_UNLOCK();
+            LOG("[vk] deferred resource list is full; leaking one resource safely\n");
+            return;
+        }
+        int next_cap = cap_dead ? cap_dead * 2 : 256;
+        if ((size_t)next_cap > SIZE_MAX / sizeof *dead) {
+            DEAD_UNLOCK();
+            LOG("[vk] deferred resource list size overflow; leaking one resource safely\n");
+            return;
+        }
+        Dead *next = realloc(dead, (size_t)next_cap * sizeof *dead);
+        if (!next) {
+            DEAD_UNLOCK();
+            LOG("[vk] could not grow deferred resource list; leaking one resource safely\n");
+            return;
+        }
+        dead = next;
+        cap_dead = next_cap;
+    }
     dead[ndead++] = d;
     DEAD_UNLOCK();
+    if (d.mem && texture_trace_on()) tt_note_gone(d.mem, false);
 }
 
 void vk_defer_image(VkImage img, VmaAllocation mem) { defer((Dead){.img = img, .mem = mem}); }
@@ -1067,8 +1150,7 @@ uint64_t vk_texture_bytes(uint64_t *targets) {
 }
 int vk_texture_count(void) {
     static int log_diag = -1;
-    if (log_diag < 0) log_diag = getenv("LARECOMP_LOG_TEXDIAG") ? 1 : 0;
-    if (log_diag) {
+    if (cached_env_flag(&log_diag, "LARECOMP_LOG_TEXDIAG", 0, true)) {
         extern uint64_t g_tex_stat_init, g_tex_stat_reinit, g_tex_stat_reused, g_tex_stat_fin_owner, g_tex_stat_fin_copy, g_tex_stat_reg;
         int fin_held = 0, dup_addr = 0, gpu_own = 0, upl = 0;
         for (int i = 0; i < g_nlive; i++) {
@@ -1110,7 +1192,18 @@ NvnTexture *vk_texture_at(uint64_t addr) {
 }
 
 static void live_add(NvnTexture *t, TexBackend *b) {
-    if (g_nlive == g_cap_live) { g_cap_live = g_cap_live ? g_cap_live * 2 : 1024; g_live = realloc(g_live, g_cap_live * sizeof *g_live); }
+    if (g_nlive == g_cap_live) {
+        if (g_cap_live > INT_MAX / 2)
+            FATAL("[texture] live texture registry capacity overflow\n");
+        int next_cap = g_cap_live ? g_cap_live * 2 : 1024;
+        if ((size_t)next_cap > SIZE_MAX / sizeof *g_live)
+            FATAL("[texture] live texture registry allocation overflow\n");
+        NvnTexture **next = realloc(g_live, (size_t)next_cap * sizeof *g_live);
+        if (!next)
+            FATAL("[texture] cannot grow live texture registry to %d entries\n", next_cap);
+        g_live = next;
+        g_cap_live = next_cap;
+    }
     g_live[g_nlive++] = t;
     b->reg = g_nlive;
 }
@@ -1172,6 +1265,34 @@ void vk_textures_reset(void) {
 }
 
 // ================================================================== uploads (same change detection as metal.m)
+/* Shared upload-dump configuration: texture uploads may be performed by multiple workers. */
+static pthread_once_t dump_tex_once = PTHREAD_ONCE_INIT;
+static pthread_mutex_t dump_tex_lock = PTHREAD_MUTEX_INITIALIZER;
+static int dump_tex_w, dump_tex_h, dump_tex_d, dump_tex_count;
+static char dump_tex_prefix[256];
+static void dump_tex_init(void) {
+    const char *e = getenv("LARECOMP_DUMP_TEX");
+    if (!e || !*e) return;
+    char *end = NULL;
+    errno = 0;
+    long w = strtol(e, &end, 10);
+    if (errno == ERANGE || end == e || w <= 0 || w > INT_MAX || *end != 'x') return;
+    const char *p = end + 1;
+    errno = 0;
+    long h = strtol(p, &end, 10);
+    if (errno == ERANGE || end == p || h <= 0 || h > INT_MAX || *end != 'x') return;
+    p = end + 1;
+    errno = 0;
+    long d = strtol(p, &end, 10);
+    if (errno == ERANGE || end == p || d <= 0 || d > INT_MAX || *end != ',') return;
+    p = end + 1;
+    while (*p == ' ' || *p == '\t') p++;
+    size_t n = strcspn(p, " \t\r\n");
+    if (!n || n >= sizeof dump_tex_prefix) return;
+    memcpy(dump_tex_prefix, p, n);
+    dump_tex_prefix[n] = 0;
+    dump_tex_w = (int)w; dump_tex_h = (int)h; dump_tex_d = (int)d;
+}
 static uint64_t full_hash_budget, full_hash_budget_frame;
 
 // Low RAM (exec.c vk_low_ram): the periodic full hash of textures the page write tracking saw unwritten is left out
@@ -1179,13 +1300,22 @@ static uint64_t full_hash_budget, full_hash_budget_frame;
 // texture back in.
 static bool tex_periodic(void) {
     static int on = -1;
-    if (on < 0) {
+    int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    if (value < 0) {
         extern bool vk_low_ram(void);
         const char *e = getenv("LARECOMP_TEX_PERIODIC");
-        on = e ? atoi(e) != 0 : !vk_low_ram();
-        if (!on) LOG("[vk] textures: no periodic full hash of unwritten ones (low RAM)\n");
+        int selected = e ? env_int_value(e, 0) != 0 : !vk_low_ram();
+        int expected = -1;
+        __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
     }
-    return on;
+    if (!value) {
+        static atomic_bool logged;
+        bool expected = false;
+        if (atomic_compare_exchange_strong(&logged, &expected, true))
+            LOG("[vk] textures: no periodic full hash of unwritten ones (low RAM)\n");
+    }
+    return value != 0;
 }
 
 // Low RAM (exec.c vk_low_ram; LARECOMP_TEX_DISCARD=1 / 0): a sampled texture's guest bytes go back to the OS once
@@ -1199,15 +1329,24 @@ static bool tex_periodic(void) {
 // (before Linux 5.4): MADV_COLD, the same contents kept, reclaimed first under pressure.
 static int tex_discard_mode(void) {  // 0 off, 1 contents kept (pageout / cold), 2 zero pages (DONTNEED)
     static int on = -1;
-    if (on < 0) {
+    int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    if (value < 0) {
         extern bool vk_low_ram(void);
         const char *e = getenv("LARECOMP_TEX_DISCARD");
-        on = e ? atoi(e) : vk_low_ram() ? 1 : 0;
-        if (on < 0 || on > 2) on = 1;
-        if (on) LOG("[vk] textures: guest bytes given back after upload (low RAM; %s)\n",
-                    on == 2 ? "zero pages, LARECOMP_TEX_DISCARD=2" : "to swap, contents kept");
+        int selected = e ? env_int_value(e, 0) : vk_low_ram() ? 1 : 0;
+        if (selected < 0 || selected > 2) selected = 1;
+        int expected = -1;
+        __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+        value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
     }
-    return on;
+    if (value) {
+        static atomic_bool logged;
+        bool expected = false;
+        if (atomic_compare_exchange_strong(&logged, &expected, true))
+            LOG("[vk] textures: guest bytes given back after upload (low RAM; %s)\n",
+                value == 2 ? "zero pages, LARECOMP_TEX_DISCARD=2" : "to swap, contents kept");
+    }
+    return value;
 }
 static bool tex_discard(void) { return tex_discard_mode() != 0; }
 static int tex_alias_logs;
@@ -1322,8 +1461,8 @@ static void texture_snapshot_forget(TexBackend *b) {
 }
 static bool texture_unchanged(TexBackend *b, const uint8_t *mem, uint64_t size) {
     static int enabled = -1;
-    if (enabled < 0) { const char *e = getenv("LARECOMP_TEX_SNAPSHOTS"); enabled = !e || atoi(e) != 0; }
-    if (!enabled || !size || size > (1u << 20)) return false;
+    int use_snapshots = cached_env_flag(&enabled, "LARECOMP_TEX_SNAPSHOTS", 1, false);
+    if (!use_snapshots || !size || size > (1u << 20)) return false;
     TextureSnapshot *e = &texture_snapshots[((uintptr_t)b >> 6) & 7];
     if (e->owner == b && e->hash == b->data_hash && e->size == size && !memcmp(e->bytes, mem, size)) return true;
     if (e->size != size) {
@@ -1340,26 +1479,45 @@ uint64_t prof_tex_checks, prof_tex_samples, prof_tex_full, prof_tex_full_bytes, 
 // Opt-in CPU measurements only: no GPU queries, flushes or waits. Called on the texture upload path.
 static bool texture_trace_on(void) {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("LARECOMP_TEXTURE_TRACE"); on = e && atoi(e) != 0; }
-    return on;
+    return cached_env_flag(&on, "LARECOMP_TEXTURE_TRACE", 0, false) != 0;
 }
 enum { TEX_TRACE_NATIVE, TEX_TRACE_BC, TEX_TRACE_ASTC };
+static pthread_mutex_t texture_trace_lock = PTHREAD_MUTEX_INITIALIZER;
 static void texture_trace_record(int kind, uint64_t source, uint64_t upload, uint64_t decode_ns) {
-    if (!texture_trace_on()) return;
+    if (!texture_trace_on() || kind < 0 || kind >= 3) return;
     static uint64_t since, levels[3], source_bytes[3], upload_bytes[3], decode[3], max_decode[3];
-    uint64_t now = SDL_GetTicksNS();
+    uint64_t report_levels[3], report_source[3], report_upload[3], report_decode[3], report_max[3];
+    uint64_t now = SDL_GetTicksNS(), window = 0;
+    bool report = false;
+    pthread_mutex_lock(&texture_trace_lock);
     if (!since) since = now;
     levels[kind]++; source_bytes[kind] += source; upload_bytes[kind] += upload; decode[kind] += decode_ns;
     if (decode_ns > max_decode[kind]) max_decode[kind] = decode_ns;
-    if (now - since < 2000000000ull) return;
+    if (now >= since && now - since >= 2000000000ull) {
+        window = now - since;
+        memcpy(report_levels, levels, sizeof levels);
+        memcpy(report_source, source_bytes, sizeof source_bytes);
+        memcpy(report_upload, upload_bytes, sizeof upload_bytes);
+        memcpy(report_decode, decode, sizeof decode);
+        memcpy(report_max, max_decode, sizeof max_decode);
+        memset(levels, 0, sizeof levels);
+        memset(source_bytes, 0, sizeof source_bytes);
+        memset(upload_bytes, 0, sizeof upload_bytes);
+        memset(decode, 0, sizeof decode);
+        memset(max_decode, 0, sizeof max_decode);
+        since = now;
+        report = true;
+    }
+    pthread_mutex_unlock(&texture_trace_lock);
+    if (!report) return;
     static const char *const names[] = {"native", "bc-cpu", "astc-cpu"};
+    uint64_t frame = vk_frame_counter();
     for (int i = 0; i < 3; i++) {
         LOG("[texture-trace] window %.2fs frame %llu kind %s levels %llu source %.2fMiB staging %.2fMiB cpu-decode %.3fms max-level %.3fms\n",
-            (now - since) / 1e9, (unsigned long long)vk_frame_counter(), names[i], (unsigned long long)levels[i],
-            source_bytes[i] / 1048576.0, upload_bytes[i] / 1048576.0, decode[i] / 1e6, max_decode[i] / 1e6);
-        levels[i] = source_bytes[i] = upload_bytes[i] = decode[i] = max_decode[i] = 0;
+            window / 1e9, (unsigned long long)frame, names[i], (unsigned long long)report_levels[i],
+            report_source[i] / 1048576.0, report_upload[i] / 1048576.0,
+            report_decode[i] / 1e6, report_max[i] / 1e6);
     }
-    since = now;
 }
 static void tex_emit_image_barrier(VkCommandBuffer cb, const TexBackend *b, VkPipelineStageFlags2 src_stage,
                                    VkAccessFlags2 src_access, VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access) {
@@ -1413,12 +1571,18 @@ static void *tcheck_main(void *arg) {
     }
     return NULL;
 }
+static pthread_once_t tcheck_on_once = PTHREAD_ONCE_INIT;
+static bool tcheck_on_default;
+static void tcheck_on_init(void) {
+    const char *e = getenv("LARECOMP_TEX_CHECK_THREAD");
+    // Preserve the default-on behavior; only an explicit numeric zero disables it.
+    tcheck_on_default = !e || !*e || (strtol(e, NULL, 10) != 0);
+}
 static bool tex_check_thread_on(void) {
-    static int on = -1;
-    if (on < 0) on = !getenv("LARECOMP_TEX_CHECK_THREAD") || atoi(getenv("LARECOMP_TEX_CHECK_THREAD"));
+    pthread_once(&tcheck_on_once, tcheck_on_init);
     extern int vk_ab(const char *what);
     int ab = vk_ab("texhelper");
-    return ab >= 0 ? ab == 1 : on;
+    return ab >= 0 ? ab == 1 : tcheck_on_default;
 }
 static bool tex_check_queue(TexBackend *b, const uint8_t *mem, uint64_t size, uint64_t expect) {  // false: full queue
     pthread_mutex_lock(&tcheck_lock);
@@ -1434,7 +1598,7 @@ static bool tex_check_queue(TexBackend *b, const uint8_t *mem, uint64_t size, ui
         tcheck_q[tcheck_tail++ % TCHECK_N] = (typeof(tcheck_q[0])){b, mem, size, expect};
         prof_tex_helper_jobs++;
         static int batch = -1;
-        if (batch < 0) batch = !getenv("LARECOMP_TEX_CHECK_BATCH") || atoi(getenv("LARECOMP_TEX_CHECK_BATCH"));
+        batch = cached_env_flag(&batch, "LARECOMP_TEX_CHECK_BATCH", 1, false);
         extern int vk_ab(const char *what);
         int ab = vk_ab("tcbatch");
         if (!(ab >= 0 ? ab == 1 : batch) || tcheck_tail - tcheck_head >= 16) pthread_cond_signal(&tcheck_more);
@@ -1443,9 +1607,11 @@ static bool tex_check_queue(TexBackend *b, const uint8_t *mem, uint64_t size, ui
     return ok;
 }
 void tex_check_kick(void) {  // (each present: the checks queued since the last wake)
-    if (!tcheck_started) return;
+    // tcheck_started is written under this mutex during lazy worker startup.
+    // Read it under the same lock rather than racing the first queued check.
     pthread_mutex_lock(&tcheck_lock);
-    if (tcheck_tail != tcheck_head) pthread_cond_signal(&tcheck_more);
+    if (tcheck_started > 0 && tcheck_tail != tcheck_head)
+        pthread_cond_signal(&tcheck_more);
     pthread_mutex_unlock(&tcheck_lock);
 }
 static void tex_check_forget(TexBackend *b) {  // (before b is freed)
@@ -1468,8 +1634,8 @@ static bool upload_texture_impl(NvnTexture *t, TexBackend *b, bool for_rt_load) 
     // back at once with every 8th; a bisection over the GPU-drawn textures had pointed at that array). There are few
     // linear textures, and page tracking makes most checks free. LARECOMP_LIN_STAGGER=1: every 8th frame, as before.
     static int lin_every = -1;
-    if (lin_every < 0) lin_every = !getenv("LARECOMP_LIN_STAGGER");
-    if (!for_rt_load && b->uploaded && !b->dynamic && !(lin_every && (t->flags & 0x50)) &&
+    bool check_linear_every_frame = !cached_env_flag(&lin_every, "LARECOMP_LIN_STAGGER", 0, true);
+    if (!for_rt_load && b->uploaded && !b->dynamic && !(check_linear_every_frame && (t->flags & 0x50)) &&
         ((frame + ((uintptr_t)b >> 6)) & 7) && !__atomic_load_n(&b->check_suspect, __ATOMIC_ACQUIRE))
         return false;
     const FormatInfo *fi = t->layout.fmt;
@@ -1483,8 +1649,8 @@ static bool upload_texture_impl(NvnTexture *t, TexBackend *b, bool for_rt_load) 
     if (full_hash_budget_frame != frame) { full_hash_budget_frame = frame; full_hash_budget = 4 << 20; }
     const uint8_t *mem = (const uint8_t *)(uintptr_t)t->addr;
     static int always_full = -1;
-    if (always_full < 0) always_full = getenv("LARECOMP_TEX_FULLHASH") ? 1 : 0;
-    bool full = for_rt_load || b->dynamic || !b->uploaded || always_full;
+    bool full_hash_always = cached_env_flag(&always_full, "LARECOMP_TEX_FULLHASH", 0, true) != 0;
+    bool full = for_rt_load || b->dynamic || !b->uploaded || full_hash_always;
     // (safety net: a full hash now and then - one larger than the frame's budget too, as the frame's first: a texture
     // over 4 MB never fit it, and a change its samples missed stayed unseen - TOTKRecompAndroid's 26 MB terrain atlas, 20 s)
     bool periodic = frame - b->full_frame >= 120 && (full_hash_budget >= total || full_hash_budget == (4u << 20));
@@ -1495,25 +1661,26 @@ static bool upload_texture_impl(NvnTexture *t, TexBackend *b, bool for_rt_load) 
     // hasn't written since the last check is not hashed at all (dynamic textures were fully hashed every frame,
     // ~2.4 MB a frame in the overworld). The periodic full hash stays as a safety net. LARECOMP_VK_TEX_WATCH=0: off.
     static int watch = -1;
-    if (watch < 0) { const char *e = getenv("LARECOMP_VK_TEX_WATCH"); watch = !e || atoi(e) != 0; }
+    bool watch_enabled = cached_env_flag(&watch, "LARECOMP_VK_TEX_WATCH", 1, false) != 0;
     // Pages the CPU wrote are hashed whole, never only sampled: this check takes the written-since mark, so a change the
     // sample missed was then never seen until the periodic full hash, which a large texture waits long for (its budget).
     // In TOTK the font's glyph cache (R8 2048x4096, written a few letters at a time) kept new letters missing.
     // LARECOMP_TEX_WATCH_FULL=0: sampled, as before.
     static int watch_full = -1;
-    if (watch_full < 0) { const char *e = getenv("LARECOMP_TEX_WATCH_FULL"); watch_full = !e || atoi(e) != 0; }
+    bool watch_full_enabled = cached_env_flag(&watch_full, "LARECOMP_TEX_WATCH_FULL", 1, false) != 0;
     bool tracked = false;
     uint32_t prev_wgen = b->wgen, now = 0;
-    if (watch && !always_full) {
+    if (watch_enabled && !always_full) {
         extern int vk_pages_changed(uint64_t addr, uint64_t size, uint32_t since, uint32_t *now);
         int ch = vk_pages_changed(t->addr, total, b->wgen, &now);
-        if (ch > 0 && watch_full) full = true;
+        if (ch > 0 && watch_full_enabled) full = true;
         if (ch >= 0) {
             tracked = true;
             b->wgen = now;
             if (ch && b->discarded) {  // (written after its bytes were given back: the rest of it reads zeros now)
                 static int n;
-                if (n++ < 60)
+                int log_index = __atomic_fetch_add(&n, 1, __ATOMIC_RELAXED);
+                if (log_index < 60)
                     LOG("[discard] frame %llu: written after discard: %ux%ux%u fmt %#x levels %u layers %u flags %#x target %u at %llx+%llx\n",
                         (unsigned long long)frame, t->width, t->height, t->depth, t->format, t->layout.levels,
                         t->layout.layers, t->flags, t->target, (unsigned long long)t->addr, (unsigned long long)total);
@@ -1569,8 +1736,8 @@ static bool upload_texture_impl(NvnTexture *t, TexBackend *b, bool for_rt_load) 
         // the texture showed its old contents meanwhile (the stretched-terrain curtains after a tower: gone with
         // LARECOMP_TEX_FULLHASH=1, 2026-10-26)
         static int on = -1, n;
-        if (on < 0) on = getenv("LARECOMP_LOG_TEX_MISS") != NULL;
-        if (on && n++ < 200)
+        if (cached_env_flag(&on, "LARECOMP_LOG_TEX_MISS", 0, true) &&
+            __atomic_fetch_add(&n, 1, __ATOMIC_RELAXED) < 200)
             LOG("[texmiss] frame %llu: %ux%ux%u fmt %#x flags %#x target %u levels %u at %llx+%llx changed, found %llu frames "
                 "after the last full hash; the samples %s\n", (unsigned long long)frame, t->width, t->height, t->depth,
                 t->format, t->flags, t->target, t->levels, (unsigned long long)t->addr, (unsigned long long)total,
@@ -1583,13 +1750,14 @@ static bool upload_texture_impl(NvnTexture *t, TexBackend *b, bool for_rt_load) 
         // before (MacNativeGames PR #511: BOTW's terrain height map, drawn through one object and sampled through
         // another, kept zeros - Link's feet under the ground). Each pair once, 60 at most.
         static int on = -1, n;
-        if (on < 0) on = getenv("LARECOMP_LOG_STALE_UPLOAD") != NULL;
-        for (int i = 0; on && n < 60 && i < g_nlive; i++) {
+        bool log_stale = cached_env_flag(&on, "LARECOMP_LOG_STALE_UPLOAD", 0, true) != 0;
+        for (int i = 0; log_stale && __atomic_load_n(&n, __ATOMIC_RELAXED) < 60 && i < g_nlive; i++) {
             NvnTexture *e = g_live[i];
             if (e == t || !e->addr || !e->backend || !((TexBackend *)e->backend)->gpu_owned) continue;
             uint64_t ee = e->addr + tegra_total_size(&e->layout);
             if (e->addr >= t->addr + total || ee <= t->addr) continue;
-            n++;
+            int log_index = __atomic_fetch_add(&n, 1, __ATOMIC_RELAXED);
+            if (log_index >= 60) break;
             LOG("[stale] frame %llu: %ux%u fmt %#x flags %#x at %llx+%llx uploaded from memory under the drawn target "
                 "%ux%u fmt %#x flags %#x at %llx+%llx\n", (unsigned long long)frame, t->width, t->height, t->format, t->flags,
                 (unsigned long long)t->addr, (unsigned long long)total, e->width, e->height, e->format, e->flags,
@@ -1685,26 +1853,26 @@ static bool upload_texture_impl(NvnTexture *t, TexBackend *b, bool for_rt_load) 
                 tegra_deswizzle(src, lin, l.wb, l.hb, l.d, fi->bpb, l.block_height_log2, l.block_depth_log2);
             }
             {   // LARECOMP_DUMP_TEX=<w>x<h>x<d>,<path prefix>: level 0 of each upload of that shape, guest bytes (.raw)
-                // and deswizzled (.lin), the first 8 (diagnosis)
-                static int dw = -1, dh, dd, ndump;
-                static char dpre[256];
-                if (dw < 0) {
-                    dw = 0;
-                    const char *e = getenv("LARECOMP_DUMP_TEX");
-                    if (e && sscanf(e, "%dx%dx%d,%255s", &dw, &dh, &dd, dpre) != 4) dw = 0;
+                // and deswizzled (.lin), the first 8 (diagnosis). Upload workers may reach this block concurrently.
+                pthread_once(&dump_tex_once, dump_tex_init);
+                int dump_index = -1;
+                if (dump_tex_w && lv == 0 && layer == 0 && (int)t->width == dump_tex_w &&
+                    (int)t->height == dump_tex_h && (int)t->depth == dump_tex_d) {
+                    pthread_mutex_lock(&dump_tex_lock);
+                    if (dump_tex_count < 8) dump_index = dump_tex_count++;
+                    pthread_mutex_unlock(&dump_tex_lock);
                 }
-                if (dw && lv == 0 && layer == 0 && (int)t->width == dw && (int)t->height == dh && (int)t->depth == dd &&
-                    ndump < 8) {
+                if (dump_index >= 0) {
                     char p[300];
-                    snprintf(p, sizeof p, "%s%d.lin", dpre, ndump);
+                    snprintf(p, sizeof p, "%s%d.lin", dump_tex_prefix, dump_index);
                     FILE *f = fopen(p, "wb");
                     if (f) { fwrite(lin, 1, sz, f); fclose(f); }
-                    snprintf(p, sizeof p, "%s%d.raw", dpre, ndump);
+                    snprintf(p, sizeof p, "%s%d.raw", dump_tex_prefix, dump_index);
                     f = fopen(p, "wb");
                     if (f) { fwrite(src, 1, tegra_level(&t->layout, 0).offset + tegra_layer_size(&t->layout), f); fclose(f); }
-                    LOG("[tex] dump %d: %ux%ux%u fmt %#x bh %u bd %u linear %d at %llx -> %s\n", ndump, t->width, t->height,
-                        t->depth, t->format, l.block_height_log2, l.block_depth_log2, linear, (unsigned long long)t->addr, p);
-                    ndump++;
+                    LOG("[tex] dump %d: %ux%ux%u fmt %#x bh %u bd %u linear %d at %llx -> %s\n", dump_index, t->width,
+                        t->height, t->depth, t->format, l.block_height_log2, l.block_depth_log2, linear,
+                        (unsigned long long)t->addr, p);
                 }
             }
             if (b->tp > 0 && layer == 0) texpatch_apply(b->tp - 1, lv, lin, l.w, l.h, row);
@@ -1792,15 +1960,16 @@ TexBackend *vk_tex(NvnTexture *t, bool for_render) {
     if (b->pending_rgba) upload_pending(b);
     if (for_render && !b->gpu_owned && t->addr) {  // (LARECOMP_LOG_STALE_UPLOAD: textures uploaded before, over it)
         static int on = -1, n;
-        if (on < 0) on = getenv("LARECOMP_LOG_STALE_UPLOAD") != NULL;
+        bool log_stale = cached_env_flag(&on, "LARECOMP_LOG_STALE_UPLOAD", 0, true) != 0;
         uint64_t te = t->addr + tegra_total_size(&t->layout);
-        for (int i = 0; on && n < 60 && i < g_nlive; i++) {
+        for (int i = 0; log_stale && __atomic_load_n(&n, __ATOMIC_RELAXED) < 60 && i < g_nlive; i++) {
             NvnTexture *e = g_live[i];
             TexBackend *eb = e->backend;
             if (e == t || !e->addr || !eb || eb->gpu_owned || !eb->uploaded) continue;
             uint64_t ee = e->addr + tegra_total_size(&e->layout);
             if (e->addr >= te || ee <= t->addr) continue;
-            n++;
+            int log_index = __atomic_fetch_add(&n, 1, __ATOMIC_RELAXED);
+            if (log_index >= 60) break;
             LOG("[stale] frame %llu: target %ux%u fmt %#x flags %#x at %llx+%llx first drawn over %ux%u fmt %#x flags %#x "
                 "at %llx+%llx, uploaded from memory\n", (unsigned long long)vk_frame_counter(), t->width, t->height, t->format,
                 t->flags, (unsigned long long)t->addr, (unsigned long long)(te - t->addr), e->width, e->height, e->format,
@@ -1841,14 +2010,21 @@ void backend_pool_written(uint64_t addr, uint64_t size) { (void)addr; (void)size
 
 // Host-produced texel data (decoded video, any thread): applied on the render thread at the texture's next use.
 void renderer_upload_rgba(NvnTexture *t, const void *rgba, uint32_t w, uint32_t h, uint32_t stride) {
+    // Reject malformed dimensions before draining queued render work or allocating/copying host data.
+    if (!t || !rgba || !w || !h || w > UINT32_MAX / 4 || stride < w * 4 || (stride & 3) ||
+        (size_t)h > SIZE_MAX / (size_t)stride) return;
+    // Unbound textures cannot receive this deferred upload. Avoid stalling the producer on an unrelated render queue.
+    if (!t->backend) return;
 #ifdef __ANDROID__
     extern void vk_async_drain(void);
     vk_async_drain();  // (the render thread idle: vulkan/async.c)
 #endif
     TexBackend *b = t->backend;
-    if (!b) return;  // the game binds the texture before decoding into it; first frames may arrive earlier
-    void *copy = malloc((size_t)stride * h);
-    memcpy(copy, rgba, (size_t)stride * h);
+    if (!b) return;  // the texture may have been released while queued work drained
+    size_t bytes = (size_t)stride * h;
+    void *copy = malloc(bytes);
+    if (!copy) return;  // preserve any older pending upload on allocation failure
+    memcpy(copy, rgba, bytes);
     pthread_mutex_lock(&pending_lock);
     free(b->pending_rgba);
     b->pending_rgba = copy;
@@ -1868,7 +2044,7 @@ uint32_t vk_view_gen;  // bumped whenever a cached view may be destroyed (exec.c
 void vk_texture_views_drop(TexBackend *b);  // (lsfg/lsfg_present.c: its outputs, before they go)
 static void views_forget(TexBackend *b) {
     static int check = -1;
-    if (check < 0) check = getenv("LARECOMP_VIEWS_CHECK") && atoi(getenv("LARECOMP_VIEWS_CHECK"));
+    int check_views = cached_env_flag(&check, "LARECOMP_VIEWS_CHECK", 0, false);
     vk_view_gen++;
     if (b->view_count <= 4) {
         for (int i = 0; i < b->view_count; i++) {
@@ -1876,24 +2052,35 @@ static void views_forget(TexBackend *b) {
             if (e->b == b) { defer((Dead){.view = e->view}); e->b = NULL; e->view = VK_NULL_HANDLE; }
         }
     }
-    if (b->view_count > 4 || check) {
+    if (b->view_count > 4 || check_views) {
         int left = 0;
         for (int i = 0; i < VIEW_TAB; i++)
             if (view_tab[i].b == b) { defer((Dead){.view = view_tab[i].view}); view_tab[i].b = NULL; view_tab[i].view = VK_NULL_HANDLE; left++; }
-        if (check && b->view_count <= 4 && left) LOG("[vk] views_forget: %d view(s) not in the texture's slots\n", left);
+        if (check_views && b->view_count <= 4 && left) LOG("[vk] views_forget: %d view(s) not in the texture's slots\n", left);
     }
     b->view_count = 0;
 }
 
 VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uint32_t lv0, uint32_t nlv, uint32_t ly0,
                           uint32_t nly, VkComponentMapping sw, VkImageAspectFlags aspect) {
+    // Repeated bindings commonly request the same image view on the render thread.
+    // Validate the cached slot's full key before bypassing the bounded shared-table probe.
+    static __thread uint32_t last_view_slot = VIEW_TAB;
     uint64_t k1 = (uint64_t)type | (uint64_t)fmt << 8 | (uint64_t)lv0 << 40 | (uint64_t)nlv << 48 | (uint64_t)aspect << 56;
     uint64_t k2 = (uint64_t)ly0 | (uint64_t)nly << 16 | (uint64_t)sw.r << 32 | (uint64_t)sw.g << 40 | (uint64_t)sw.b << 48 | (uint64_t)sw.a << 56;
+    if (last_view_slot < VIEW_TAB) {
+        ViewEnt *last = &view_tab[last_view_slot];
+        if (last->b == b && last->k1 == k1 && last->k2 == k2 && last->view)
+            return last->view;
+    }
     uint64_t h = ((uint64_t)(uintptr_t)b * 0x9E3779B97F4A7C15ull) ^ (k1 * 0xC2B2AE3D27D4EB4Full) ^ (k2 * 0x165667B19E3779F9ull);
     uint32_t slot = (uint32_t)(h ^ (h >> 32)) & (VIEW_TAB - 1);
     for (int probe = 0; probe < 16; probe++, slot = (slot + 1) & (VIEW_TAB - 1)) {
         ViewEnt *e = &view_tab[slot];
-        if (e->b == b && e->k1 == k1 && e->k2 == k2) return e->view;
+        if (e->b == b && e->k1 == k1 && e->k2 == k2) {
+            last_view_slot = slot;
+            return e->view;
+        }
         if (!e->b) break;
     }
     extern uint64_t prof_views_created;
@@ -1910,6 +2097,7 @@ VkImageView vk_image_view(TexBackend *b, VkImageViewType type, VkFormat fmt, uin
     ViewEnt *e = &view_tab[slot];
     if (e->b) { defer((Dead){.view = e->view}); vk_view_gen++; }  // evict (16 probes taken)
     *e = (ViewEnt){b, k1, k2, v};
+    last_view_slot = slot;
     if (b->view_count < 4) b->view_slots[b->view_count++] = (uint16_t)slot;
     else b->view_count = 5;
     return v;
@@ -1934,12 +2122,8 @@ static const VkComponentMapping IDENTITY = {VK_COMPONENT_SWIZZLE_IDENTITY, VK_CO
 // Qualcomm's driver, which lost the device on them)
 static int rt3d_mode(void) {
     static int rt3d = -1;
-    if (rt3d < 0) {
-        extern bool vk_driver_is_qualcomm(void);
-        const char *e = getenv("LARECOMP_3D_RT");
-        rt3d = e ? atoi(e) : vk_driver_is_qualcomm() ? 0 : 2;
-    }
-    return rt3d;
+    extern bool vk_driver_is_qualcomm(void);
+    return cached_env_int(&rt3d, "LARECOMP_3D_RT", vk_driver_is_qualcomm() ? 0 : 2);
 }
 
 // render: attachment view (one level, one layer). Otherwise a sampled view of type want_textype (TEXTYPE_*),
@@ -2416,11 +2600,40 @@ static VkCompareOp compare_op(uint32_t f) {
     }
 }
 
-static VkSampler make_sampler(const NvnSamplerDesc *d, bool compare);
+static pthread_once_t sampler_env_once = PTHREAD_ONCE_INIT;
+static float sampler_lod_min;
+static bool sampler_test;
+static void sampler_env_init(void) {
+    const char *e = getenv("LARECOMP_LOD_MIN");
+    if (e && *e) {
+        errno = 0;
+        char *end = NULL;
+        float value = strtof(e, &end);
+        if (errno != ERANGE && end != e && end && !*end && isfinite(value) && value >= 0.0f && value <= 1000.0f)
+            sampler_lod_min = value;
+    }
+    sampler_test = getenv("LARECOMP_SAMPLER_TEST") != NULL;
+}
+
+static VkSampler make_sampler(const NvnSamplerDesc *d, bool compare, bool force_nearest);
+
+/* Sampler descriptors can be reached by the game and render threads. Protect both
+ * lazy backend publication and the comparison/plain sampler pair cache. */
+static pthread_mutex_t sampler_cache_lock = PTHREAD_MUTEX_INITIALIZER;
 
 VkSampler vk_sampler(NvnSamplerDesc *d) {
-    if (!d->backend) d->backend = (void *)make_sampler(d, true);
-    return (VkSampler)d->backend;
+    // Descriptor slots are immutable between registrations (which drain queued draws).
+    // A published sampler is therefore a lock-free cache hit; serialize only first creation.
+    VkSampler s = (VkSampler)__atomic_load_n(&d->backend, __ATOMIC_ACQUIRE);
+    if (s) return s;
+    pthread_mutex_lock(&sampler_cache_lock);
+    s = (VkSampler)__atomic_load_n(&d->backend, __ATOMIC_RELAXED);
+    if (!s) {
+        s = make_sampler(d, true, false);
+        __atomic_store_n(&d->backend, (void *)s, __ATOMIC_RELEASE);
+    }
+    pthread_mutex_unlock(&sampler_cache_lock);
+    return s;
 }
 
 // The sampler for a lookup without depth comparison (a plain texture() in the shader): a comparison sampler there is
@@ -2430,12 +2643,29 @@ VkSampler vk_sampler(NvnSamplerDesc *d) {
 VkSampler vk_sampler_plain(NvnSamplerDesc *d) {
     VkSampler s = vk_sampler(d);
     if (!d->compare_mode) return s;
+    // A thread commonly binds the same comparison sampler repeatedly. Keep its
+    // plain counterpart in TLS so the steady-state descriptor path avoids both
+    // the shared mutex and the 256-entry scan. Sampler objects remain alive.
+    static __thread VkSampler last_cmp, last_plain;
+    if (last_cmp == s && last_plain) return last_plain;
     static struct { VkSampler cmp, plain; } tab[256];
     static int n, next;
-    for (int i = 0; i < n; i++) if (tab[i].cmp == s) return tab[i].plain;
-    VkSampler p = make_sampler(d, false);
+    pthread_mutex_lock(&sampler_cache_lock);
+    for (int i = 0; i < n; i++) {
+        if (tab[i].cmp == s) {
+            VkSampler plain = tab[i].plain;
+            pthread_mutex_unlock(&sampler_cache_lock);
+            last_plain = plain;
+            last_cmp = s;
+            return plain;
+        }
+    }
+    VkSampler p = make_sampler(d, false, false);
     int i = n < 256 ? n++ : next++ % 256;  // (full: the oldest pair goes; its sampler stays alive, as the slots' do)
     tab[i].cmp = s; tab[i].plain = p;
+    pthread_mutex_unlock(&sampler_cache_lock);
+    last_plain = p;
+    last_cmp = s;
     return p;
 }
 
@@ -2484,44 +2714,76 @@ bool vk_any_format_no_linear(void) {
 // garbage: the grass stretched and black (#307 Immortalis-G715, #258 G68; #244, Propinbo). Those take the sampler's
 // nearest twin instead (exec.c). LARECOMP_NO_FILTER_FALLBACK=1: as before.
 bool vk_format_filters_linear(VkFormat f) {
+    // Format capabilities are immutable for the lifetime of the Vulkan device.
+    // Keep the last few formats per worker: texture binds often alternate among
+    // color, depth-compatible and compressed formats within the same frame.
+    static __thread struct { VkFormat f; bool ok, valid; } recent[8];
+    static __thread unsigned recent_next;
+    for (unsigned i = 0; i < 8; i++)
+        if (recent[i].valid && recent[i].f == f) return recent[i].ok;
     static struct { VkFormat f; bool ok; } cache[64];
     static int n;
-    for (int i = 0; i < n; i++) if (cache[i].f == f) return cache[i].ok;
+    static pthread_mutex_t cache_lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&cache_lock);
+    for (int i = 0; i < n; i++) if (cache[i].f == f) {
+        bool ok = cache[i].ok;
+        pthread_mutex_unlock(&cache_lock);
+        unsigned slot = recent_next++ & 7;
+        recent[slot].f = f; recent[slot].ok = ok; recent[slot].valid = true;
+        return ok;
+    }
+    pthread_mutex_unlock(&cache_lock);
     bool ok = format_supports(f, VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) || getenv("LARECOMP_NO_FILTER_FALLBACK");
     if (!ok) {
         if (!vk_format_is_int(f)) atomic_fetch_or_explicit(&g_any_no_linear, 3, memory_order_relaxed);
         LOG("[vk] format %d can't be filtered linearly on this GPU: its textures sampled nearest\n", f);
     }
-    if (n < 64) cache[n].f = f, cache[n].ok = ok, n++;
+    pthread_mutex_lock(&cache_lock);
+    // Another worker may have completed the same immutable capability query.
+    bool found = false;
+    for (int i = 0; i < n; i++) if (cache[i].f == f) {
+        ok = cache[i].ok;
+        found = true;
+        break;
+    }
+    if (!found && n < 64) cache[n].f = f, cache[n].ok = ok, n++;
+    pthread_mutex_unlock(&cache_lock);
+    unsigned slot = recent_next++ & 7;
+    recent[slot].f = f; recent[slot].ok = ok; recent[slot].valid = true;
     return ok;
 }
-
 static VkSampler make_sampler_nearest(const NvnSamplerDesc *d, bool compare);
 VkSampler vk_sampler_nearest(NvnSamplerDesc *d, bool compare) {
     static struct { const NvnSamplerDesc *d; bool compare; VkSampler s; } tab[256];
     static int n, next;
-    for (int i = 0; i < n; i++) if (tab[i].d == d && tab[i].compare == compare) return tab[i].s;
+    // The same nearest twin is commonly requested for consecutive bindings.
+    // Remember the last pair per thread to avoid rescanning the shared table.
+    static __thread const NvnSamplerDesc *last_d;
+    static __thread bool last_compare;
+    static __thread VkSampler last_sampler;
+    if (last_d == d && last_compare == compare && last_sampler) return last_sampler;
+    for (int i = 0; i < n; i++) if (tab[i].d == d && tab[i].compare == compare) {
+        last_d = d; last_compare = compare; last_sampler = tab[i].s;
+        return tab[i].s;
+    }
     VkSampler s = make_sampler_nearest(d, compare);
     int i = n < 256 ? n++ : next++ % 256;  // (full: the oldest goes; its sampler stays alive)
     tab[i].d = d, tab[i].compare = compare, tab[i].s = s;
+    last_d = d; last_compare = compare; last_sampler = s;
     return s;
 }
 
-static bool g_force_nearest;  // (make_sampler_nearest)
 static VkSampler make_sampler_nearest(const NvnSamplerDesc *d, bool compare) {
-    g_force_nearest = true;
-    VkSampler s = make_sampler(d, compare);
-    g_force_nearest = false;
-    return s;
+    return make_sampler(d, compare, true);
 }
 
-static VkSampler make_sampler(const NvnSamplerDesc *d, bool compare) {
+static VkSampler make_sampler(const NvnSamplerDesc *d, bool compare, bool force_nearest) {
     VkSamplerCreateInfo si = {.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
     si.magFilter = d->mag_filter == 1 ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     uint32_t mf = d->min_filter;
     si.minFilter = (mf == 1 || mf == 3 || mf == 5) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     si.mipmapMode = mf == 4 || mf == 5 ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
-    if (g_force_nearest) si.magFilter = si.minFilter = VK_FILTER_NEAREST, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    if (force_nearest) si.magFilter = si.minFilter = VK_FILTER_NEAREST, si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     VkSamplerAddressMode modes[3];
     bool border = false;
     for (int i = 0; i < 3; i++) {
@@ -2545,13 +2807,10 @@ static VkSampler make_sampler(const NvnSamplerDesc *d, bool compare) {
     if (si.maxLod < si.minLod) si.maxLod = si.minLod;
     si.mipLodBias = d->lod_bias;
     if (d->max_aniso > 1) { si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = fminf(d->max_aniso, 16); }
-    static float lodmin = -1;
-    if (lodmin < 0) lodmin = getenv("LARECOMP_LOD_MIN") ? (float)atof(getenv("LARECOMP_LOD_MIN")) : 0;
-    if (lodmin > 0 && mf > 1) si.minLod = fmaxf(si.minLod, lodmin);
-    static int stest = -1;
-    if (stest < 0) stest = getenv("LARECOMP_SAMPLER_TEST") != NULL;
-    if (stest && mf > 1) { si.minLod = 0; si.maxLod = VK_LOD_CLAMP_NONE; si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = 16; }
-    if (g_force_nearest) { si.anisotropyEnable = VK_FALSE; si.maxAnisotropy = 1.0f; }
+    pthread_once(&sampler_env_once, sampler_env_init);
+    if (sampler_lod_min > 0 && mf > 1) si.minLod = fmaxf(si.minLod, sampler_lod_min);
+    if (sampler_test && mf > 1) { si.minLod = 0; si.maxLod = VK_LOD_CLAMP_NONE; si.anisotropyEnable = VK_TRUE; si.maxAnisotropy = 16; }
+    if (force_nearest) { si.anisotropyEnable = VK_FALSE; si.maxAnisotropy = 1.0f; }
     if (d->compare_mode && compare) {
         si.compareEnable = VK_TRUE;
         si.compareOp = getenv("LARECOMP_NO_SHADOW") ? VK_COMPARE_OP_ALWAYS : compare_op(d->compare_func);
