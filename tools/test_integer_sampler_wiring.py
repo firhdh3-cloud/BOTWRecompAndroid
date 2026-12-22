@@ -10,7 +10,7 @@ exec_c = (root / "runtime/nvn/vulkan/exec.c").read_text()
 
 assert "uint32_t tex_uint, tex_sint;" in shader
 assert "uniform %s%s t%d;" in translate
-assert "uintBitsToFloat(%s)" in translate and "intBitsToFloat(%s)" in translate
+assert "BitsToFloat(%s)" in translate and "*kind == 'u' ? \"uint\" : \"int\"" in translate
 assert "MW_META_VERSION 4u" in meta and "sizeof(ShaderKey) == 96" in meta
 assert "tex_int_kinds(0, pr->vi" in exec_c and "tex_int_kinds(1, pr->fi" in exec_c
 assert "tex_int_kinds(5, cp->si" in exec_c
