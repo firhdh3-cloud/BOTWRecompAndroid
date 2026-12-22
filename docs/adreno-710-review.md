@@ -7,12 +7,13 @@ Covers commits from `2c78d2e` on (the branch holds earlier work not covered here
 - `runtime/nvn/output_scale.c`: on SM6450 only, the default Output resolution is 900 lines, and Dynamic resolution does not take the scene below 900 lines while the output reaches them. A saved setting wins. `LARECOMP_DYNRES_FLOOR900=0/1` overrides the detection.
 - `WatchMapServer.java`: Arabic text for the watch-map screen (Portuguese otherwise, as before).
 - `tools/benchmark_compare.py`: per-scene comparison of two benchmark `report.csv` files.
-- Tests: updated the Mali trim, Mali tile split, hot/cold build, menu queue, Adreno cbwin and output-scale tests to match the current code.
+- Tests: updated the Mali trim, Mali tile split, hot/cold build, menu queue, Adreno cbwin, pipeline prewarm and output-scale tests to match the current code.
 
 ## Checked
 
 - `sh tools/test_output_scale.sh` passes.
-- `tools/test_*.py` with `CC=clang`: 77 pass, 34 fail on the build host. Some failures need the Android NDK or game files, or are arguments the test expects. Several source assertions look for older wording; not all have been investigated.
+- `tools/test_*.py` with `CC=clang`: 78 pass, 33 fail on the build host.
+- The remaining failures: tests that need the Android NDK or a game file as arguments, a SIMD harness that no longer compiles (`fnprof_hit` signature), and source assertions that look for older code shapes. The source assertions were compared with the code and no runtime bug was found; those tests are not updated.
 - `WatchMapServer.java`: syntax only.
 
 ## Not checked
