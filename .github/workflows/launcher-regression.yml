@@ -17,6 +17,7 @@ on:
       - 'runtime/nvn/output_scale.c'
       - 'runtime/nvn/cmdbuf.c'
       - 'tools/test_command_snapshot.py'
+      - 'tools/test_cmdbuf_bulk_copy.py'
       - 'runtime/nvn/vulkan/**'
       - 'runtime/platform/thread_name.h'
       - 'runtime/hle/vi.c'
