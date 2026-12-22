@@ -3574,7 +3574,7 @@ static void begin_pass(void) {
                                     t->width, t->height, t->format, st.rt.cview[i].format, b->format);
                 continue;
             }
-            vf = view_fmt && vk_format(t->format) == b->format ? vk_format(st.rt.cview[i].format) : b->format;
+            vf = vk_view_format(t, b, st.rt.has_cview[i] ? &st.rt.cview[i] : NULL);
             ew = level_extent(b->width, lv), eh = level_extent(b->height, lv);
         }
         ca[i].imageView = v;
