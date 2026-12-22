@@ -42,6 +42,9 @@ import android.view.MotionEvent;
 
 import org.libsdl.app.SDLActivity;
 
+import com.github.junrar.Archive;
+import com.github.junrar.rarfile.FileHeader;
+
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -2305,6 +2308,62 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
         }
     }
 
+    // RAR import: stream each regular entry with strict path, link, count and expanded-size limits.
+    // Junrar is used as a reader only; archive creation is not implemented.
+    private void extractRarMod(File archiveFile, File destination) throws IOException {
+        final long maxExpanded = 1L << 30;
+        final int maxEntries = 50000;
+        final String root = destination.getCanonicalPath() + File.separator;
+        long total = 0;
+        int entries = 0;
+        try (Archive archive = new Archive(archiveFile)) {
+            if (archive.hasBrokenHeaders()) throw new IOException("ترويسات أرشيف RAR تالفة أو غير مكتملة.");
+            for (FileHeader header; (header = archive.nextFileHeader()) != null;) {
+                if (++entries > maxEntries) throw new IOException("عدد ملفات أرشيف RAR أكبر من الحد المسموح.");
+                if (!header.isFileHeader()) continue;
+                if (header.isEncrypted()) throw new IOException("أرشيف RAR محمي بكلمة مرور؛ الأرشيفات المشفرة غير مدعومة في الاستيراد.");
+                if (header.isSplitBefore() || header.isSplitAfter())
+                    throw new IOException("الأرشيف متعدد الأجزاء غير مدعوم. اختر ملف RAR واحداً مكتملاً.");
+                if (header.getRedirection() != null)
+                    throw new IOException("روابط RAR الرمزية أو الصلبة غير مسموحة لأسباب أمنية.");
+                String name = header.getFileName();
+                if (name == null || name.isEmpty()) throw new IOException("اسم ملف غير صالح داخل أرشيف RAR.");
+                String relative = name.replace((char) 92, '/');
+                if (relative.startsWith("/") || relative.matches("^[A-Za-z]:.*"))
+                    throw new IOException("مسار غير آمن داخل أرشيف RAR.");
+                for (String part : relative.split("/"))
+                    if (part.equals("..") || part.equals(".")) throw new IOException("مسار غير آمن داخل أرشيف RAR.");
+                File output = new File(destination, relative);
+                String canonical = output.getCanonicalPath();
+                if (!canonical.startsWith(root)) throw new IOException("مسار غير آمن داخل أرشيف RAR.");
+                if (output.exists()) throw new IOException("يحتوي أرشيف RAR على أسماء ملفات مكررة أو متعارضة.");
+                if (header.isDirectory()) {
+                    if (!output.mkdirs() && !output.isDirectory())
+                        throw new IOException("تعذر إنشاء مجلد من أرشيف RAR.");
+                    continue;
+                }
+                File parent = output.getParentFile();
+                if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+                    throw new IOException("تعذر إنشاء مجلد داخل أرشيف RAR.");
+                try (InputStream in = archive.getInputStream(header);
+                     OutputStream out = new FileOutputStream(output)) {
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = in.read(buffer)) != -1;) {
+                        if (n == 0) continue;
+                        if (n > maxExpanded - total)
+                            throw new IOException("يتجاوز حجم التعديل بعد فك ضغط RAR حد 1 جيجابايت.");
+                        total += n;
+                        out.write(buffer, 0, n);
+                    }
+                }
+            }
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("تعذر فك ضغط أرشيف RAR. قد يكون تالفاً أو يحتاج إلى كلمة مرور أو أجزاء إضافية.", e);
+        }
+    }
+
     private void importModArchiveFile(Uri uri) {
         File unpacked = new File(getCacheDir(), "mod-archive-" + android.os.SystemClock.uptimeMillis());
         File archiveFile = null;
@@ -2317,16 +2376,28 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             String lowerArchive = archiveName.toLowerCase(java.util.Locale.ROOT);
             if (lowerArchive.endsWith(".pchtxt"))
                 throw new IOException("ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. استخدم تعديلاً متوافقاً يحتوي على مجلد موارد اللعبة أو ملفات التنفيذ.");
-            if (lowerArchive.endsWith(".rar"))
-                throw new IOException("أرشيفات RAR غير مدعومة حالياً. فك ضغط الأرشيف إلى مجلد على الهاتف ثم استورد المجلد الذي يحتوي على romfs أو exefs.");
+            boolean rarArchive = lowerArchive.endsWith(".rar");
             boolean zipArchive = lowerArchive.endsWith(".zip");
             boolean sevenZipArchive = lowerArchive.endsWith(".7z");
             boolean gzipTarArchive = lowerArchive.endsWith(".tar.gz") || lowerArchive.endsWith(".tgz");
             boolean tarArchive = lowerArchive.endsWith(".tar") || gzipTarArchive;
-            if (!zipArchive && !sevenZipArchive && !tarArchive)
+            if (!rarArchive && !zipArchive && !sevenZipArchive && !tarArchive)
                 throw new IOException("اختر أرشيف زيب أو 7z أو تار أو تار مضغوط بجي زيب، أو مجلد تعديل مفكوك الضغط أو ملف بي إن بي من بي سي إم إل.");
             if (!unpacked.mkdirs()) throw new IOException("تعذر إنشاء مجلد مؤقت.");
-            if (sevenZipArchive) {
+            if (rarArchive) {
+                archiveFile = new File(getCacheDir(), "mod-source-" + android.os.SystemClock.uptimeMillis() + ".rar");
+                long copied = 0;
+                try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(archiveFile)) {
+                    if (in == null) throw new IOException("تعذر فتح الأرشيف.");
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = in.read(buffer)) > 0;) {
+                        copied += n;
+                        if (copied > (1L << 30)) throw new IOException("حجم ملف أرشيف RAR أكبر من الحد المسموح.");
+                        out.write(buffer, 0, n);
+                    }
+                }
+                extractRarMod(archiveFile, unpacked);
+            } else if (sevenZipArchive) {
                 archiveFile = new File(getCacheDir(), "mod-source-" + android.os.SystemClock.uptimeMillis() + ".7z");
                 long copied = 0;
                 try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(archiveFile)) {
@@ -2369,7 +2440,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             }
             File mod = findZipModRoot(unpacked, 0, new int[] {5000});
             if (mod == null) throw new IOException("لم يتم العثور على مجلد موارد اللعبة أو ملفات التنفيذ داخل الأرشيف.");
-            String name = archiveName.replaceFirst("(?i)\\.(zip|7z|tar|tar\\.gz|tgz)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_").trim();
+            String name = archiveName.replaceFirst("(?i)\\.(zip|7z|rar|tar|tar\\.gz|tgz)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_").trim();
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
