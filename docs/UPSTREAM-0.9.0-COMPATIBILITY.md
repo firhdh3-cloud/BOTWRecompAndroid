@@ -39,3 +39,19 @@ The optional PR #757-derived CB3 reach analysis remains disabled by default (`LA
 The bounded NVN command-snapshot scratch buffer from PR #801 is now ported as an opt-in path. It is controlled by `LARECOMP_COPY_SCRATCH=1`, retains at most 4 MiB, and falls back to the existing allocation path when disabled, busy, unavailable, or too small. The scratch slot is exclusive and non-blocking for nested/concurrent recordings, and its allocation is released on guest reset.
 
 The upstream measurements showed lower game-thread CPU time on an Xclipse 960 device, but also a small increase in resident memory and a 1% low regression at the higher tested resolution. That evidence does not establish a benefit on Adreno 710 or the Galaxy A20. The option is therefore OFF by default and is not enabled by the device profile. The regression harness now compiles and runs on the host in CI with the option both off and on; this checks source recycling, nested recording, reuse, overflow fallback, and reset behavior, but is not a substitute for Android gameplay testing.
+
+
+## Final 0.9.0 release audit (upstream main, 2026-12-22)
+
+The upstream 0.9.0-beta release commit is `12d51c6a89e06eceff47f15b6e46818f798452e8` (PR #821). The 17 upstream commits since the common base were reviewed against this branch. The merged changes from PRs #740, #816, #817, #818, and #819 are represented here, alongside the local Adreno 710 safety work. The remaining 0.9.0-specific additions are the S2NSR NPU path and S2NFG Vulkan frame-generation path described above.
+
+The app deliberately stays at versionCode 68 / versionName 0.8.2-beta until the 0.9.0-only paths are either integrated and validated or explicitly removed from the release scope. A version bump alone would falsely imply feature parity.
+
+## Other upstream work still under review
+
+- PR #743 (kernel fastpaths, command-buffer bulk copy, async padding, and thread names) remains open upstream. Thread names, targeted synchronization wakeups, async cache-line padding, and a bounded command-buffer bulk-copy path are present locally; the broader kernel/core scheduling fastpaths are not claimed as ported.
+- PR #801 (bounded command-snapshot scratch reuse) remains open upstream. The branch has a bounded scratch reuse path and host regression coverage; it is not enabled by default.
+- PR #715 (portrait playback) remains open upstream and is not part of the merged 0.9.0 release. It is not included in this branch's release scope.
+- PR #751 (Xclipse 960 feedback-copy behavior) and PR #757 (Maxwell CB3 reach) remain hardware-specific/open upstream work. CB3 reach remains opt-in and is not enabled for Adreno 710.
+
+No Android Vulkan runtime validation is implied by these host-side checks. The reported Adreno 710 crash and actual FPS still require a current device log and gameplay measurements.
