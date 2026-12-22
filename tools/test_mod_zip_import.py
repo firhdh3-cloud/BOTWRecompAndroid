@@ -50,7 +50,6 @@ required_java = (
     'lowerArchive.endsWith(".pchtxt")',
     "ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش",
     'lowerArchive.endsWith(".rar")',
-    "أرشيفات RAR غير مدعومة حالياً",
     "String baseName = name",
     'lowerArchive.endsWith(".7z")',
     "nativeExtractMod7z(archiveFile.getPath(), unpacked.getPath())",
@@ -65,6 +64,8 @@ assert "g_busy = called;" in ui
 assert "import_mod_archive();" in ui
 assert "Import a ZIP / 7z mod" in ui
 assert "RAR, TAR or TAR.GZ" in ui
+assert "Supported mod inputs: extracted mod folders, ZIP, 7z, RAR, TAR and TAR.GZ archives" in ui
+assert "ZIP, 7z, RAR, TAR or TAR.GZ mods" in ui
 assert 'implementation("com.github.junrar:junrar:8.1.2")' in (root / "android/botwrecompandroid/app/build.gradle.kts").read_text()
 assert "يمكنك استيراد التعديلات من أرشيفات زيب أو 7z أو رار أو تار" in ar
 assert "وأرشيفات زيب و7z ورار وتار" in ar
