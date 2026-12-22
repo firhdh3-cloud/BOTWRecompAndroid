@@ -26,7 +26,7 @@ class AnalyzerTests(unittest.TestCase):
     def test_flags_vulkan_translation_pressure(self):
         log = (
             "[pace] period 33.33 blocked 1.00 busy 29.00 ms exec 25.00 tex 2.00 "
-            "interval 1 slow 1 game 8.00 render 26.00 gpu 12.00 ab 0\\n"
+            "interval 1 slow 1 game 8.00 render 26.00 gpu 12.00 ab 0\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Vulkan command-list execution/translation is near the frame budget", result)
