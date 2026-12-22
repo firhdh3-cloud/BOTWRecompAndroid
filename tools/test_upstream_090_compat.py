@@ -58,6 +58,18 @@ assert "return view_format(b->format, bc_vf, bc_am, b->aspect, b->fixed_fmt, b->
 assert "VkFormat vk_view_format(const NvnTexture *t, const TexBackend *b, const NvnTextureView *v);" in vk_header
 assert "vf = vk_view_format(t, b, st.rt.has_cview[i] ? &st.rt.cview[i] : NULL);" in vk
 
+# PR #741: readbacks must pack Vulkan staging rows, then scatter only requested
+# bytes into guest row/image strides without overwriting padding.
+copy_layout = (root / "runtime/nvn/vulkan/copy_layout.h").read_text(encoding="utf-8")
+copy_test = (root / "tools/test_copy_layout.c").read_text(encoding="utf-8")
+assert '#include "copy_layout.h"' in vk
+assert "ReadbackLayout rl = readback_layout(packed_row, hb, nz);" in vk
+assert "readback_to_guest((uint8_t *)(uintptr_t)dst, out.ptr, rl" in vk
+assert "uint64_t)z * rl.slice" in vk and "uint64_t)y * rl.row" in vk
+assert "typedef struct { uint64_t row, slice, size; } ReadbackLayout;" in copy_layout
+assert "guest_row" in copy_layout and "guest_slice" in copy_layout
+assert "guest strides and padding preserved" in copy_test
+
 # PR #817: Turnip feedback copies remain opt-in.
 assert "snap_large = e && atoi(e) != 0;" in vk, "Turnip feedback copies must stay opt-in"
 
