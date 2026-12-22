@@ -32,7 +32,8 @@ static double g_dyn_cool_until, g_dyn_probe_wait = 5.0, g_dyn_probe_at;
 static double g_dyn_last_raise = -100;
 
 static void dyn_update(double now, double gpu_ms) {
-    // Ignore invalid or discontinuous clock samples; one bad timestamp must not poison the controller.
+    // The caller uses a monotonic clock. Ignore invalid samples instead of allowing one bad timestamp
+    // (or a driver timing sentinel such as NaN) to poison the moving averages for the rest of the session.
     if (!isfinite(now) || now < 0) return;
     if (g_dyn_have_time && now <= g_last_t) {
         g_dyn_dt_sum = g_dyn_gpu_sum = 0;
@@ -46,7 +47,7 @@ static void dyn_update(double now, double gpu_ms) {
     if (!isfinite(dt) || dt <= 0 || dt > 250) {
         g_dyn_dt_sum = g_dyn_gpu_sum = 0;
         g_dyn_n = g_dyn_gpu_n = 0;
-        return;  // (loading, menus, a stall, or a discontinuous clock)
+        return;  // (loading, menus, a stall, or a discontinuous clock: not the GPU's steady state)
     }
     // The game isn't drawing the 3D scene: a weapon or rune picker, a menu - they show the scene's last picture, and the
     // little GPU work raised the scale under it: the targets made anew, the picture behind the picker went black
@@ -67,7 +68,9 @@ static void dyn_update(double now, double gpu_ms) {
     if (isfinite(gpu_ms) && gpu_ms >= 0 && gpu_ms <= 250) { g_dyn_gpu_sum += gpu_ms; g_dyn_gpu_n++; }
     if (g_dyn_n < 30) return;  // decide every ~half second
     double avg_dt = g_dyn_dt_sum / g_dyn_n;
-    // Require reliable GPU timing before reducing resolution: total frame time alone cannot tell CPU-bound from GPU-bound.
+    // A few successful timestamp reads are not representative of the whole decision window.
+    // Require at least 75% coverage before treating the GPU average as evidence of a GPU bottleneck;
+    // otherwise use the conservative no-timing path and probe recovery only while below native scale.
     bool gpu_coverage = g_dyn_gpu_n * 4 >= g_dyn_n * 3;
     double avg_gpu = gpu_coverage ? g_dyn_gpu_sum / g_dyn_gpu_n : -1;
     g_dyn_dt_sum = g_dyn_gpu_sum = 0;
@@ -78,7 +81,13 @@ static void dyn_update(double now, double gpu_ms) {
     if (g_dyn < floor_) g_dyn = floor_;  // (Video > Lowest dynamic resolution, raised since)
     // With the GPU's time: slow frames lower the scale only while the GPU is busy most of them - else the CPU holds
     // them, and a smaller image doesn't help (on the POCO 36 ms frames with 25 ms of GPU kept lowering it)
-    // A missing/invalid GPU timestamp is not evidence that lowering resolution will help.
+    // Leave a little more GPU headroom on Android: Adreno 7xx devices can lose frame time quickly
+    // when clocks or thermals shift. Start reducing the scene before the GPU consumes almost the
+    // entire frame budget; keep the recovery threshold lower so resolution changes do not oscillate.
+    // Without a valid GPU timestamp, total frame time cannot distinguish a GPU-bound frame
+    // from a CPU-bound one. Lowering resolution in that case only softens the image and cannot
+    // recover the missed frame. Keep the current scale until GPU timing is available; recovery
+    // probes below remain available when the controller is already below native scale.
     bool slow = avg_gpu >= 0 && (avg_gpu > want * 0.82 || (avg_dt > want * 1.08 && avg_gpu > want * 0.7));
     if (slow) {
         g_dyn = fmax(floor_, g_dyn - (avg_dt > want * 1.3 ? 0.1 : 0.05));
