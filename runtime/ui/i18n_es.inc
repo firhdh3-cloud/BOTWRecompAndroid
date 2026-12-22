@@ -1464,4 +1464,3 @@
 
 {"ZIP or 7z mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.",
  "Mods ZIP, 7z, TAR o TAR.GZ: elige un archivo que contenga una carpeta romfs/ o exefs/ de Switch. La aplicación lo extrae de forma segura e importa los archivos compatibles."},
-{"Import a mod archive", "Importar un archivo de mods"},
