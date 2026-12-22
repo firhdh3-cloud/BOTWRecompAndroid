@@ -1,0 +1,21 @@
+// Texture -> buffer readbacks: Vulkan writes tightly packed rows into staging; guest memory keeps its own
+// row/image strides. Copy only the requested bytes so padding and adjacent guest data remain untouched.
+#pragma once
+#include <stdint.h>
+#include <string.h>
+
+typedef struct { uint64_t row, slice, size; } ReadbackLayout;
+
+static inline ReadbackLayout readback_layout(uint64_t row_bytes, uint32_t rows, uint32_t slices) {
+    ReadbackLayout l = {row_bytes, row_bytes * rows, row_bytes * rows * slices};
+    return l;
+}
+
+static inline void readback_to_guest(uint8_t *dst, const uint8_t *staging, ReadbackLayout l,
+                                     uint64_t row_bytes, uint32_t rows, uint32_t slices,
+                                     uint64_t guest_row, uint64_t guest_slice) {
+    for (uint32_t z = 0; z < slices; z++)
+        for (uint32_t y = 0; y < rows; y++)
+            memcpy(dst + (uint64_t)z * guest_slice + (uint64_t)y * guest_row,
+                   staging + (uint64_t)z * l.slice + (uint64_t)y * l.row, row_bytes);
+}
