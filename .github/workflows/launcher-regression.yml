@@ -18,6 +18,7 @@ on:
       - 'tools/test_adreno710_defaults.py'
       - 'tools/test_adreno710_900p_floor.py'
       - 'tools/test_adreno710_frame_pacing.py'
+      - 'tools/test_upstream_090_compat.py'
       - '.github/workflows/launcher-regression.yml'
   workflow_dispatch:
 permissions:
@@ -46,3 +47,5 @@ jobs:
         run: python tools/test_adreno710_900p_floor.py
       - name: Validate frame pacing and latency guards
         run: python tools/test_adreno710_frame_pacing.py
+      - name: Validate upstream 0.9.0 compatibility and Adreno safety guards
+        run: python tools/test_upstream_090_compat.py
