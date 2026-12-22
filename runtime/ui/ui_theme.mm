@@ -96,7 +96,7 @@ float font_scale(void) {
     fs = fs < 0.85f ? 0.85f : fs > 1.3f ? 1.3f : fs;
     if (getenv("LARECOMP_UI_FONT_SCALE")) fs = (float)atof(getenv("LARECOMP_UI_FONT_SCALE"));  // (test)
     // Arabic launcher text needs a little more size for comfortable reading on phone screens.
-    if (i18n_is_rtl()) fs *= 1.20f;
+    if (i18n_is_rtl()) fs *= 1.28f;
     return fs;
 }
 
@@ -115,7 +115,7 @@ float px_per_dp(float target_h) {
     if (!(screen_h > 0) || !(target_h > 0)) screen_h = target_h = 1;
     // (0.85: the user's call on the POCO, 2026-11-28 - the package's units at the phone's density came out 15% too big;
     // 0.78: "a bit smaller" again, 2026-12-01)
-    float v = density * target_h / screen_h * font_scale() * 0.90f;
+    float v = density * target_h / screen_h * font_scale() * 0.95f;
     if (getenv("LARECOMP_UI_DP")) v = (float)atof(getenv("LARECOMP_UI_DP"));  // (test)
     return v > 0.5f ? v : 0.5f;
 }
