@@ -1943,7 +1943,7 @@ static int64_t build_wait_max_ns(void) {
     return v;
 }
 
-// Whether the render thread may run a build inside the driver itself:// Whether the render thread may run a build inside the driver itself: a waited-on pipeline built right there
+// Whether the render thread may run a build inside the driver itself: a waited-on pipeline built right there
 // (schedule_pipeline_build) and a queued job it takes over (wait_built_job). The ceiling above is only checked between
 // waits, so a compile that hangs inside the driver on the render thread froze the game for good (Mali-G925 r49p1,
 // TOTKDroid #193). Not on Arm's own driver (vendor 0x13B5, not PanVK): those builds run on a helper thread started for
