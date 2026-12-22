@@ -25,6 +25,16 @@ checks = {
         "preserve the ordered key/button/text backlog" in push,
     "drain buffer retains capacity between frames":
         "static std::vector<QEvent> ev;" in drain and "ev.clear();" in drain,
+    "touch/button press and release events are never coalesced as pointer motion":
+        "e.kind == QEvent::MOUSE_BUTTON" not in push and
+        "last.kind == QEvent::MOUSE_BUTTON" not in push,
+    "critical button events are never selected for eviction":
+        "stale->kind != QEvent::MOUSE_BUTTON" not in push and
+        "stale->kind != QEvent::KEY" not in push and
+        "stale->kind != QEvent::TEXT" not in push,
+    "text input is split at UTF-8 character boundaries before queueing":
+        "strnlen(s, sizeof(QEvent::text) - 1)" in source and
+        "((unsigned char)s[n] & 0xc0) == 0x80" in source,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
