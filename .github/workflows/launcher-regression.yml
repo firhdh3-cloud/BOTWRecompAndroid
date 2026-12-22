@@ -10,7 +10,14 @@ on:
       - 'tools/test_i18n_ar.py'
       - 'tools/test_mod_zip_import.py'
       - 'runtime/hle/input.c'
+      - 'runtime/settings.c'
+      - 'runtime/settings.h'
+      - 'runtime/nvn/output_scale.c'
+      - 'runtime/nvn/vulkan/**'
       - 'tools/test_mouse_camera_input.py'
+      - 'tools/test_adreno710_defaults.py'
+      - 'tools/test_adreno710_900p_floor.py'
+      - 'tools/test_adreno710_frame_pacing.py'
       - '.github/workflows/launcher-regression.yml'
   workflow_dispatch:
 permissions:
@@ -33,3 +40,9 @@ jobs:
         run: python tools/test_mod_zip_import.py
       - name: Validate mouse camera input without button press
         run: python tools/test_mouse_camera_input.py
+      - name: Validate Adreno 710 performance defaults and GPU-bound clock policy
+        run: python tools/test_adreno710_defaults.py
+      - name: Validate 900p internal resolution floor
+        run: python tools/test_adreno710_900p_floor.py
+      - name: Validate frame pacing and latency guards
+        run: python tools/test_adreno710_frame_pacing.py
