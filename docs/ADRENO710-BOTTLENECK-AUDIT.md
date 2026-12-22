@@ -61,6 +61,15 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** the first check is the startup log: confirm whether the heap is placed or copy mode and whether the constant-buffer window is active. Do not force placed-heap mode merely to enable direct UBO binding; memory stability and glyph correctness take priority until a controlled A/B run proves otherwise.
 
+### D. Android guest-memory write tracking
+
+- In copy mode, the Android host layer uses page write tracking because copying every guest vertex/index page every frame was measured in the source comments at roughly 90 MB and 7 ms of render-thread work.
+- The tracking marks guest pages read-only; the first write faults, records the page as dirty and reopens a run of nearby pages with `mprotect`. This reduces repeated bulk copies but introduces signal-handler, atomic-spin-lock and memory-protection work on first writes.
+- The default fault run is 1 MiB each way. The runtime also tracks mapping pressure and can reopen the guest window if Android's mapping limit is approached.
+- This is a deliberate CPU-versus-copy-bandwidth trade-off. The 90 MB / 7 ms figure is a historical source note, not a measurement on the target Adreno 710.
+
+**Interpretation:** if CPU profiling shows time in the fault handler / `mprotect`, or the runtime reports many write-tracking faults, this path needs attention. Disabling write tracking blindly is not a fix: it can restore the much larger per-frame copy cost.
+
 ### D. Shader translation and pipeline compilation
 
 - Maxwell translation is serialized through one dedicated translator because its internal translation state is not re-entrant.
