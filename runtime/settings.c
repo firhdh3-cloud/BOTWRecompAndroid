@@ -50,6 +50,7 @@ Settings g_settings = {
     .grass = true,
     .dyn_min = 85, // (Adreno 710 target: keep Dynamic at >=918 lines on a 1080-line output)
     .coop_port = 47000,
+    .menu_language = MENU_LANG_AR,
     .coop_enemyhp = 50,
 #ifdef __ANDROID__
     .show_fps = true,  // (the performance overlay, ui/perf_overlay.mm: on until turned off in the menu)
@@ -124,11 +125,18 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
                                                    "Chinese (Traditional)", "Portuguese (Brazil)",
                                                    "Spanish (Latin America)", "French (Canada)"};
 
-// Android launcher menus are Arabic-only. The game's own text language remains independently
-// selected and resolved by settings_language() below.
+// The Android app's menu language is independent of the game's text language.
+const char *const g_menu_language_codes[N_MENU_LANGUAGES] = {
+    "en", "ar", "pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko", "zh-Hans", "zh-Hant"
+};
+const char *const g_menu_language_names[N_MENU_LANGUAGES] = {
+    "English", "Arabic", "Portuguese (Brazil)", "Spanish", "French", "German", "Italian", "Dutch", "Russian",
+    "Japanese", "Korean", "Chinese (Simplified)", "Chinese (Traditional)"
+};
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
-    return "ar";
+    int i = g_settings.menu_language;
+    return g_menu_language_codes[i >= 0 && i < N_MENU_LANGUAGES ? i : MENU_LANG_AR];
 #else
     return "en";
 #endif
@@ -434,6 +442,11 @@ void settings_load(void) {
             for (int i = 1; i < N_LANGUAGES; i++)
                 if (!strcmp(v, g_language_codes[i])) g_settings.language = i;
         }
+        else if (!strcmp(key, "menu_language")) {
+            g_settings.menu_language = MENU_LANG_AR;
+            for (int i = 0; i < N_MENU_LANGUAGES; i++)
+                if (!strcmp(val, g_menu_language_codes[i])) g_settings.menu_language = i;
+        }
         else if (!strcmp(key, "menu_tip_seen")) g_settings.menu_tip_seen = atoi(val) != 0, tip_key = true;
         else if (!strcmp(key, "mods_off")) snprintf(g_settings.mods_off, sizeof g_settings.mods_off, "%s", val);
         else if (!strcmp(key, "coop_enabled")) g_settings.coop_enabled = atoi(val) != 0;
@@ -568,6 +581,8 @@ static void settings_save_locked(void) {
     else fprintf(f, "resolution = match\n");
     fprintf(f, "language = %s\n", g_language_codes[g_settings.language > LANG_AUTO && g_settings.language < N_LANGUAGES
                                                      ? g_settings.language : LANG_AUTO]);
+    fprintf(f, "menu_language = %s\n", g_menu_language_codes[g_settings.menu_language >= 0 && g_settings.menu_language < N_MENU_LANGUAGES
+                                                               ? g_settings.menu_language : MENU_LANG_AR]);
     fprintf(f, "aspect_asked = %d\n", g_settings.aspect_asked);
     fprintf(f, "menu_tip_seen = %d\n", g_settings.menu_tip_seen);
     fprintf(f, "mods_off = %s\n", g_settings.mods_off);
