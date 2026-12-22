@@ -167,7 +167,7 @@ typedef VkSpan CbwinSpan;
 // configuration string is initialized once because both guest and render threads may ask.
 static _Atomic int ab_n = -1;  // (LARECOMP_AB's frame count; 0: no A/B)
 int vk_ab(const char *what);
-#define AB(what) (__atomic_load_n(&ab_n, __ATOMIC_RELAXED) == 0 ? -1 : vk_ab(what))
+#define AB(what) (atomic_load_explicit(&ab_n, memory_order_relaxed) == 0 ? -1 : vk_ab(what))
 static uint64_t hash_words(uint64_t h, const void *p, size_t n);
 
 static uint64_t stat_draws, stat_skipped, stat_passes, stat_dispatches, stat_wait_ns, stat_flushes, stat_feedback_copies;
@@ -398,7 +398,6 @@ static void seq_thread_init(void) {
                                                            : "a thread of its own waits on the timeline");
         }
     }
-}
 static bool seq_thread_on(void) {
     pthread_once(&seq_thread_once, seq_thread_init);
     return seq_thread && !seq_thread_broken;
