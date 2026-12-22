@@ -17,6 +17,12 @@ browser.
 6. Extract the downloaded ZIP using the phone's Files app. The APK is inside it.
 7. Tap the APK and allow installation from this source if Android asks. Install it.
 
+The artifact also contains:
+- `build-info.txt`: package ID, build variant, branch, commit and APK size.
+- `SHA256SUMS.txt`: SHA-256 checksum for the APK, useful for integrity checks.
+
+Before upload, the workflow checks that the APK package ID is `com.botwrecomp.android` and verifies its Android signature.
+
 The workflow also declares a manual **Run workflow** trigger. GitHub may expose that control
 only when the workflow file is present on the repository's default branch; the automatic
 branch-push trigger avoids needing to modify `main`.
