@@ -34,6 +34,17 @@ for token in ("touch_lock_toggle", "touch_run_toggle", "touch_auto_run",
 assert "vk_scene_frame() + 4 < renderer_present_count()" in scale
 assert "fmax(floor_" in scale
 
+# PR #740: placed-heap GMap windows must include high guest-memory ranges and
+# compute-stage uniform-buffer pointers (rain / nn::vfx on heaps larger than 2 GB).
+assert '#include "gfast_win.h"' in vk
+assert "gwin_collect_bank(st.sbuf[5], 16, 0, wr, &wn);" in vk
+assert "gwin_collect_bank(st.ubuf[5], 18, 0, wr, &wn);" in vk
+assert "gfast_win_build(wr, wm, gmem_size" in vk
+assert "gfast_win_build(r, m, gmem_size" in vk
+gfast_header = (root / "runtime/nvn/vulkan/gfast_win.h").read_text(encoding="utf-8")
+assert "ranges[i].hi > full_reach" in gfast_header
+assert "if (!complete || k == 0)" in gfast_header
+
 # PR #817: Turnip feedback copies remain opt-in.
 assert "snap_large = e && atoi(e) != 0;" in vk, "Turnip feedback copies must stay opt-in"
 
