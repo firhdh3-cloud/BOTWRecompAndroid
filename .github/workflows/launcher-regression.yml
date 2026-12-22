@@ -38,6 +38,7 @@ on:
       - 'tools/test_adreno710_900p_floor.py'
       - 'tools/test_adreno710_frame_pacing.py'
       - 'tools/test_upstream_090_compat.py'
+      - 'tools/test_upstream_090_device_gating.py'
       - 'tools/test_gfast_win.c'
       - 'tools/test_vk_async_cache_layout.py'
       - '.github/workflows/launcher-regression.yml'
@@ -74,6 +75,8 @@ jobs:
         run: python tools/test_adreno710_frame_pacing.py
       - name: Validate upstream 0.9.0 compatibility and Adreno safety guards
         run: python tools/test_upstream_090_compat.py
+      - name: Guard unsupported upstream 0.9 NPU/frame-generation features on Adreno 710
+        run: python3 tools/test_upstream_090_device_gating.py
       - name: Validate placed-heap descriptor windows for Adreno memory above 2 GB
         run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
       - name: Validate Vulkan 3D and array copy slice integration
