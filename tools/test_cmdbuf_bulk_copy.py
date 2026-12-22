@@ -14,4 +14,8 @@ assert "memcpy((void *)(uintptr_t)write_at(cb), snapshot + offset, remaining)" i
 assert "memcpy((void *)(uintptr_t)write_at(cb), snapshot + offset, chunk)" in helper
 assert "rec_reserve(c, cb, size)" in helper
 assert "copy_snapshot_to_cb(c, cb, snapshot, used);" in source
+prototype = source.index("static void copy_snapshot_to_cb(")
+call = source.index("copy_snapshot_to_cb(c, cb, snapshot, used);")
+definition = source.index("static void copy_snapshot_to_cb(", prototype + 1)
+assert prototype < call < definition
 print("PASS: NVN command snapshot bulk-copy wiring, page/chunk bounds, and per-record fallback")
