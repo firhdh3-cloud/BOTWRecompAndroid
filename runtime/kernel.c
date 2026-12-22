@@ -771,10 +771,15 @@ static bool thread_where(KThread *h, uint64_t *pc, uint64_t *lr, uint64_t *frame
 }
 #endif
 
+static KThread *g_main_thread;
+
 static void *thread_main(void *arg) {
     KThread *t = arg;
-    plat_set_thread_name("hos-thread");
     t_cur = t;
+    KThread *main_t = __atomic_load_n(&g_main_thread, __ATOMIC_ACQUIRE);
+    if (t == main_t) plat_set_thread_name("hos-main");
+    else plat_set_thread_name_fmt("hos-c%d-t%llu",
+        __atomic_load_n(&t->core, __ATOMIC_RELAXED), (unsigned long long)t->id);
 #ifdef __ANDROID__
     plat_thread_unpin();  // (not the presenting thread's fast cores: platform.h)
 #endif
@@ -896,6 +901,7 @@ KThread *kernel_create_main_thread(uint64_t entry, uint64_t stack_size, int prio
 }
 
 void kernel_run_main(KThread *t, uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3, uint64_t x4) {
+    __atomic_store_n(&g_main_thread, t, __ATOMIC_RELEASE);
     t->cpu.x[0] = x0; t->cpu.x[1] = x1; t->cpu.x[2] = x2; t->cpu.x[3] = x3; t->cpu.x[4] = x4;
     thread_start(t);  // the host main thread goes on to run the window event loop
 }
