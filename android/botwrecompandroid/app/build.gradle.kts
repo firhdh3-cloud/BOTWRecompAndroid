@@ -224,4 +224,6 @@ tasks.matching { it.name.startsWith("configureCMake") || it.name.startsWith("bui
 
 dependencies {
     implementation("org.bouncycastle:bctls-jdk18on:1.87")
+    // Read-only RAR extraction; no RAR archive creation functionality.
+    implementation("com.github.junrar:junrar:8.1.2")
 }
