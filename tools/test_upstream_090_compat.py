@@ -74,6 +74,10 @@ assert "slice > UINT64_MAX / slices" in copy_layout
 assert "if (!readback_size)" in vk
 assert "invalid or overflowing layout" in vk
 assert "overflow guards passed" in copy_test
+readback_fn = vk[vk.index("static void copy_texture_to_buffer"): ]
+assert readback_fn.index("invalid or overflowing layout") < readback_fn.index("VkCommandBuffer cb = vk_cmd();")
+assert "vmaDestroyImage(g_vk.vma, srcimg, small_mem)" not in readback_fn[:readback_fn.index("VkSpan out = vk_readback(readback_size);")]
+
 
 # PR #817: Turnip feedback copies remain opt-in.
 assert "snap_large = e && atoi(e) != 0;" in vk, "Turnip feedback copies must stay opt-in"
