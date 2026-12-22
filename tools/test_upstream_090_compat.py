@@ -17,9 +17,11 @@ for token in ("touch_lock_toggle", "touch_run_toggle", "touch_auto_run",
               "UPSCALE_BICUBIC", "UPSCALE_BICUBIC_SHARP", "OVERLAY_POWER",
               "bool grass", "dyn_min"):
     assert token in settings_h, f"Missing 0.9.0 setting: {token}"
-for token in ("1440", "810", "630", "bicubic", "bicubic_sharp",
-              "touch_lock_toggle", "touch_run_toggle", "touch_auto_run",
-              "touch_dpad", "touch_hide_events", "touch_ride", "dynamic_min", "grass"):
+for token in ("1440", "810", "630"):
+    assert token in settings_h, f"Output resolution option is missing: {token}"
+for token in ("bicubic", "bicubic_sharp", "touch_lock_toggle", "touch_run_toggle",
+              "touch_auto_run", "touch_dpad", "touch_hide_events", "touch_ride",
+              "dynamic_min", "grass"):
     assert token in settings_c, f"Setting is not persisted: {token}"
 for token in ("Grass", "Bicubic", "1440p", "810p", "630p",
               "Lowest dynamic resolution", "Power draw", "Riding layout"):
