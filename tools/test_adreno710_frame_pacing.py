@@ -11,6 +11,7 @@ root = Path(__file__).resolve().parents[1]
 settings = (root / "runtime/settings.c").read_text(encoding="utf-8")
 framepace = (root / "runtime/hle/framepace.c").read_text(encoding="utf-8")
 async_vk = (root / "runtime/nvn/vulkan/async.c").read_text(encoding="utf-8")
+async_vk_source = async_vk
 scale = (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
 
 checks = {
@@ -34,6 +35,8 @@ checks = {
         "g_dyn_cool_until = now + 1.5;" in scale,
     "Snapdragon GSR 1 remains the configured default upscaler":
         ".upscaler = UPSCALE_SGSR1," in settings,
+    "render-thread ADPF target follows the selected frame pacing period":
+        '"../../framepace.h"' in async_vk_source and "plat_render_work(frame_cpu, framepace_period_ns());" in async_vk_source,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
