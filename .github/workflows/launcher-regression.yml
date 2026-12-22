@@ -41,6 +41,7 @@ on:
       - 'tools/test_adreno710_runtime_guards.py'
       - 'tools/analyze_adreno710_log.py'
       - 'tools/test_adreno710_log_analyzer.py'
+      - 'docs/ADRENO710-RUNTIME-DIAGNOSTICS.md'
       - 'runtime/nvn/vulkan/async.c'
       - 'runtime/nvn/vulkan/exec.c'
       - 'runtime/nvn/vulkan/textures.c'
