@@ -94,6 +94,8 @@ jobs:
         run: cc -std=c11 -Wall -Wextra -Werror tools/test_copy_layout.c -o /tmp/test_copy_layout && /tmp/test_copy_layout
       - name: Compile and run NVN command snapshot regressions with scratch reuse off and on
         run: python tools/test_command_snapshot.py "$(command -v cc)" --host
+      - name: Validate NVN command snapshot bulk-copy bounds and fallback
+        run: python3 tools/test_cmdbuf_bulk_copy.py
       - name: Validate Vulkan async queue cache-line layout
         run: python tools/test_vk_async_cache_layout.py
       - name: Compile and run Android audio recovery state-machine tests
