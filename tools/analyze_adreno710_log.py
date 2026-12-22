@@ -33,12 +33,12 @@ CMD_TOTAL_RE = re.compile(
     rf"\[cmdhist\] (\d+) lists, (\d+) frames: (\d+) records {FLOAT} KB a frame "
     rf"\({FLOAT} KB of it copied data, header (\d+) bytes\)"
 )
-JOBQ_SPIN_RE = re.compile(r"\\[jobq\\] initial worker spin: (\\d+) us")
+JOBQ_SPIN_RE = re.compile(r"\[jobq\] initial worker spin: (\d+) us")
 JOBQ_STAT_RE = re.compile(
-    r"\\[jobq\\] last (\\d+(?:\\.\\d+)?) s \\(([^)]*)\\): "
-    r"(\\d+) waits for core 0's item, (\\d+) empty passes, "
-    r"(\\d+(?:\\.\\d+)?) ms in all, longest (\\d+(?:\\.\\d+)?) ms, "
-    r"(\\d+) over 8 ms, (\\d+) over 30 ms"
+    r"\[jobq\] last (\d+(?:\.\d+)?) s \(([^)]*)\): "
+    r"(\d+) waits for core 0's item, (\d+) empty passes, "
+    r"(\d+(?:\.\d+)?) ms in all, longest (\d+(?:\.\d+)?) ms, "
+    r"(\d+) over 8 ms, (\d+) over 30 ms"
 )
 CMD_OP_RE = re.compile(
     rf"\[cmdhist\]\s+(\S+)\s+(\d+) a frame,\s+{FLOAT} KB a frame "
