@@ -2366,10 +2366,12 @@ static void start_workers(void) {
 #ifdef __ANDROID__
     n = cores / 2;
     if (n > 4) n = 4;  // leave CPU capacity for the game and Vulkan translation
-    // Low-memory phones are commonly also thermally/CPU constrained. Four shader
-    // compilers can compete with the guest game and Vulkan render thread for the
-    // same little cores; cap background pipeline compilation at two workers.
-    if (vk_low_ram() && n > 2) n = 2;
+    // Mid-range Adreno 7xx phones have limited CPU headroom while the guest game,
+    // Maxwell translation and Vulkan render thread are active. Keep background
+    // pipeline compilation to two workers on this family to reduce frame-time
+    // contention; users can still A/B tune it with LARECOMP_SHADER_WORKERS.
+    extern bool vk_adreno_7xx(const char *name);
+    if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;
 #endif
     n = env_int_cached(&shader_workers_env, "LARECOMP_SHADER_WORKERS", n);
     if (n < 1) n = 1;
