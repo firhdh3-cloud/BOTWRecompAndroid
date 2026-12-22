@@ -26,6 +26,7 @@ on:
       - 'tools/test_integer_sampler_wiring.py'
       - 'tools/test_tex_int.c'
       - 'tools/test_soft_linear.py'
+      - 'docs/UPSTREAM-0.9.0-COMPATIBILITY.md'
       - 'tools/test_cb_reach.c'
       - 'tools/test_mouse_camera_input.py'
       - 'tools/test_adreno710_defaults.py'
