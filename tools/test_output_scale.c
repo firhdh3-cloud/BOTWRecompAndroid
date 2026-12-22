@@ -36,6 +36,7 @@ int main(void) {
     unsetenv("LARECOMP_SCALE");
     unsetenv("LARECOMP_WIDE_TEST");
     unsetenv("LARECOMP_OUT_LINES");
+    setenv("LARECOMP_DYNRES_FLOOR900", "1", 1);  // (read once, at the first Dynamic frame)
     check(1, OUT_AUTO, true, 1950, 900, 2340, 1080);
     check(RES_MATCH, 1080, true, 2340, 1080, 2340, 1080);
     check(2, 0, true, 3900, 1800, 3120, 1440);
@@ -101,12 +102,27 @@ int main(void) {
     // Negative timestamps and a long clock discontinuity must not contaminate the next sample window.
     output_scale(2400, 1080, false, -1.0, 30.0, &(OutScale){0});
     assert(fabs(output_scale_dynamic_factor() - cpu_bound) < 0.0001);
-    output_scale(2400, 1080, false, 3.0, 30.0, &(OutScale){0});  // >250 ms gap: discard this sample window
+    output_scale(2400, 1080, false, 20.0, 30.0, &(OutScale){0});  // >250 ms gap: discard this sample window
     assert(fabs(output_scale_dynamic_factor() - cpu_bound) < 0.0001);
     for (int i = 1; i <= 30; i++)
-        output_scale(2400, 1080, false, 3.0 + i / 30.0, 30.0, &(OutScale){0});
+        output_scale(2400, 1080, false, 20.0 + i / 30.0, 30.0, &(OutScale){0});  // (past the change cooldown)
     double after_stall = output_scale_dynamic_factor();
     assert(after_stall < cpu_bound && after_stall >= 0.5);
+
+    // 900-line floor (on by itself on SM6450): a GPU-bound Dynamic scene stops at 900 lines, and a smaller Output
+    // resolution, the player's choice, is kept.
+    OutScale floor = {0};
+    g_settings.out_lines = 1080;
+    for (int i = 1; i <= 600; i++)
+        output_scale(2400, 1080, false, 30.0 + i * 0.05, 45.0, &floor);
+    assert(lround(floor.scene_sy * 900) == 900);
+    g_settings.out_lines = 900;
+    output_scale(2400, 1080, false, 61.0, 45.0, &floor);
+    assert(lround(floor.scene_sy * 900) == 900 && lround(floor.sy * 1080) == 900);
+    g_settings.out_lines = 720;
+    for (int i = 1; i <= 600; i++)
+        output_scale(2400, 1080, false, 65.0 + i * 0.05, 45.0, &floor);
+    assert(lround(floor.scene_sy * 900) < 720);
 
     puts("output scale and dynamic-resolution checks PASS");
     return 0;

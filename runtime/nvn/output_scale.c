@@ -14,6 +14,10 @@
 // its aspect over 16:9 - in the middle of the real one, as if the screen were that).
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
+#ifdef __ANDROID__
+#include <sys/system_properties.h>
+#endif
 
 #include "../hle.h"
 #include "../settings.h"
@@ -31,7 +35,27 @@ static int g_dyn_n, g_dyn_gpu_n, g_dyn_good;
 static double g_dyn_cool_until, g_dyn_probe_wait = 5.0, g_dyn_probe_at;
 static double g_dyn_last_raise = -100;
 
-static void dyn_update(double now, double gpu_ms) {
+// Snapdragon 6 Gen 1 (SM6450, Adreno 710): Dynamic does not take the scene below the Switch's 900 lines where the
+// Output resolution reaches them. LARECOMP_DYNRES_FLOOR900=0/1 overrides.
+static bool floor900_on(void) {
+    static int on = -1;
+    if (on < 0) {
+        const char *e = getenv("LARECOMP_DYNRES_FLOOR900");
+        on = 0;
+        if (e) on = atoi(e) != 0;
+#ifdef __ANDROID__
+        else {
+            char soc[PROP_VALUE_MAX] = {0};
+            on = __system_property_get("ro.soc.model", soc) > 0 && !strcmp(soc, "SM6450");
+        }
+#endif
+    }
+    return on != 0;
+}
+
+// min_share: the lowest factor allowed, 0.5 .. 1
+static void dyn_update(double now, double gpu_ms, double min_share) {
+    if (g_dyn < min_share) g_dyn = min_share;
     // The caller uses a monotonic clock. Ignore invalid samples instead of allowing one bad timestamp
     // (or a driver timing sentinel such as NaN) to poison the moving averages for the rest of the session.
     if (!isfinite(now) || now < 0) return;
@@ -80,7 +104,7 @@ static void dyn_update(double now, double gpu_ms) {
     // probes below remain available when the controller is already below native scale.
     bool slow = avg_gpu >= 0 && (avg_gpu > want * 0.82 || (avg_dt > want * 1.08 && avg_gpu > want * 0.7));
     if (slow) {
-        g_dyn = fmax(0.5, g_dyn - (avg_dt > want * 1.3 ? 0.1 : 0.05));
+        g_dyn = fmax(min_share, g_dyn - (avg_dt > want * 1.3 ? 0.1 : 0.05));
         g_dyn_good = 0;
         if (now - g_dyn_last_raise < 3.0) g_dyn_probe_wait = fmin(g_dyn_probe_wait * 2, 60.0);  // raised too eagerly
     } else if (g_dyn < 1.0) {
@@ -92,7 +116,7 @@ static void dyn_update(double now, double gpu_ms) {
                                  : now >= g_dyn_probe_at && g_dyn_good >= 2 * (int)g_dyn_probe_wait;
         if (room) { g_dyn = fmin(1.0, g_dyn + 0.05); g_dyn_good = 0; g_dyn_last_raise = now; g_dyn_probe_at = now + g_dyn_probe_wait; }
     }
-    g_dyn = round(g_dyn * 20) / 20;
+    if (g_dyn > min_share) g_dyn = fmax(min_share, round(g_dyn * 20) / 20);  // (the floor itself is not a step)
     if (g_dyn != prev) {
         g_dyn_cool_until = now + 1.5;
         LOG("[dynres] %.2f -> %.2f (frame %.1f ms, gpu %.1f ms)\n", prev, g_dyn, avg_dt, avg_gpu);
@@ -165,7 +189,11 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         // (Auto output: the shares below are of the screen's lines, as they were before it - only the final image is
         // smaller - and at most the scene's size in it: 50% on a 1440-line screen stays 720 lines, 75% is 1080)
         double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;
-        if (mode == RES_DYNAMIC) { dyn_update(now, gpu_ms); share = g_dyn; }
+        if (mode == RES_DYNAMIC) {
+            double min_share = floor900_on() && base >= 1.0 ? fmax(0.5, fmin(1.0, 1.0 / base)) : 0.5;
+            dyn_update(now, gpu_ms, min_share);
+            share = fmax(g_dyn, min_share);
+        }
         else if (mode == RES_Q75) share = 0.75;
         else if (mode == RES_Q25) share = 0.25;
         else if (mode == RES_Q50) share = 0.5;
