@@ -11754,6 +11754,15 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     copy_region_dims(t, src, row_stride, img_stride, &fi, rg, &level, &row, &img);
     if (!fi || !fi->bpb || fi->bpb == 3 || row % fi->bpb) return;
     TexBackend *b = vk_tex(t, false);
+#ifdef __ANDROID__
+    // CPU-decoded BC/ASTC images no longer contain the guest's compressed blocks; don't copy texels as blocks.
+    if (b->bc_vf || b->astc_bw) {
+        static int nlog;
+        if (nlog++ < 5) LOG("[vk] texture -> buffer from CPU-decoded compressed texture skipped (%ux%u f%#x)\\n",
+                            t->width, t->height, t->format);
+        return;
+    }
+#endif
     bool depth16_pack = vk_depth16_wide(t->format, b->format);
     // Validate and size the staging copy before recording commands or creating a temporary image.
     // A rejected layout must not destroy an image that is still referenced by the command buffer.
