@@ -24,6 +24,7 @@
 
 #include "../nvn.h"
 #include "../../platform.h"
+#include "../../platform/thread_name.h"
 #include "../../benchmark_perf.h"
 #include "../../rt.h"
 #include "../../framepace.h"
@@ -110,6 +111,7 @@ static uint64_t render_cpu_ns(void) {
 
 static void *render_main(void *arg) {
     (void)arg;
+    plat_set_thread_name("vk-render");
 #ifdef __ANDROID__
     vk_fp_thread("vk-render");  // (made from a game thread: its FPCR - device.c vk_fp_host)
 #endif
