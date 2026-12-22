@@ -1,6 +1,9 @@
 name: Build Android APK (phone-friendly)
 
 on:
+  push:
+    branches:
+      - contrib/adreno710-launcher-arabic-only
   workflow_dispatch:
     inputs:
       include_ffmpeg:
