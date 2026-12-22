@@ -13,6 +13,7 @@
 
 #ifdef __ANDROID__
 #include <dirent.h>
+#include <strings.h>
 #endif
 
 bool g_codemods_active;
@@ -167,6 +168,228 @@ static uint64_t hash_file(uint64_t h, const char *name, const char *path) {
     return h;
 }
 
+static int pchtxt_hex(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    c = (char)tolower((unsigned char)c);
+    return c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+static bool pchtxt_suffix(const char *name) {
+    size_t n = strlen(name);
+    return n >= 7 && !strcasecmp(name + n - 7, ".pchtxt");
+}
+
+static bool pchtxt_build_id(const char *got, const char *want) {
+    char a[65] = {0}, b[65] = {0};
+    size_t na = 0, nb = strlen(want);
+    while (*got && isspace((unsigned char)*got)) got++;
+    while (nb && isspace((unsigned char)want[nb - 1])) nb--;
+    while (*got && na < 64 && isxdigit((unsigned char)*got)) a[na++] = (char)tolower((unsigned char)*got++);
+    if (*got && !isspace((unsigned char)*got) && *got != '/' && *got != '#') return false;
+    if (na < 16 || na > 64 || nb != 64) return false;
+    for (size_t i = 0; i < nb; i++) {
+        if (!isxdigit((unsigned char)want[i])) return false;
+        b[i] = (char)tolower((unsigned char)want[i]);
+    }
+    // Some patch generators omit trailing zero bytes from the NSO build ID.
+    for (size_t i = na; i < 64; i++) a[i] = '0';
+    return !strcmp(a, b);
+}
+
+static bool pchtxt_emit(FILE *out, uint32_t offset, const uint8_t *bytes, size_t n) {
+    if (!n || n > 65535) return false;
+    uint8_t h[6] = {(uint8_t)(offset >> 24), (uint8_t)(offset >> 16), (uint8_t)(offset >> 8), (uint8_t)offset,
+                    (uint8_t)(n >> 8), (uint8_t)n};
+    return fwrite(h, 1, sizeof h, out) == sizeof h && fwrite(bytes, 1, n, out) == n;
+}
+
+static bool pchtxt_value(const char *p, uint8_t *bytes, size_t *n) {
+    *n = 0;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '"') {
+        p++;
+        while (*p && *p != '"') {
+            unsigned value = (unsigned char)*p++;
+            if (value == '\\') {
+                if (!*p) return false;
+                char e = *p++;
+                switch (e) {
+                    case '\\': value = '\\'; break;
+                    case '"': value = '"'; break;
+                    case 'n': value = '\n'; break;
+                    case 'r': value = '\r'; break;
+                    case 't': value = '\t'; break;
+                    case '0': value = 0; break;
+                    case 'x': {
+                        int a = pchtxt_hex(p[0]), b = pchtxt_hex(p[1]);
+                        if (a < 0 || b < 0) return false;
+                        value = (unsigned)(a * 16 + b);
+                        p += 2;
+                        break;
+                    }
+                    default: return false;
+                }
+            }
+            if (*n >= 65535) return false;
+            bytes[(*n)++] = (uint8_t)value;
+        }
+        if (*p++ != '"' || !*n) return false;
+        while (*p == ' ' || *p == '\t') p++;
+        return !*p || *p == '#' || (p[0] == '/' && p[1] == '/');
+    }
+    const char *start = p;
+    while (isxdigit((unsigned char)*p)) p++;
+    size_t digits = (size_t)(p - start);
+    if (!digits || (digits & 1) || digits / 2 > 65535) return false;
+    for (size_t i = 0; i < digits; i += 2) {
+        int a = pchtxt_hex(start[i]), b = pchtxt_hex(start[i + 1]);
+        if (a < 0 || b < 0) return false;
+        bytes[(*n)++] = (uint8_t)(a * 16 + b);
+    }
+    while (*p == ' ' || *p == '\t') p++;
+    return !*p || *p == '#' || (p[0] == '/' && p[1] == '/');
+}
+
+// IPSwitch PCHTXT (NSO code patches only): validate its build ID and convert enabled offset/value records to IPS32.
+// Unsupported directives/values fail closed; the original file is never modified.
+static bool pchtxt_convert(FILE *in, FILE *out, const char *build_id, char *why, size_t cap) {
+    char line[4098], found_id[80] = "";
+    bool enabled = false, saw_header = false;
+    int64_t shift = 0;
+    size_t patches = 0, line_no = 0;
+    if (fwrite("IPS32", 1, 5, out) != 5) goto io_error;
+    while (fgets(line, sizeof line, in)) {
+        line_no++;
+        size_t len = strlen(line);
+        if (len && line[len - 1] != '\n' && !feof(in)) {
+            snprintf(why, cap, "PCHTXT line %zu exceeds 4096 bytes", line_no);
+            return false;
+        }
+        while (len && (line[len - 1] == '\n' || line[len - 1] == '\r')) line[--len] = 0;
+        char *p = line;
+        if (line_no == 1 && len >= 3 && (uint8_t)p[0] == 0xEF && (uint8_t)p[1] == 0xBB && (uint8_t)p[2] == 0xBF) p += 3;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!*p || *p == '#' || *p == '/') continue;
+        if (!strncmp(p, "@nsobid-", 8)) {
+            snprintf(found_id, sizeof found_id, "%s", p + 8);
+            found_id[strcspn(found_id, " \t/#")] = 0;
+            saw_header = true;
+            continue;
+        }
+        if (!strncmp(p, "@nsobid ", 8)) {
+            snprintf(found_id, sizeof found_id, "%s", p + 8);
+            found_id[strcspn(found_id, " \t/#")] = 0;
+            saw_header = true;
+            continue;
+        }
+        if (!strncmp(p, "@flag ", 6)) {
+            char *arg = p + 6;
+            while (*arg == ' ' || *arg == '\t') arg++;
+            if (!strncmp(arg, "nsobid", 6) && (arg[6] == ' ' || arg[6] == '\t')) {
+                arg += 6;
+                while (*arg == ' ' || *arg == '\t') arg++;
+                snprintf(found_id, sizeof found_id, "%s", arg);
+                found_id[strcspn(found_id, " \t/#")] = 0;
+                saw_header = true;
+            } else if (!strncmp(arg, "offset_shift", 12) && (arg[12] == ' ' || arg[12] == '\t')) {
+                char *end = NULL;
+                arg += 12;
+                while (*arg == ' ' || *arg == '\t') arg++;
+                long long v = strtoll(arg, &end, 0);
+                if (end == arg || (*end && !isspace((unsigned char)*end) && *end != '/')) {
+                    snprintf(why, cap, "PCHTXT line %zu has an invalid offset_shift", line_no);
+                    return false;
+                }
+                shift = (int64_t)v;
+            }
+            continue;  // print_values and future non-address flags do not change patch bytes
+        }
+        if (!strcmp(p, "@enabled")) { enabled = true; continue; }
+        if (!strcmp(p, "@disabled")) { enabled = false; continue; }
+        if (!strcmp(p, "@stop")) break;
+        if (*p == '@') continue;  // metadata such as @title
+        if (!enabled) continue;
+
+        const char *q = p;
+        char off_text[9];
+        if (!strncmp(q, "0x", 2) || !strncmp(q, "0X", 2)) q += 2;
+        for (int i = 0; i < 8; i++) {
+            if (!isxdigit((unsigned char)q[i])) {
+                snprintf(why, cap, "PCHTXT line %zu has an invalid 8-digit offset", line_no);
+                return false;
+            }
+            off_text[i] = q[i];
+        }
+        off_text[8] = 0;
+        q += 8;
+        if (*q != ' ' && *q != '\t') {
+            snprintf(why, cap, "PCHTXT line %zu is missing its offset/value separator", line_no);
+            return false;
+        }
+        uint64_t base = strtoull(off_text, NULL, 16);
+        int64_t adjusted = (int64_t)base + shift;
+        if (adjusted < 0 || (uint64_t)adjusted > UINT32_MAX) {
+            snprintf(why, cap, "PCHTXT line %zu offset is outside the IPS32 range", line_no);
+            return false;
+        }
+        uint8_t bytes[65535];
+        size_t n = 0;
+        if (!pchtxt_value(q, bytes, &n) || !pchtxt_emit(out, (uint32_t)adjusted, bytes, n)) {
+            snprintf(why, cap, "PCHTXT line %zu has an invalid or oversized patch value", line_no);
+            return false;
+        }
+        patches++;
+    }
+    if (ferror(in)) goto io_error;
+    if (!saw_header || !pchtxt_build_id(found_id, build_id)) {
+        snprintf(why, cap, "PCHTXT NSO build ID does not match this game's main module");
+        return false;
+    }
+    if (!patches) {
+        snprintf(why, cap, "PCHTXT contains no enabled patches");
+        return false;
+    }
+    if (fwrite("EEOF", 1, 4, out) != 4 || fflush(out) != 0) goto io_error;
+    return true;
+io_error:
+    snprintf(why, cap, "Could not write the converted PCHTXT patch");
+    return false;
+}
+
+static bool pchtxt_make_ips(const char *source, const char *build_id, char *out_path, size_t cap) {
+    struct stat st;
+    if (stat(source, &st) != 0 || st.st_size <= 0 || st.st_size > (4 << 20)) {
+        LOG("[codemods] %s: PCHTXT file is missing, empty or larger than 4 MB\n", source);
+        return false;
+    }
+    uint64_t sig = hash_file(0xcbf29ce484222325ull, source, source);
+    char cache[1100], tmp[1200], why[180] = "";
+    snprintf(cache, sizeof cache, "%s/cache", rt_data_root());
+    mkdir(cache, 0755);
+    if (snprintf(out_path, cap, "%s/pchtxt-v1-%016llx.ips", cache, (unsigned long long)sig) >= (int)cap)
+        return false;
+    struct stat cached;
+    if (stat(out_path, &cached) == 0 && cached.st_size >= 9) return true;
+    snprintf(tmp, sizeof tmp, "%s.tmp.%ld", out_path, (long)getpid());
+    FILE *in = fopen(source, "rb"), *out = fopen(tmp, "wb");
+    if (!in || !out) {
+        if (in) fclose(in);
+        if (out) fclose(out);
+        remove(tmp);
+        LOG("[codemods] %s: could not open PCHTXT conversion files\n", source);
+        return false;
+    }
+    bool ok = pchtxt_convert(in, out, build_id, why, sizeof why);
+    fclose(in);
+    if (fclose(out) != 0) ok = false;
+    if (ok) ok = rename(tmp, out_path) == 0;
+    if (!ok) {
+        remove(tmp);
+        LOG("[codemods] %s: PCHTXT skipped (%s)\n", source, why[0] ? why : "conversion failed");
+    }
+    return ok;
+}
+
 // "CD57B23FA4BBAD65803D9788C01821EE.ips" for build id cd57b23f...: the hex digits the same, case aside, once the zeros
 // at the end are off (emulators name them with 32 or 64 digits)
 static bool ips_for(const char *file, const char *bid) {
@@ -220,8 +443,8 @@ void codemods_find(const char *main_path, CodeMods *out) {
         if (m[i].modules && !m[i].code) {
             for (int k = 0; k < nn; k++) {
                 const char *f = names[k];
-                bool is_mod = mods_module_file(f);
-                if (!is_mod && !ips_for(f, bid)) continue;
+                bool is_mod = mods_module_file(f), is_patch = ips_for(f, bid) || pchtxt_suffix(f);
+                if (!is_mod && !is_patch) continue;
                 skip_sig = fnv(skip_sig, f, strlen(f) + 1);
                 if (nskip < 8)
                     snprintf(skipped[nskip++], sizeof skipped[0], "%s %s/%s skipped (the mod's own code is off: Mods > %s)",
@@ -238,6 +461,14 @@ void codemods_find(const char *main_path, CodeMods *out) {
                 if (out->nips == CODEMODS_IPS_MAX) { LOG("[codemods] %s: too many patches, left out\n", path); continue; }
                 snprintf(out->ips[out->nips++], sizeof out->ips[0], "%s", path);
                 hash = hash_file(hash, f, path);
+            } else if (pchtxt_suffix(f)) {
+                char converted[1024];
+                if (out->nips == CODEMODS_IPS_MAX) { LOG("[codemods] %s: too many patches, left out\n", path); continue; }
+                if (pchtxt_make_ips(path, bid, converted, sizeof converted)) {
+                    snprintf(out->ips[out->nips++], sizeof out->ips[0], "%s", converted);
+                    hash = hash_file(hash, f, path);
+                    LOG("[codemods] %s: PCHTXT converted to IPS32 for this NSO build ID\n", path);
+                }
             } else if (mods_module_file(f)) {
                 bool dup = false;
                 for (int j = 0; j < out->nmod; j++) dup |= !strcmp(out->mod_name[j], f);
@@ -250,7 +481,7 @@ void codemods_find(const char *main_path, CodeMods *out) {
                 snprintf(out->mod_path[out->nmod++], sizeof out->mod_path[0], "%s", path);
                 hash = hash_file(hash, f, path);
             } else if (strcasecmp(f + (strlen(f) > 4 ? strlen(f) - 4 : 0), ".ips") == 0 || !strcmp(f, "main") ||
-                       !strcmp(f, "sdk") || !strcmp(f, "rtld") || !strcmp(f, "subsdk0") || strstr(f, ".pchtxt")) {
+                       !strcmp(f, "sdk") || !strcmp(f, "rtld") || !strcmp(f, "subsdk0") || pchtxt_suffix(f)) {
                 LOG("[codemods] %s: not used (another game version's patch, or a replaced game module)\n", path);
             }
         }
