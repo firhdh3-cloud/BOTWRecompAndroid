@@ -32,3 +32,10 @@ The remaining PR #741 work is deliberately not represented as completed: integer
 ## CB3 reach regression coverage
 
 The optional PR #757-derived CB3 reach analysis remains disabled by default (`LARECOMP_CB_REACH=1` is an explicit opt-in). Unlike the first static-only integration check, the branch CI now compiles `runtime/nvn/maxwell/translate.c` with `tools/test_cb_reach.c` and runs the synthetic regression cases. This validates the translator's bounded/unbounded decisions on the host; it does not establish performance or stability on Adreno 710, and the option stays off until device validation. The PR's own verification was performed on different hardware and does not establish safety on Adreno 710 or the Galaxy A20.
+
+
+## Follow-up performance audit: upstream PR #801
+
+The bounded NVN command-snapshot scratch buffer from PR #801 is now ported as an opt-in path. It is controlled by `LARECOMP_COPY_SCRATCH=1`, retains at most 4 MiB, and falls back to the existing allocation path when disabled, busy, unavailable, or too small. The scratch slot is exclusive and non-blocking for nested/concurrent recordings, and its allocation is released on guest reset.
+
+The upstream measurements showed lower game-thread CPU time on an Xclipse 960 device, but also a small increase in resident memory and a 1% low regression at the higher tested resolution. That evidence does not establish a benefit on Adreno 710 or the Galaxy A20. The option is therefore OFF by default and is not enabled by the device profile. The regression harness now compiles and runs on the host in CI with the option both off and on; this checks source recycling, nested recording, reuse, overflow fallback, and reset behavior, but is not a substitute for Android gameplay testing.
