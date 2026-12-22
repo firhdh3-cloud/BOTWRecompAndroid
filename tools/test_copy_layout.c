@@ -20,6 +20,16 @@ int main(void) {
     if (readback_layout(UINT64_MAX, 2, 1).size != 0) return 4;
     if (readback_layout(UINT64_MAX / 2 + 1, 1, 2).size != 0) return 5;
     if (readback_layout(4, 2, 2).size != 16) return 6;
-    puts("test_copy_layout: guest strides, padding, and overflow guards passed");
+    if (copy_slice_count(2, 3, 8) != 3) return 7;
+    if (copy_slice_count(7, 3, 8) != 1) return 8;
+    if (copy_slice_count(8, 1, 8) != 0) return 9;
+    if (copy_slice_count(-1, 1, 8) != 0) return 10;
+    if (copy_slice_count(0, -1, 8) != 0) return 11;
+    if (copy_slice_count(3, 0, 8) != 1) return 12;
+    CopySlice volume = copy_slice(1, 4, 2, 1);
+    if (volume.layer != 4 || volume.z != 3) return 13;
+    CopySlice array = copy_slice(0, 4, 2, 1);
+    if (array.layer != 7 || array.z != 0) return 14;
+    puts("test_copy_layout: guest strides, padding, overflow, and copy slices passed");
     return 0;
 }
