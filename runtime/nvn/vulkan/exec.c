@@ -1302,10 +1302,10 @@ void vk_devlost_dump(void) {
         count++;
     }
     pthread_mutex_unlock(&dl_lock);
-    LOG("[vk] GPU operations from submission %llu on, the first not finished (%u of %u, oldest first):\\n",
+    LOG("[vk] GPU operations from submission %llu on, the first not finished (%u of %u, oldest first):\n",
         (unsigned long long)done + 1, count, total);
     for (unsigned i = 0; i < count; i++)
-        LOG("[vk]   %llu %s\\n", (unsigned long long)seqs[i], snapshot[i]);
+        LOG("[vk]   %llu %s\n", (unsigned long long)seqs[i], snapshot[i]);
 }
 #ifdef __ANDROID__
 // Describe the boundary after the existing GPU mark. Adding a timestamp here would change the interval.
