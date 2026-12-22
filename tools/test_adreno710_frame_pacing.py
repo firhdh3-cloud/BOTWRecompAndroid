@@ -35,7 +35,7 @@ checks = {
     "Snapdragon GSR 1 remains the configured default upscaler":
         ".upscaler = UPSCALE_SGSR1," in settings,
     "render-thread ADPF target follows the selected frame pacing period":
-        '"../../framepace.h"' in async_vk_source and "plat_render_work(frame_cpu, framepace_period_ns());" in async_vk,
+        '"../../framepace.h"' in async_vk and "plat_render_work(frame_cpu, framepace_period_ns());" in async_vk,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
