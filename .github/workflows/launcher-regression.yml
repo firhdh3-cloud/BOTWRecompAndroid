@@ -29,6 +29,7 @@ on:
       - 'tools/test_indirect_dispatch_wiring.py'
       - 'tools/test_vk_copy_slices_wiring.py'
       - 'tools/test_tex_int.c'
+      - 'tools/test_shader_meta_cache.c'
       - 'tools/test_soft_linear.py'
       - 'docs/UPSTREAM-0.9.0-COMPATIBILITY.md'
       - 'tools/test_cb_reach.c'
@@ -85,6 +86,8 @@ jobs:
         run: python3 tools/test_integer_sampler_wiring.py
       - name: Compile and run integer texture GLSL translation regression
         run: cc -O2 -Wall -Wextra -Iruntime -Iruntime/nvn -Iruntime/nvn/maxwell tools/test_tex_int.c -lm -o /tmp/test_tex_int && /tmp/test_tex_int
+      - name: Compile and run shader metadata integer sampler key regressions
+        run: cc -std=c11 -O2 -Wall -Wextra -Werror -Iruntime/nvn tools/test_shader_meta_cache.c -o /tmp/test_shader_meta_cache && /tmp/test_shader_meta_cache
       - name: Validate Vulkan render-pass view format compatibility
         run: python3 tools/test_vk_view_format_wiring.py
       - name: Validate Vulkan readback guest strides and padding
