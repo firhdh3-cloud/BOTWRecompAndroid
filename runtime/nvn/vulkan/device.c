@@ -2905,7 +2905,7 @@ bool vk_turnip_heap_on(int setting) {
             extern bool vk_low_ram_auto(long *total_mb);
             long total_mb = 0;
             vk_low_ram_auto(&total_mb);
-            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx RAM guard (%ld MB total, setting=%d)\\n",
+            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx RAM guard (%ld MB total, setting=%d)\n",
                 total_mb, setting);
         }
         return false;
