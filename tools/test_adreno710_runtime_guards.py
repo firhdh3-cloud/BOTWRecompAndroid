@@ -60,7 +60,7 @@ checks = {
         and "ring_remove(i);" in exec_vk,
     "texture upload path preserves unchanged-content fast path":
         "texture_unchanged(b, mem, total)" in textures
-        and "b->data_hash == h" in textures,
+        and "if (b->uploaded && h == b->data_hash && !restyle)" in textures,
     "texture diagnostics expose live allocation and upload state":
         "[tex-diag] live_vk=" in textures
         and "vk_texture_bytes(uint64_t *targets)" in textures,
