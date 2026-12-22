@@ -2134,7 +2134,10 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (c != null && c.moveToFirst() && c.getString(0) != null) archiveName = c.getString(0);
             }
-            if (!archiveName.toLowerCase(java.util.Locale.ROOT).endsWith(".zip"))
+            String lowerArchive = archiveName.toLowerCase(java.util.Locale.ROOT);
+            if (lowerArchive.endsWith(".pchtxt"))
+                throw new IOException("PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead.");
+            if (!lowerArchive.endsWith(".zip"))
                 throw new IOException("Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.");
             if (!unpacked.mkdirs()) throw new IOException("Could not create temporary folder.");
             long total = 0;
@@ -2188,9 +2191,10 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             if (notes != null) for (File note : notes)
                 if (note.isFile() && note.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".txt"))
                     copyZipTree(note, new File(stage, note.getName()));
-            new File(mods, name + ".link").delete();
+            String baseName = name;
+            for (int suffix = 2; new File(mods, name).exists() || new File(mods, name + ".link").exists(); suffix++)
+                name = baseName + " (" + suffix + ")";
             File dst = new File(mods, name);
-            deleteTree(dst);
             if (!stage.renameTo(dst)) throw new IOException("Could not move the imported mod into place.");
             stage = null;
             nativeModImportDone("1|" + name);
