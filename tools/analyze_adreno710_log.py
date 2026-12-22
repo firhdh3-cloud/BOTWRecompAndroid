@@ -29,6 +29,14 @@ HITCH_RE = re.compile(
     rf"\(of which GPU waits {FLOAT}\) \+ present {FLOAT} \+ other {FLOAT}; "
     r"(\d+) draws, (\d+) submits, compiles (\d+) pending"
 )
+CMD_TOTAL_RE = re.compile(
+    rf"\[cmdhist\] (\d+) lists, (\d+) frames: (\d+) records {FLOAT} KB a frame "
+    rf"\({FLOAT} KB of it copied data, header (\d+) bytes\)"
+)
+CMD_OP_RE = re.compile(
+    rf"\[cmdhist\]\s+(\S+)\s+(\d+) a frame,\s+{FLOAT} KB a frame "
+    rf"\(data {FLOAT} KB\), largest (\d+) bytes"
+)
 
 
 def mean(rows, index):
@@ -41,7 +49,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches = [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -65,6 +73,14 @@ def analyze(text: str) -> str:
         if m:
             hitches.append(tuple(float(m.group(i)) for i in range(2, 7)) +
                            tuple(int(m.group(i)) for i in range(7, 10)))
+        m = CMD_TOTAL_RE.search(line)
+        if m:
+            cmdhist.append((int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                            float(m.group(4)), float(m.group(5)), int(m.group(6))))
+        m = CMD_OP_RE.search(line)
+        if m:
+            cmdops.append((m.group(1), int(m.group(2)), float(m.group(3)),
+                           float(m.group(4)), int(m.group(5))))
 
     out = ["Adreno 710 runtime diagnostic summary"]
     if pace:
@@ -130,7 +146,20 @@ def analyze(text: str) -> str:
     else:
         out.append("Hitch breakdown: none ([hitch] lines absent).")
 
-    if not (pace or texture or power or gpu or hitches):
+    if cmdhist:
+        last = cmdhist[-1]
+        out.append(f"Command-list histogram: {last[0]} lists over {last[1]} frames; "
+                   f"{last[2]} records/frame, {last[3]:.1f} KB/frame total, "
+                   f"{last[4]:.1f} KB/frame copied payload, {last[5]}-byte header")
+        if cmdops:
+            out.append("  largest command categories by copied bytes:")
+            for op, count, total_kb, data_kb, largest in cmdops[-16:]:
+                out.append(f"    {op}: {count}/frame, {total_kb:.1f} KB/frame "
+                           f"({data_kb:.1f} KB payload), largest {largest} bytes")
+    else:
+        out.append("Command-list histogram: none ([cmdhist] lines absent).")
+
+    if not (pace or texture or power or gpu or hitches or cmdhist):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
