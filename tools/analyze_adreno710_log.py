@@ -87,11 +87,20 @@ def analyze(text: str) -> str:
         out.append(f"Frame samples: {len(pace)}")
         out.append("  average period/busy/exec/texture-check: " +
                    "/".join(fmt(mean(pace, i), " ms") for i in range(4)))
-        if len(pace[0]) >= 11:
+        # Older or partially captured [pace] records may omit the extended thread/GPU
+        # fields. Aggregate the extended samples independently instead of letting the
+        # first short record hide valid measurements later in the same log.
+        extended_pace = [row for row in pace if len(row) >= 11]
+        if extended_pace:
+            def extended_mean(index):
+                values = [row[index] for row in extended_pace]
+                return statistics.fmean(values) if values else None
+
             out.append("  average game/render/GPU: " +
-                       "/".join(fmt(mean(pace, i), " ms") for i in (7, 8, 9)))
+                       "/".join(fmt(extended_mean(i), " ms") for i in (7, 8, 9)))
             avg_period, avg_gpu, avg_game, avg_render, avg_exec = (
-                mean(pace, 0), mean(pace, 9), mean(pace, 7), mean(pace, 8), mean(pace, 3)
+                extended_mean(0), extended_mean(9), extended_mean(7),
+                extended_mean(8), extended_mean(3)
             )
             if avg_period and avg_exec is not None and avg_exec >= avg_period * 0.70:
                 out.append("  signal: Vulkan command-list execution/translation is near the frame budget; inspect opcode mix, submits, and render-thread waits.")
