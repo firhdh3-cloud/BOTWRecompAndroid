@@ -69,6 +69,42 @@ int g_screen_h_px = 0;
 
 static void push(const QEvent &e) {
     pthread_mutex_lock(&q_lock);
+    // Keep only the newest adjacent pointer/axis sample. Never cross a button,
+    // key, text or other event: their ordering is part of the input semantics.
+    if (!q_events.empty()) {
+        QEvent &last = q_events.back();
+        if (e.kind == QEvent::MOUSE_POS && last.kind == QEvent::MOUSE_POS && last.touch == e.touch) {
+            last = e;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+        if (e.kind == QEvent::ANALOG && last.kind == QEvent::ANALOG && last.key == e.key) {
+            last = e;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+        if (e.kind == QEvent::WHEEL && last.kind == QEvent::WHEEL) {
+            last.x += e.x;
+            last.y += e.y;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+    }
+    // A stuck/very busy input source must not leave seconds of stale pointer or
+    // stick samples queued behind newer input. Under pressure, discard only the
+    // oldest coalescible sample; never discard keys, buttons or text.
+    constexpr size_t QEVENT_SOFT_LIMIT = 4096;
+    if (q_events.size() >= QEVENT_SOFT_LIMIT &&
+        (e.kind == QEvent::MOUSE_POS || e.kind == QEvent::ANALOG || e.kind == QEvent::WHEEL)) {
+        auto stale = q_events.begin();
+        while (stale != q_events.end() && stale->kind != QEvent::MOUSE_POS &&
+               stale->kind != QEvent::ANALOG && stale->kind != QEvent::WHEEL) ++stale;
+        if (stale == q_events.end()) {
+            pthread_mutex_unlock(&q_lock);
+            return;  // preserve the ordered key/button/text backlog
+        }
+        q_events.erase(stale);
+    }
     q_events.push_back(e);
     pthread_mutex_unlock(&q_lock);
 }
@@ -502,8 +538,11 @@ static void init(void) {
 }
 
 static void drain_events(ImGuiIO &io) {
+    // Keep two reusable buffers: swapping a freshly constructed local vector used to
+    // discard q_events' capacity every frame, forcing allocations on the next input burst.
+    // This render-thread buffer retains the previous frame's capacity across swaps.
+    static std::vector<QEvent> ev;
     pthread_mutex_lock(&q_lock);
-    std::vector<QEvent> ev;
     ev.swap(q_events);
     pthread_mutex_unlock(&q_lock);
     for (const QEvent &q : ev) {
@@ -528,6 +567,7 @@ static void drain_events(ImGuiIO &io) {
         case QEvent::TEXT: io.AddInputCharactersUTF8(q.text); break;
         }
     }
+    ev.clear();  // retain capacity for the next render frame
 }
 
 // Section header in the big font (Android: the Sheikah look's heading).
@@ -1014,9 +1054,10 @@ static void tab_display(void) {
     opt_toggle("Native game code (experimental)", &g_settings.native_code, false,
                "Runs the game's own code directly on the phone's CPU instead of the game code built at setup: no build "
                "needed. An experiment - report what goes wrong. Applies the next time the game starts.");
-    opt_toggle("Pipeline prewarming (experimental)", &g_settings.pipe_prewarm, false,
-               "Records graphics pipelines used in the world and builds them on background workers while a save loads, so "
-               "fewer draws wait or skip on first entry. Off by default. Applies the next time a save loads.");
+    opt_toggle("Pipeline prewarming", &g_settings.pipe_prewarm, false,
+               "Learns graphics pipelines as you play and builds recorded ones on background workers during loading, then "
+               "continues gradually in the background while you play. Enabled by default to reduce first-use shader "
+               "stutter. Turn it off only if background compilation causes problems. Applies the next time a save loads.");
     opt_toggle("Switch-style core turns (experimental)", &g_settings.core_turns, false,
                "The game's threads that share a CPU core take turns, as on the Switch, on cores 0 to 2 instead of only "
                "core 0. Try it if the game freezes after a few minutes, mostly in fights with many effects (#401). An "
