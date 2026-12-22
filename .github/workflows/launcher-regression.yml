@@ -19,6 +19,7 @@ on:
       - 'runtime/platform/thread_name.h'
       - 'runtime/hle/vi.c'
       - 'runtime/kernel.c'
+      - 'tools/test_kernel_thread_names.py'
       - 'runtime/kernel.h'
       - 'runtime/services/audio.c'
       - 'tools/test_thread_name.c'
@@ -61,6 +62,8 @@ jobs:
         run: cc -std=c11 -Wall -Wextra -Werror tools/test_thread_name.c -o /tmp/test_thread_name && /tmp/test_thread_name
       - name: Validate targeted kernel synchronization wakeups
         run: python3 tools/test_kernel_sync_wakeup.py
+      - name: Validate kernel thread names for profiling
+        run: python3 tools/test_kernel_thread_names.py
       - name: Validate complete Arabic launcher localization
         run: python tools/test_i18n_ar.py
       - name: Validate Android mod import safety and formats
