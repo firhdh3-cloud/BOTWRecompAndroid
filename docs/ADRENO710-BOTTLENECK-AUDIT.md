@@ -8,7 +8,7 @@ Scope: Android runtime, Vulkan backend, frame pacing, shader compilation, guest 
 
 The source contains several credible performance limits, but the repository does not contain an on-device Adreno 710 capture for the current build. Therefore no single root cause can honestly be called proven for the user's phone yet. The most important candidates, in priority order, are:
 
-1. **CPU-side guest execution and Vulkan command translation.** The guest game, a dedicated Maxwell shader translator, the Vulkan render thread, and shader compiler workers all compete for a mid-range mobile CPU. The translator is intentionally single-threaded because its translation state is not re-entrant. The source documents historical area-entry translation spikes of up to about 90 ms per frame; that is a cold/scene-entry observation, not a steady-state Adreno 710 measurement.
+1. **CPU-side guest execution and Vulkan command translation.** The generated guest library normally uses `-O2`, but build-time generated C files with a function above 15,000 labels are forced to `-O0`; if such a function is hot, it can be costly on a mid-range CPU. The guest game, a dedicated Maxwell shader translator, the Vulkan render thread, and shader compiler workers all compete for a mid-range mobile CPU. The translator is intentionally single-threaded because its translation state is not re-entrant. The source documents historical area-entry translation spikes of up to about 90 ms per frame; that is a cold/scene-entry observation, not a steady-state Adreno 710 measurement.
 2. **Per-draw constant-buffer copying.** The normal fallback copies guest constant-buffer ranges into transient Vulkan memory and caches repeated ranges only within a submission. The opt-in `LARECOMP_UBO_DIRECT=1` path can bind eligible buffers directly when the guest heap is placed in GPU memory and update-marked ranges are excluded. Existing notes report about 8,000 copies / roughly 3 ms per 60-FPS frame in a BOTW 1.8.2 test on a different Adreno device. This is a high-value Adreno 710 experiment, not yet a safe default change.
 3. **CPU/GPU serialization and fence waits.** The asynchronous render queue defaults to one frame ahead, but game synchronization and guest fence waits can still prevent full overlap. The renderer uses a separate GPU-progress waiter on Turnip, avoiding a blocking timeline query on the render thread, but this does not remove all guest-visible GPU waits.
 4. **GPU workload / bandwidth.** BOTW's deferred G-buffer, shadow, upscale and final composition passes can be expensive. Historical Adreno 8xx measurements show thousands of draws and significant G-buffer work. Those values must not be transferred to Adreno 710 as if measured there.
@@ -42,7 +42,7 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** use the presentation-stage benchmark to determine whether slot wait, acquire, submit, or actual presentation is stretching frames. Do not force MAILBOX without target-device visual and pacing validation.
 
-### B. Vulkan submission and GPU completion
+### C. Vulkan submission and GPU completion
 
 - Android uses up to 16 submission slots; non-Android uses 8.
 - Turnip, Mali, and low-RAM devices default to a dedicated GPU-progress waiter. It waits on per-submission fences, so the render thread can read cached completion state without repeatedly querying an emulated/blocking timeline.
@@ -51,7 +51,7 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** increasing queue depth is not a free fix; it can add input-to-display latency and may not help if a guest fence or per-frame dependency serializes the workload.
 
-### C. Guest heap placement, constant buffers and draw submission CPU cost
+### D. Guest heap placement, constant buffers and draw submission CPU cost
 
 - The default constant-buffer path copies guest ranges to transient Vulkan memory. Repeated identical ranges can share a copy within the current submission.
 - Automatic placed-heap policy is conservative on Adreno 6xx/7xx: it requires more than 8 GB of total RAM. On an 8-GB device such as the target Motorola, the normal automatic choice is therefore copy mode. This guard exists because placing the full BOTW heap can leave insufficient device memory for driver pipelines on 8-GB phones; a previous Adreno 640 report saw out-of-device-memory failures with the placed heap.
@@ -61,7 +61,7 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** the first check is the startup log: confirm whether the heap is placed or copy mode and whether the constant-buffer window is active. Do not force placed-heap mode merely to enable direct UBO binding; memory stability and glyph correctness take priority until a controlled A/B run proves otherwise.
 
-### D. Android guest-memory write tracking
+### E. Android guest-memory write tracking
 
 - In copy mode, the Android host layer uses page write tracking because copying every guest vertex/index page every frame was measured in the source comments at roughly 90 MB and 7 ms of render-thread work.
 - The tracking marks guest pages read-only; the first write faults, records the page as dirty and reopens a run of nearby pages with `mprotect`. This reduces repeated bulk copies but introduces signal-handler, atomic-spin-lock and memory-protection work on first writes.
@@ -70,7 +70,7 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** if CPU profiling shows time in the fault handler / `mprotect`, or the runtime reports many write-tracking faults, this path needs attention. Disabling write tracking blindly is not a fix: it can restore the much larger per-frame copy cost.
 
-### D. Shader translation and pipeline compilation
+### F. Shader translation and pipeline compilation
 
 - Maxwell translation is serialized through one dedicated translator because its internal translation state is not re-entrant.
 - SPIR-V disk caching avoids repeating GLSL compilation for known shaders; the Vulkan pipeline cache covers the later driver compilation stage.
@@ -80,7 +80,7 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** test both a cold run and a warmed repeat. If only the cold run stutters, prioritize cache/prewarm behavior. If warm runs remain slow, worker count is unlikely to be the whole cause.
 
-### E. Textures, memory and uploads
+### G. Textures, memory and uploads
 
 - BC texture CPU decoding is only relevant on drivers where BC textures are unavailable/disabled. Adreno's supported BC path should avoid this decode path when the driver reports BC support.
 - Texture upload/decode time, upload bytes, guest file reads and pipeline waits are already tracked by the benchmark counters.
@@ -89,7 +89,7 @@ The source contains several credible performance limits, but the repository does
 
 **Interpretation:** inspect the startup log's RAM-saving line and Vulkan capability line. Do not assume the profile is active merely because the phone has limited free memory.
 
-### F. Guest CPU and job scheduling
+### H. Guest CPU and job scheduling
 
 - Guest code executes on host threads; indirect dispatch has a per-thread cache, while guest HLE calls and kernel synchronization cross into runtime code.
 - Core 0 has a Switch-style cooperative turn mechanism to preserve guest scheduling semantics. Optional core-turn settings can extend this to other cores, but they are not enabled by default.
