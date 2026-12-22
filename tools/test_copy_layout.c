@@ -17,6 +17,9 @@ int main(void) {
         unsigned in = (i < 4) || (i >= 8 && i < 12) || (i >= 24 && i < 28) || (i >= 32 && i < 36);
         if (!in && guest[i] != 0xA5) return 3;
     }
-    puts("test_copy_layout: guest strides and padding preserved");
+    if (readback_layout(UINT64_MAX, 2, 1).size != 0) return 4;
+    if (readback_layout(UINT64_MAX / 2 + 1, 1, 2).size != 0) return 5;
+    if (readback_layout(4, 2, 2).size != 16) return 6;
+    puts("test_copy_layout: guest strides, padding, and overflow guards passed");
     return 0;
 }
