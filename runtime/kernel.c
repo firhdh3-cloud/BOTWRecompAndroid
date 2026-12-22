@@ -9,6 +9,7 @@
 
 #include "hle.h"
 #include "kernel.h"
+#include "platform/thread_name.h"
 
 // ------------------------------------------------------------------ results
 #undef R_OK
@@ -768,6 +769,7 @@ static bool thread_where(KThread *h, uint64_t *pc, uint64_t *lr, uint64_t *frame
 
 static void *thread_main(void *arg) {
     KThread *t = arg;
+    plat_set_thread_name("hos-thread");
     t_cur = t;
 #ifdef __ANDROID__
     plat_thread_unpin();  // (not the presenting thread's fast cores: platform.h)
