@@ -17,4 +17,5 @@ upload = exec_c[exec_c.index("copy_buffer_to_texture(uint64_t src"):exec_c.index
 assert "if (b->bc_vf)" in upload and "vk_bc_decode_copy(" in upload
 readback = exec_c[exec_c.index("copy_texture_to_buffer(const TexRefRec"):exec_c.index("static void copy_texture(", exec_c.index("copy_texture_to_buffer(const TexRefRec"))]
 assert "if (b->bc_vf || b->astc_bw)" in readback
+assert 'f%#x)\\\\n",' not in readback
 print("PASS: BC uploads decode into backend layout; compressed readback is guarded")
