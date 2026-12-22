@@ -20,7 +20,13 @@ int main(void) {
     if (readback_layout(UINT64_MAX, 2, 1).size != 0) return 4;
     if (readback_layout(UINT64_MAX / 2 + 1, 1, 2).size != 0) return 5;
     if (readback_layout(4, 2, 2).size != 16) return 6;
-    if (copy_slice_count(2, 3, 8) != 3) return 7;
+    uint64_t guest_span = 0;
+    if (!readback_guest_span(4, 2, 2, 8, 24, &guest_span) || guest_span != 36) return 7;
+    if (readback_guest_span(4, 2, 2, 3, 24, &guest_span)) return 8;
+    if (readback_guest_span(4, 2, 2, 8, 11, &guest_span)) return 9;
+    if (readback_guest_span(UINT64_MAX, 2, 1, UINT64_MAX, 0, &guest_span)) return 10;
+    if (readback_guest_span(4, 1, 2, 4, UINT64_MAX, &guest_span)) return 11;
+    if (copy_slice_count(2, 3, 8) != 3) return 12;
     if (copy_slice_count(7, 3, 8) != 1) return 8;
     if (copy_slice_count(8, 1, 8) != 0) return 9;
     if (copy_slice_count(-1, 1, 8) != 0) return 10;
