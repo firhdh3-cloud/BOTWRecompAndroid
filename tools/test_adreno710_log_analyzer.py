@@ -42,6 +42,7 @@ class AnalyzerTests(unittest.TestCase):
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Frame pacing trace windows: 1; 100 frames, late-only 24, work-over 8", result)
+        self.assertIn("forced-30 frames 0", result)
         self.assertIn("weighted period/blocked/game/render: 20.00 ms/3.00 ms/7.00 ms/8.00 ms", result)
         self.assertIn("more single-step frames were late despite low measured work", result)
 
