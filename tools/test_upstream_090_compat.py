@@ -30,9 +30,27 @@ for token in ("touch_lock_toggle", "touch_run_toggle", "touch_auto_run",
 assert "vk_scene_frame() + 4 < renderer_present_count()" in scale
 assert "fmax(floor_" in scale
 
-# PR #817-#819: avoid unnecessary feedback copies and bound driver-build waits.
+# PR #817: Turnip feedback copies remain opt-in.
 assert "snap_large = e && atoi(e) != 0;" in vk, "Turnip feedback copies must stay opt-in"
+
+# PR #818: guard every global-arena write-back against CPU/GPU races and slot reuse.
+for token in (
+    "_Alignas(8) uint8_t now[256]",
+    "VkSpan sp = vk_transient(b - s0, 256)",
+    "pthread_mutex_lock(&gc_lock);",
+    "!ga_res[i].stored",
+    "if (at != ~0ull && ga_nres <= slot) ga_nres = slot + 1;",
+    "memcpy(ga_ptr + n->off, shadow, len);",
+    "gc_back[q].shadow = shadow + at_n + d;",
+    "if (r[i].store) gres_get(r[i].lo, r[i].hi, true)",
+):
+    assert token in vk, f"Missing global-memory race guard: {token}"
+
+# PR #819 plus Adreno-specific guard: never wait for a cold Adreno 7xx compile
+# inside the render thread; cap the first-use wait and use helper builds.
 assert "build_wait_max_ns" in vk and "inline_builds_ok" in vk
+assert "vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000" in vk
+assert "(!adreno_7xx &&" in vk
 assert "stuck_shader(pr->code[1])" in (root / "runtime/nvn/vulkan/pipeline_prewarm.inc").read_text(encoding="utf-8")
 
 # Arabic launcher strings must exist for the 0.9.0 UI features.
