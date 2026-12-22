@@ -14,6 +14,8 @@ required_java = (
     "private void extractTarMod(InputStream source, File destination, boolean gzip)",
     "private static byte[] readTarMetadata(InputStream in, long size)",
     "private static String paxValue(byte[] data, String wanted)",
+    "if (nextPaxPath != null) paxPath = nextPaxPath",
+    "if (nextPaxSize != null) paxSizeText = nextPaxSize",
     "if (type == 'L')",
     "if (type == 'x')",
     "if (type == 'g')",
