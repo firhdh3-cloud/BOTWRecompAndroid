@@ -59,3 +59,8 @@ Before comparing builds, follow [`docs/ADRENO710-ON-DEVICE-MEASUREMENT.md`](ADRE
 
 Open the failed step and copy the first actual compiler or Gradle error (not only the final
 "process completed with exit code 1" line). A failed build does not produce a usable APK.
+
+
+## Build request record
+
+A standard `standardDebug` APK build was requested from GitHub Actions on this branch. The workflow is configured to run on pushes to `contrib/adreno710-launcher-arabic-only`; this record intentionally triggers that branch-only build. FFmpeg remains disabled for the faster standard build.
