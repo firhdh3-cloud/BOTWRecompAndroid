@@ -1,0 +1,31 @@
+name: Launcher regression checks
+on:
+  push:
+    branches:
+      - contrib/adreno710-launcher-arabic-only
+    paths:
+      - 'runtime/ui/**'
+      - 'runtime/bnp_7z.c'
+      - 'android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java'
+      - 'tools/test_i18n_ar.py'
+      - 'tools/test_mod_zip_import.py'
+      - '.github/workflows/launcher-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  launcher-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+        with:
+          ref: contrib/adreno710-launcher-arabic-only
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate complete Arabic launcher localization
+        run: python tools/test_i18n_ar.py
+      - name: Validate Android mod import safety and formats
+        run: python tools/test_mod_zip_import.py
