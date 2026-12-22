@@ -11686,7 +11686,7 @@ static void copy_texture_to_buffer(const TexRefRec *src, uint64_t dst, uint64_t 
     ReadbackLayout rl = readback_layout(packed_row, hb, nz);
     uint64_t readback_size = rl.size;
     if (!readback_size) {
-        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing layout\\n");
+        LOG("[vk] texture -> buffer readback skipped: invalid or overflowing layout\n");
         return;
     }
     float tsx, tsy;
