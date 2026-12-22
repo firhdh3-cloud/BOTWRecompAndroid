@@ -10,6 +10,10 @@ gpu_floor = (root / "runtime/nvn/vulkan/gpu_floor.c").read_text(encoding="utf-8"
 menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
 
 checks = {
+
+    "low-RAM devices automatically skip the expensive shadow-map pass": 
+        "bool low_ram_shadow_skip = vk_low_ram() && env < 0;" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
+        and "|| low_ram_shadow_skip) && AB(\"shadow\") != 1" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "Android defaults to a fixed 30 fps target":
         ".fps_mode = 1," in settings,
     "Android defaults to dynamic internal resolution":
