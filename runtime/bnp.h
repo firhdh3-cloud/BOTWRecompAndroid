@@ -35,6 +35,9 @@ extern void (*bnp_log)(const char *line);
 // when it isn't a .bnp, is made for the Wii U, or can't be unpacked (what was unpacked is removed).
 bool bnp_unpack(const char *bnp_path, const char *mod_dir, char *why, size_t why_size);
 
+// Extract a plain 7z archive of a Switch mod (not a BCML .bnp) into a new folder.
+bool bnp_7z_extract(const char *archive, const char *dest, char *why, size_t why_size);
+
 // mod_dir holds an unpacked .bnp (bnp/info.json)
 bool bnp_is_mod(const char *mod_dir);
 
