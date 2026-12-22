@@ -60,6 +60,13 @@ jobs:
           export PYTHON=python3
           bash android/deps/build_deps.sh
 
+      - name: Build on-device game-code generation dependencies
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          export ANDROID_NDK_LINUX="$ANDROID_NDK"
+          export PATH="$ANDROID_HOME/cmake/3.30.4/bin:$PATH"
+          bash android/deps/build_gen_deps.sh
+
       - name: Build optional FFmpeg libraries
         if: inputs.include_ffmpeg
         run: |
