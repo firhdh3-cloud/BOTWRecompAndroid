@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - contrib/adreno710-launcher-arabic-only
+      - performance/adreno-710-current
     paths:
       - 'runtime/ui/**'
       - 'runtime/bnp_7z.c'
@@ -64,7 +65,7 @@ jobs:
       - name: Checkout selected branch
         uses: actions/checkout@v4
         with:
-          ref: contrib/adreno710-launcher-arabic-only
+          ref: ${{ github.ref }}
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
