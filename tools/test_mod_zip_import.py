@@ -12,6 +12,12 @@ ui_header = (root / "runtime/bnp.h").read_text()
 required_java = (
     "private void importModArchiveFile(Uri uri)",
     "private void extractTarMod(InputStream source, File destination, boolean gzip)",
+    "private static byte[] readTarMetadata(InputStream in, long size)",
+    "private static String paxValue(byte[] data, String wanted)",
+    "if (type == 'L')",
+    "if (type == 'x')",
+    "if (type == 'g')",
+    "size > (1L << 20)",
     "new java.util.zip.GZIPInputStream(source, 65536)",
     "lowerArchive.endsWith(\".tar.gz\")",
     "lowerArchive.endsWith(\".tgz\")",
@@ -46,4 +52,4 @@ assert "(1ULL << 30) - total_size" in seven
 assert "استيراد تعديل مضغوط" in ar
 assert "بي سي إتش تي إكس تي" in ar
 assert "bnp_7z_extract" in seven
-print("Android mod import checks: ZIP, 7z, TAR and TAR.GZ detection, traversal protection, 1 GB and entry-count limits, Switch folder discovery, duplicate preservation, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
+print("Android mod import checks: ZIP, 7z, TAR/TAR.GZ, GNU long names, PAX local path/size metadata, metadata bounds, traversal protection, 1 GB and entry-count limits, Switch folder discovery, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
