@@ -80,5 +80,6 @@ assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi'
 assert "for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar" in ui_source, "Arabic presentation-form glyphs are not included in the font atlas"
 assert "stbtt_FindGlyphIndex(&info, 0xFE8D) != 0" in ui_source, "Arabic font fallback lacks a presentation-form glyph probe"
 assert "if (!strcmp(t->code, \"ar\")) value = arabic_shape_bidi(value.c_str())" in ui_source, "Arabic text is not shaped on demand"
+assert "Also shape dynamic Arabic messages" in ui_source, "Dynamic Arabic messages outside translation tables are not shaped"
 
 print(f"Arabic launcher translations: {len(arabic)} entries; {len(arabic_resources)} Android resources; keys and placeholders valid.")
