@@ -62,6 +62,10 @@ vk_exec = (root / "runtime/nvn/vulkan/exec.c").read_text()
 assert 'vk_adreno_7xx(g_vk.props.deviceName)' in vk_exec
 assert 'vk_backend_adreno_number(g_vk.props.deviceName)' in vk_exec
 assert 'if (adreno_model == 710 && n > 1) n = 1;' in vk_exec
+assert 'vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000' in vk_exec
+assert 'v = e ? atoi(e) != 0 : (!build_wait_max_ns() || (!adreno_7xx &&' in vk_exec
+assert 'else if (!build_helper_start(build_pipeline, pp)) run_job_ex(build_pipeline, pp, true);' in vk_exec
+assert 'skipping draw instead of hanging' in vk_exec
 assert 'else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;' in vk_exec
 assert 'env_int_cached(&shader_workers_env, "LARECOMP_SHADER_WORKERS", n)' in vk_exec
 
