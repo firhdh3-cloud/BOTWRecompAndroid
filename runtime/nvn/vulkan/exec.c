@@ -6473,6 +6473,9 @@ static void panefix_log(const char *why, const float *f) {
         (unsigned long long)g_cur_fs_hash, why, f[19], f[132], f[133], f[44], f[45], framepace_in_menu(), widescreen_in_menu());
 }
 
+// Non-NULL only while building the driver constant buffer for an indirect compute dispatch.
+static VkDescriptorBufferInfo *cs_drv_out;
+
 static VkDescriptorBufferInfo cbuf_info(int stage, ShaderInfo *si, int k, uint32_t gx, uint32_t gy, uint32_t gz) {
     static const uint8_t zeros[0x10000];
     if (k == 0) {
@@ -6496,6 +6499,8 @@ static VkDescriptorBufferInfo cbuf_info(int stage, ShaderInfo *si, int k, uint32
         }
         uint64_t size = si->cbuf_size[0] > sizeof drv ? sizeof drv : (si->cbuf_size[0] ? si->cbuf_size[0] : 256);
         if (size < 0x500 && stage == 5) size = 0x500;
+        if (stage == 5 && cs_drv_out)
+            return *cs_drv_out = ubo_span(vk_transient_copy(drv, size, 256), size);
         return ubo_span(copy_dedupe(stage == 5 ? DEDUPE_DRV_C : stage == 1 ? DEDUPE_DRV_F : DEDUPE_DRV_V, drv, size, 256), size);
     }
     if (k == 1) {  // compiler constants stored after the shader code
@@ -7137,7 +7142,7 @@ static bool gmem_import(uint64_t size) {
                                            .handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT};
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .pNext = &eb, .size = size,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
-                                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+                                      VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT};
     VkBuffer buf;
     if (vkCreateBuffer(g_vk.dev, &bi, NULL, &buf) != VK_SUCCESS) { vkFreeMemory(g_vk.dev, mem, NULL); return false; }
     // Importing the guest heap is optional. If the driver rejects the bind,
@@ -7254,7 +7259,7 @@ bool vk_heap_place(uint64_t size) {
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .pNext = memfd ? &ebi : NULL, .size = size,
                              .usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                                       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
-                                      VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};  // (ubo_direct)
+                                      VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT};  // (ubo_direct, indirect dispatches)
     VkPhysicalDeviceMemoryProperties mp;
     vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &mp);
     // The exported file's kind: opaque first, a dma-buf where the opaque one takes no host-visible coherent memory (the
@@ -10041,9 +10046,33 @@ static void warm_report(const char *where) {
 }
 #endif
 
-static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
+// indirect is the guest address of the three dispatch group counts (NVN DispatchComputeIndirect).
+static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz, uint64_t indirect) {
     snap_reason = "compute"; snapshots_invalidate(NULL);
-    if (!st.program || !gx || !gy || !gz) return;
+    if (indirect) {
+#ifdef __ANDROID__
+        if (!gmem_buf && !gcopy_mode) gmem_info();
+#else
+        if (!gmem_buf) gmem_info();
+#endif
+        bool aligned = (indirect & 3) == 0;
+        bool gpu = aligned && gmem_buf && indirect >= HEAP_BASE &&
+                   indirect - HEAP_BASE <= gmem_size && gmem_size - (indirect - HEAP_BASE) >= 12;
+#ifdef __ANDROID__
+        gpu = gpu && !gcopy_mode;
+#endif
+        if (!gpu) {
+            uint64_t heap_size = kernel_heap_size();
+            if (!aligned || indirect < HEAP_BASE || indirect - HEAP_BASE > heap_size ||
+                heap_size - (indirect - HEAP_BASE) < 12) return;
+            uint32_t groups[3];
+            memcpy(groups, (const void *)(uintptr_t)indirect, sizeof groups);
+            dispatch_compute(groups[0], groups[1], groups[2], 0);
+            return;
+        }
+        gx = gy = gz = 0;
+    }
+    if (!st.program || (!indirect && (!gx || !gy || !gz))) return;
     {   extern uint64_t nvn_watch_texaddr(void);
         uint64_t wa = nvn_watch_texaddr();
         for (int i = 0; wa && i < 16; i++)
@@ -10109,7 +10138,7 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     vk_bc_shadows_resolve(NULL, NULL, NULL, 0);  // (BC textures drawn into: decoded before anything outside a pass reads them)
 #endif
     VkCommandBuffer cb = vk_cmd();
-    bool chained = dchain && cb == dchain_cb && dchain_ok();
+    bool chained = !indirect && dchain && cb == dchain_cb && dchain_ok();
     bool owe_after = chained && dchain_after;
     if (chained) stat_dchained++;
     else vk_full_barrier(cb);
@@ -10137,10 +10166,19 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     }
 #endif
     if (cp->si->uses_gmem_map && !cs_snapped && !gcopied) gfast_prepare(cb);
+    VkDescriptorBufferInfo drv = {0};
+    cs_drv_out = indirect ? &drv : NULL;
     VkDescriptorSet ds = stage_set(&cp->p, cp->p.set_layout[0], 0, 5, cp->si, NULL, NULL, gx, gy, gz, NULL, NULL, NULL);
+    cs_drv_out = NULL;
+    if (indirect && drv.buffer) {
+        VkBufferCopy bc = {indirect - HEAP_BASE, drv.offset + 0x200, 12};
+        vkCmdCopyBuffer(cb, gmem_buf, drv.buffer, 1, &bc);
+        vk_full_barrier(cb);
+    }
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->pipe);
     vkCmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE, cp->p.layout, 0, 1, &ds, 0, NULL);
-    vkCmdDispatch(cb, gx, gy, gz);
+    if (indirect) vkCmdDispatchIndirect(cb, gmem_buf, indirect - HEAP_BASE);
+    else vkCmdDispatch(cb, gx, gy, gz);
 #ifdef __ANDROID__
     if (cs_snapped) {
         cs_snap_finish(cb, cp->si->uses_gmem_store);
@@ -10173,7 +10211,7 @@ static void dispatch_compute(uint32_t gx, uint32_t gy, uint32_t gz) {
     if (cp->si->uses_gmem_store) vc_mark_sbufs(5), note_gmem_store(5);
     stat_dispatches++;
 #ifdef __ANDROID__
-    dchain = !gfast_n && vk_cmd() == cb && dchain_ok();
+    dchain = !indirect && !gfast_n && vk_cmd() == cb && dchain_ok();
 #endif
     dchain_cb = cb;
 }
@@ -12778,7 +12816,8 @@ static void exec_list(uint64_t handle, int depth) {
                 clear(-1, 0, NULL, 0, r->x[0] != 0, r->f[0], has_stencil && r->x[2] != 0, (uint32_t)r->x[1], (uint32_t)r->x[2]);
             }
             break;
-        case CMD_DISPATCH: dispatch_compute((uint32_t)r->x[0], (uint32_t)r->x[1], (uint32_t)r->x[2]); break;
+        case CMD_DISPATCH: dispatch_compute((uint32_t)r->x[0], (uint32_t)r->x[1], (uint32_t)r->x[2], 0); break;
+        case CMD_DISPATCH_INDIRECT: dispatch_compute(0, 0, 0, r->x[0]); break;
         case CMD_DRAW_ARRAYS: frame_draws++; draw(r, false); split_long_pass(); break;
         case CMD_DRAW_ELEMENTS: frame_draws++; draw(r, true); split_long_pass(); break;
         case CMD_UPDATE_UNIFORM_BUFFER: {
