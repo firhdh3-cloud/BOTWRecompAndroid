@@ -22,6 +22,15 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("GPU time is near the frame budget", result)
         self.assertIn("render-thread work is near the frame budget", result)
 
+
+    def test_flags_vulkan_translation_pressure(self):
+        log = (
+            "[pace] period 33.33 blocked 1.00 busy 29.00 ms exec 25.00 tex 2.00 "
+            "interval 1 slow 1 game 8.00 render 26.00 gpu 12.00 ab 0\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Vulkan command-list execution/translation is near the frame budget", result)
+
     def test_parses_texture_decode_categories(self):
         log = (
             "[texture-trace] window 2.00s frame 120 kind bc-cpu levels 4 "
@@ -53,6 +62,8 @@ class AnalyzerTests(unittest.TestCase):
         result = ANALYZER.analyze(log)
         self.assertIn("Slow-frame hitch samples: 1", result)
         self.assertIn("average total/backend/GPU-wait/present/other 75.00 ms/40.00 ms/22.00 ms/5.00 ms/30.00 ms", result)
+        self.assertIn("GPU waits are a substantial share", result)
+        self.assertIn("shader compiles were pending", result)
 
     def test_missing_diagnostics_is_explicit(self):
         result = ANALYZER.analyze("ordinary startup text only\n")
