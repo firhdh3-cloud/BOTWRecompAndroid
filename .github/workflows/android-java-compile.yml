@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-java-compile-${{ github.ref }}-${{ github.sha }}
+  group: android-java-compile-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
