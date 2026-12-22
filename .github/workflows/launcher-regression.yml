@@ -13,6 +13,8 @@ on:
       - 'runtime/settings.c'
       - 'runtime/settings.h'
       - 'runtime/nvn/output_scale.c'
+      - 'runtime/nvn/cmdbuf.c'
+      - 'tools/test_command_snapshot.py'
       - 'runtime/nvn/vulkan/**'
       - 'runtime/nvn/maxwell/**'
       - 'tools/test_cb_reach.c'
@@ -56,5 +58,7 @@ jobs:
         run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
       - name: Validate Vulkan readback guest strides and padding
         run: cc -std=c11 -Wall -Wextra -Werror tools/test_copy_layout.c -o /tmp/test_copy_layout && /tmp/test_copy_layout
+      - name: Compile and run NVN command snapshot regressions with scratch reuse off and on
+        run: python tools/test_command_snapshot.py \"$(command -v cc)\" --host
       - name: Compile and run Maxwell CB3 reach regression tests
         run: cc -O2 -Wall -Iruntime/nvn/maxwell runtime/nvn/maxwell/translate.c tools/test_cb_reach.c -o /tmp/test_cb_reach && /tmp/test_cb_reach
