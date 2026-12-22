@@ -36,7 +36,18 @@ fetch() {  # url sha256 file
     [ -f "$S/$3" ] || { curl -fsSL -o "$S/$3.part" "$1" && mv "$S/$3.part" "$S/$3"; }
     (cd "$S" && echo "$2  $3" | sha256sum -c --quiet)
 }
-unpack() { rm -rf "$W/$2" && mkdir -p "$W/$2" && (cd "$S" && tar --force-local -xf "$1" -C "$W/$2" --strip-components 1); }
+unpack() {  # Keep the unpacked source tree (and shaderc's git-synced dependencies) across cached CI runs.
+    local archive="$S/$1" dest="$W/$2" stamp current
+    current=$(sha256sum "$archive" | cut -d ' ' -f 1)
+    stamp="$dest/.source-sha256"
+    if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$current" ]; then
+        return
+    fi
+    rm -rf "$dest"
+    mkdir -p "$dest"
+    (cd "$S" && tar --force-local -xf "$1" -C "$dest" --strip-components 1)
+    printf '%s\\n' "$current" > "$stamp"
+}
 
 fetch https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz \
       7322236cd12090c3eb40b9728be4d49c76f66ad17d04369584d4ecad5cf77c68 SDL3-3.4.16.tar.gz
