@@ -18,11 +18,12 @@ required_java = (
     "total > (1L << 30)",
     "findZipModRoot(unpacked, 0, new int[] {5000})",
     'lowerArchive.endsWith(".pchtxt")',
-    "PCHTXT patch files target Switch executable modules",
+    "ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش",
     "String baseName = name",
     'lowerArchive.endsWith(".7z")',
     "nativeExtractMod7z(archiveFile.getPath(), unpacked.getPath())",
     "تعذر فك ضغط أرشيف 7z",
+    "replaceAll",
 )
 for marker in required_java:
     assert marker in java, f"ZIP importer is missing safety/compatibility guard: {marker}"
@@ -37,4 +38,6 @@ assert "bnp_7z_extract" in ui_header and "bnp_7z_extract(a, d, why, sizeof why)"
 assert "if (++entries > 50000)" in seven
 assert "(1ULL << 30) - total_size" in seven
 assert "Import a ZIP / 7z mod" in ar
+assert "بي سي إتش تي إكس تي" in ar
+assert "bnp_7z_extract" in seven
 print("Android mod import checks: ZIP and 7z detection, traversal protection, 1 GB and entry-count limits, Switch folder discovery, duplicate preservation, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
