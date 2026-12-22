@@ -48,7 +48,7 @@ Settings g_settings = {
     .local_lights = true,
     .light_shafts = true,
     .grass = true,
-    .dyn_min = 50,
+    .dyn_min = 85, // (Adreno 710 target: keep Dynamic at >=918 lines on a 1080-line output)
     .coop_port = 47000,
     .coop_enemyhp = 50,
 #ifdef __ANDROID__
