@@ -84,17 +84,35 @@ jobs:
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleStandardDebug
 
-      - name: Verify APK exists and report size
+      - name: Verify APK package, signature and generate checksums
         shell: bash
         run: |
+          set -euo pipefail
           APK="android/botwrecompandroid/app/build/outputs/apk/standard/debug/app-standard-debug.apk"
           test -s "$APK"
-          ls -lh "$APK"
+          EXPECTED_ID="com.botwrecomp.android"
+          ACTUAL_ID="$(apkanalyzer manifest application-id "$APK")"
+          test "$ACTUAL_ID" = "$EXPECTED_ID"
+          apksigner verify --verbose "$APK"
+          mkdir -p build-reports
+          sha256sum "$APK" > build-reports/SHA256SUMS.txt
+          {
+            echo "applicationId=$ACTUAL_ID"
+            echo "variant=standardDebug"
+            echo "branch=$GITHUB_REF_NAME"
+            echo "commit=$GITHUB_SHA"
+            echo "builtAtUtc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "apkBytes=$(stat -c %s "$APK")"
+          } > build-reports/build-info.txt
+          ls -lh "$APK" build-reports/*
 
-      - name: Upload APK artifact
+      - name: Upload APK and build verification report
         uses: actions/upload-artifact@v4
         with:
           name: BOTWRecompAndroid-Adreno710-standard-debug
-          path: android/botwrecompandroid/app/build/outputs/apk/standard/debug/*.apk
+          path: |
+            android/botwrecompandroid/app/build/outputs/apk/standard/debug/app-standard-debug.apk
+            build-reports/SHA256SUMS.txt
+            build-reports/build-info.txt
           if-no-files-found: error
           retention-days: 14
