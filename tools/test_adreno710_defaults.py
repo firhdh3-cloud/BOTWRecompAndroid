@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+"""Guard the Android Adreno 710 performance-oriented defaults."""
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+settings = (root / "runtime/settings.c").read_text(encoding="utf-8")
+header = (root / "runtime/settings.h").read_text(encoding="utf-8")
+async_vk = (root / "runtime/nvn/vulkan/async.c").read_text(encoding="utf-8")
+menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
+
+checks = {
+    "Android defaults to a fixed 30 fps target":
+        ".fps_mode = 1," in settings,
+    "Android defaults to dynamic internal resolution":
+        ".res_mode = RES_DYNAMIC," in settings,
+    "Android enables the performance overlay for measurement":
+        ".show_fps = true," in settings,
+    "dynamic resolution default floor is 85 percent":
+        ".dyn_min = 85," in settings,
+    "dynamic floor remains user-configurable from 50 to 100 percent":
+        'opt_int("Lowest dynamic resolution", &g_settings.dyn_min, 50, 100, 5, 85, "%d%%",' in menu,
+    "async render queue defaults to one frame ahead":
+        "static int ahead = 1;" in async_vk and 'env_int_bounded("LARECOMP_VK_ASYNC_AHEAD", 1, 1, 3, &ahead)' in async_vk,
+    "async render queue rejects unsafe lead values":
+        'env_int_bounded("LARECOMP_VK_ASYNC_AHEAD", 1, 1, 3, &ahead)' in async_vk,
+}
+failed = [name for name, ok in checks.items() if not ok]
+for name, ok in checks.items():
+    print(("PASS" if ok else "FAIL") + ": " + name)
+print(f"{len(checks) - len(failed)}/{len(checks)} Adreno 710 default checks passed")
+raise SystemExit(bool(failed))
