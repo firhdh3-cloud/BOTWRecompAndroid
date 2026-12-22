@@ -1980,6 +1980,25 @@ static void prelaunch_tab(float sc) {
     opt_begin("##files-tab", sc);
     opt_page("Files", "Manage the game installation.");
 #ifdef __ANDROID__
+    opt_section("App language");
+    {
+        static bool language_restart = false;
+        int selected = g_settings.menu_language;
+        if (selected < 0 || selected >= N_MENU_LANGUAGES) selected = MENU_LANG_AR;
+        if (opt_choice("Menu language", &selected, g_menu_language_names, N_MENU_LANGUAGES, 0,
+                       "Choose the language used by the launcher and its menus. The game text language is a separate setting. Restart the app to rebuild the selected language's fonts.")) {
+            g_settings.menu_language = selected;
+            settings_save();
+            language_restart = true;
+        }
+        if (language_restart) {
+            ui::notice("Restart BOTWRecompAndroid to apply it.");
+            ui::actions_begin();
+            ui::actions_next("Restart now", ui::B_PRIMARY);
+            if (ui::button("Restart now", ui::B_PRIMARY)) android_call("restartApp");
+            ui::actions_end();
+        }
+    }
     opt_section("Vulkan driver");
     {
         const char *d = getenv("LARECOMP_VK_DRIVER");
