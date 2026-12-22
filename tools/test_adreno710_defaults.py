@@ -15,6 +15,12 @@ checks = {
         ".res_mode = RES_DYNAMIC," in settings,
     "Android enables the performance overlay for measurement":
         ".show_fps = true," in settings,
+    "the low-latency sync-lag mode remains disabled by default":
+        ".sync_lag = false," in settings,
+    "Snapdragon GSR 1 remains the default one-pass upscaler":
+        ".upscaler = UPSCALE_SGSR1," in settings,
+    "Vulkan pipeline prewarming remains enabled to reduce first-use stutter":
+        ".pipe_prewarm = true," in settings,
     "dynamic resolution default floor is 85 percent":
         ".dyn_min = 85," in settings,
     "Android output defaults to 1080 lines for the 900p internal-resolution target":
