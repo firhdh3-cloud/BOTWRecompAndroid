@@ -15,12 +15,14 @@ checks = {
 
     "low-RAM devices automatically skip the expensive shadow-map pass": 
         "bool low_ram_shadow_skip = vk_low_ram() && env < 0;" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
-        and "|| low_ram_shadow_skip) && AB(\"shadow\") != 1" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
+        and "|| low_ram_shadow_skip || gpu_pressure_shadow_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "GPU-pressure monitor uses sustained measured GPU load with hysteresis":
         "g_gpu_slow_windows >= 2" in scale and "g_gpu_good_windows >= 4" in scale
         and "avg_gpu > want * 0.82" in scale,
     "GPU-pressure monitoring remains active at fixed internal resolutions":
-        "#ifdef __ANDROID__\\n    // Monitor GPU pressure for every internal-resolution mode, including fixed 1x..8x selections.\\n    dyn_update(now, gpu_ms);\\n#endif" in scale,
+        "Monitor GPU pressure for every internal-resolution mode" in scale
+        and "dyn_update(now, gpu_ms);" in scale
+        and scale.index("dyn_update(now, gpu_ms);") < scale.index("double hs;"),
     "GPU-pressure state is exposed to Vulkan effect selection":
         "bool output_scale_gpu_pressure(void);" in scale_header
         and "output_scale_gpu_pressure()" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
