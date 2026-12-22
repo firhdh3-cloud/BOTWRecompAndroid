@@ -57,9 +57,15 @@ jobs:
           export PYTHON=python3
           bash android/deps/build_deps.sh
 
-      - name: Compile Android Java sources only (does not assemble an APK)
+      - name: Compile Android native runtime only (does not assemble an APK)
         working-directory: android/botwrecompandroid
         run: |
           export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
           chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace :app:externalNativeBuildStandardDebug
+
+      - name: Compile Android Java sources only (does not assemble an APK)
+        working-directory: android/botwrecompandroid
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
           ./gradlew --no-daemon --stacktrace :app:compileStandardDebugJavaWithJavac
