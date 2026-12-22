@@ -43,25 +43,30 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build python3 python3-pip
 
+      - name: Run Adreno 710 and Arabic regression checks
+        run: |
+          python3 tools/test_adreno710_defaults.py
+          python3 tools/test_adreno710_900p_floor.py
+          python3 tools/test_adreno710_frame_pacing.py
+          python3 tools/test_menu_event_coalescing.py
+          python3 tools/test_i18n_ar.py
+
       - name: Build native Android dependencies
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
-          PYTHON: python3
-        run: bash android/deps/build_deps.sh
+        run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
+          export PYTHON=python3
+          bash android/deps/build_deps.sh
 
       - name: Build optional FFmpeg libraries
         if: inputs.include_ffmpeg
-        env:
-          ANDROID_NDK_LINUX: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
-        run: bash android/deps/build_ffmpeg.sh
+        run: |
+          export ANDROID_NDK_LINUX="$ANDROID_HOME/ndk/30.0.16248370"
+          bash android/deps/build_ffmpeg.sh
 
       - name: Build standard debug APK
         working-directory: android/botwrecompandroid
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
         run: |
+          export ANDROID_NDK="$ANDROID_HOME/ndk/30.0.16248370"
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleStandardDebug
 
