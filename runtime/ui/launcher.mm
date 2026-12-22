@@ -1874,7 +1874,12 @@ static std::string gpu_desc_for_ui(const char *raw) {
         {"Qualcomm", "كوالكوم"}, {"Turnip", "تيرنيب"}, {"Mesa", "ميسا"},
         {"Mali", "مالي"}, {"Maleoon", "ماليُون"}, {"Xclipse", "إكسكليبس"},
         {"ARM", "آرم"}, {"Vulkan", "فولكان"}, {"OpenGL", "أوبن جي إل"},
-        {"PowerVR", "باور في آر"}, {"Imagination", "إماجينيشن"}
+        {"PowerVR", "باور في آر"}, {"Imagination", "إماجينيشن"},
+        {"NVIDIA", "إنفيديا"}, {"GeForce", "جي فورس"}, {"Radeon", "راديون"},
+        {"Intel", "إنتل"}, {"MediaTek", "ميدياتك"}, {"Exynos", "إكسينوس"},
+        {"Dimensity", "دايمنستي"}, {"Helio", "هيليو"}, {"Tensor", "تينسور"},
+        {"Kirin", "كيرين"}, {"Unisoc", "يونيسوك"}, {"Apple", "أبل"},
+        {"Cortex", "كورتكس"}, {"Kryo", "كرايو"}
     };
     for (const auto &name : names) {
         size_t at = 0, n = strlen(name.first);
