@@ -24,6 +24,7 @@ on:
       - 'tools/test_vk_view_format_wiring.py'
       - 'runtime/nvn/maxwell/**'
       - 'tools/test_integer_sampler_wiring.py'
+      - 'tools/test_bc_upload_wiring.py'
       - 'tools/test_tex_int.c'
       - 'tools/test_soft_linear.py'
       - 'docs/UPSTREAM-0.9.0-COMPATIBILITY.md'
@@ -69,6 +70,8 @@ jobs:
         run: python tools/test_upstream_090_compat.py
       - name: Validate placed-heap descriptor windows for Adreno memory above 2 GB
         run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
+      - name: Validate BC upload decode and compressed readback guard
+        run: python3 tools/test_bc_upload_wiring.py
       - name: Validate integer texture sampler specialization wiring
         run: python3 tools/test_integer_sampler_wiring.py
       - name: Compile and run integer texture GLSL translation regression
