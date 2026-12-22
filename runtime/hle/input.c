@@ -17,6 +17,9 @@
 #include "../input_bind.h"
 #include "../ui/menu.h"
 
+// The overlay owns pointer input while it is open; declared here because mouse events are handled above its use site.
+extern bool menu_input_captured(void);
+
 enum {
     BTN_A = 0, BTN_B, BTN_X, BTN_Y, BTN_LSTICK, BTN_RSTICK, BTN_L, BTN_R, BTN_ZL, BTN_ZR, BTN_PLUS, BTN_MINUS,
     BTN_LEFT, BTN_UP, BTN_RIGHT, BTN_DOWN
