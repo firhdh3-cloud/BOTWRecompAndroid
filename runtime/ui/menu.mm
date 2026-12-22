@@ -69,6 +69,42 @@ int g_screen_h_px = 0;
 
 static void push(const QEvent &e) {
     pthread_mutex_lock(&q_lock);
+    // Keep only the newest adjacent pointer/axis sample. Never cross a button,
+    // key, text or other event: their ordering is part of the input semantics.
+    if (!q_events.empty()) {
+        QEvent &last = q_events.back();
+        if (e.kind == QEvent::MOUSE_POS && last.kind == QEvent::MOUSE_POS && last.touch == e.touch) {
+            last = e;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+        if (e.kind == QEvent::ANALOG && last.kind == QEvent::ANALOG && last.key == e.key) {
+            last = e;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+        if (e.kind == QEvent::WHEEL && last.kind == QEvent::WHEEL) {
+            last.x += e.x;
+            last.y += e.y;
+            pthread_mutex_unlock(&q_lock);
+            return;
+        }
+    }
+    // A stuck/very busy input source must not leave seconds of stale pointer or
+    // stick samples queued behind newer input. Under pressure, discard only the
+    // oldest coalescible sample; never discard keys, buttons or text.
+    constexpr size_t QEVENT_SOFT_LIMIT = 4096;
+    if (q_events.size() >= QEVENT_SOFT_LIMIT &&
+        (e.kind == QEvent::MOUSE_POS || e.kind == QEvent::ANALOG || e.kind == QEvent::WHEEL)) {
+        auto stale = q_events.begin();
+        while (stale != q_events.end() && stale->kind != QEvent::MOUSE_POS &&
+               stale->kind != QEvent::ANALOG && stale->kind != QEvent::WHEEL) ++stale;
+        if (stale == q_events.end()) {
+            pthread_mutex_unlock(&q_lock);
+            return;  // preserve the ordered key/button/text backlog
+        }
+        q_events.erase(stale);
+    }
     q_events.push_back(e);
     pthread_mutex_unlock(&q_lock);
 }
@@ -502,8 +538,11 @@ static void init(void) {
 }
 
 static void drain_events(ImGuiIO &io) {
+    // Keep two reusable buffers: swapping a freshly constructed local vector used to
+    // discard q_events' capacity every frame, forcing allocations on the next input burst.
+    // This render-thread buffer retains the previous frame's capacity across swaps.
+    static std::vector<QEvent> ev;
     pthread_mutex_lock(&q_lock);
-    std::vector<QEvent> ev;
     ev.swap(q_events);
     pthread_mutex_unlock(&q_lock);
     for (const QEvent &q : ev) {
@@ -528,6 +567,7 @@ static void drain_events(ImGuiIO &io) {
         case QEvent::TEXT: io.AddInputCharactersUTF8(q.text); break;
         }
     }
+    ev.clear();  // retain capacity for the next render frame
 }
 
 // Section header in the big font (Android: the Sheikah look's heading).
