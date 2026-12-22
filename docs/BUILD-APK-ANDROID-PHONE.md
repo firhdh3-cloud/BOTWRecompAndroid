@@ -23,6 +23,11 @@ The artifact also contains:
 
 Before upload, the workflow checks that the APK package ID is `com.botwrecomp.android` and verifies its Android signature.
 
+Before Gradle starts, the workflow checks the native dependency outputs, including SDL3,
+shaderc, Opus, Vulkan/VMA/Volk headers, the Android SDL Java glue, the bundled font,
+and the Python/Zig/Capstone/Unicorn/LZ4 inputs used by on-device game-code generation.
+This catches incomplete dependency preparation early; it does not replace the native compile.
+
 The workflow also declares a manual **Run workflow** trigger. GitHub may expose that control
 only when the workflow file is present on the repository's default branch; the automatic
 branch-push trigger avoids needing to modify `main`.
