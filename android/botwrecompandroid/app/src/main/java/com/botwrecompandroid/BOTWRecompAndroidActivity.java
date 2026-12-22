@@ -222,7 +222,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     private static final int REQ_GAME = 0x4c41, REQ_DRIVER = 0x4c42, REQ_MOD = 0x4c46, REQ_LOG = 0x4c47,
             REQ_DRIVER_RECOVER = 0x4c48, REQ_SAVE_IN = 0x4c49, REQ_SAVE_OUT = 0x4c4a, REQ_SAVE_IN_TREE = 0x4c4c,
             REQ_DLC = 0x4c4d, REQ_LSFG = 0x4c4e, REQ_BNP = 0x4c50,
-            REQ_CHEAT = 0x4c51;
+            REQ_CHEAT = 0x4c51, REQ_MOD_ARCHIVE = 0x4c52;
     private static native void nativeLsfgImported(int result, String detail);  // (0 imported, 1 cancelled, 2 failed)
     private native String nativeBuildDlc(String[] paths, long[] sizes);
     private static native void nativeDlcDone(int result, String detail);
@@ -599,6 +599,12 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             Uri tree = result == Activity.RESULT_OK && data != null ? data.getData() : null;
             if (tree == null) nativeModImportDone("2|");
             else new Thread(() -> importMod(tree), "mod-import").start();
+            return;
+        }
+        if (req == REQ_MOD_ARCHIVE) {
+            Uri f = result == Activity.RESULT_OK && data != null ? data.getData() : null;
+            if (f == null) nativeModImportDone("2|");
+            else new Thread(() -> importModArchiveFile(f), "mod-zip-import").start();
             return;
         }
         if (req == REQ_BNP) {
@@ -2070,6 +2076,131 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 nativeModImportDone("0|" + e.getMessage());
             }
         });
+    }
+
+    // Import a ZIP containing a Switch mod's romfs/ or exefs/ tree.
+    public static void importModArchive(String dir) {
+        modInPlace = false;
+        modsDir = dir;
+        self.runOnUiThread(() -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                self.startActivityForResult(i, REQ_MOD_ARCHIVE);
+            } catch (Exception e) {
+                nativeModImportDone("0|" + e.getMessage());
+            }
+        });
+    }
+
+    private File findZipModRoot(File dir, int depth, int[] budget) {
+        if (depth > 6 || --budget[0] < 0) return null;
+        if (new File(dir, "romfs").isDirectory() || new File(dir, "exefs").isDirectory()) return dir;
+        File[] children = dir.listFiles();
+        if (children == null) return null;
+        Arrays.sort(children, (x, y) -> x.getName().compareToIgnoreCase(y.getName()));
+        for (File child : children) {
+            if (!child.isDirectory()) continue;
+            String n = child.getName().toLowerCase(java.util.Locale.ROOT);
+            if (n.equals("content") || n.equals("aoc") || n.equals("__macosx")) continue;
+            File found = findZipModRoot(child, depth + 1, budget);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private void copyZipTree(File from, File to) throws IOException {
+        if (from.isDirectory()) {
+            if (!to.isDirectory() && !to.mkdirs()) throw new IOException("Could not create " + to.getName());
+            File[] children = from.listFiles();
+            if (children == null) throw new IOException("Could not read " + from.getName());
+            for (File child : children) copyZipTree(child, new File(to, child.getName()));
+        } else {
+            File parent = to.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new IOException("Could not create mod folder.");
+            try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+                byte[] buffer = new byte[65536];
+                for (int n; (n = in.read(buffer)) > 0;) out.write(buffer, 0, n);
+            }
+        }
+    }
+
+    private void importModArchiveFile(Uri uri) {
+        File unpacked = new File(getCacheDir(), "mod-zip-" + android.os.SystemClock.uptimeMillis());
+        File stage = null;
+        try {
+            String archiveName = "mod.zip";
+            try (Cursor c = getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (c != null && c.moveToFirst() && c.getString(0) != null) archiveName = c.getString(0);
+            }
+            if (!archiveName.toLowerCase(java.util.Locale.ROOT).endsWith(".zip"))
+                throw new IOException("Choose a ZIP archive, an extracted mod folder, or a BCML BNP file.");
+            if (!unpacked.mkdirs()) throw new IOException("Could not create temporary folder.");
+            long total = 0;
+            int entries = 0;
+            String rootPath = unpacked.getCanonicalPath() + File.separator;
+            try (InputStream raw = getContentResolver().openInputStream(uri);
+                 ZipInputStream zip = new ZipInputStream(raw)) {
+                if (raw == null) throw new IOException("Could not open the archive.");
+                for (ZipEntry entry; (entry = zip.getNextEntry()) != null;) {
+                    if (++entries > 50000) throw new IOException("The archive contains too many files.");
+                    String name = entry.getName().replace('\\', '/');
+                    if (name.startsWith("/") || name.matches("^[A-Za-z]:.*"))
+                        throw new IOException("Unsafe archive path.");
+                    for (String part : name.split("/"))
+                        if (part.equals("..")) throw new IOException("Unsafe archive path.");
+                    File out = new File(unpacked, name);
+                    String canonical = out.getCanonicalPath();
+                    if (!canonical.startsWith(rootPath) && !canonical.equals(unpacked.getCanonicalPath()))
+                        throw new IOException("Unsafe archive path.");
+                    if (entry.isDirectory()) {
+                        if (!out.isDirectory() && !out.mkdirs()) throw new IOException("Could not create archive folder.");
+                    } else {
+                        File parent = out.getParentFile();
+                        if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+                            throw new IOException("Could not create archive folder.");
+                        try (OutputStream stream = new FileOutputStream(out)) {
+                            byte[] buffer = new byte[65536];
+                            for (int n; (n = zip.read(buffer)) > 0;) {
+                                total += n;
+                                if (total > (1L << 30)) throw new IOException("The unpacked mod exceeds 1 GB.");
+                                stream.write(buffer, 0, n);
+                            }
+                        }
+                    }
+                    zip.closeEntry();
+                }
+            }
+            File mod = findZipModRoot(unpacked, 0, new int[] {5000});
+            if (mod == null) throw new IOException("No Switch romfs/ or exefs/ folder was found in this ZIP.");
+            String name = archiveName.replaceFirst("(?i)\\.zip$", "").replaceAll("[^A-Za-z0-9 ._()\\-]", "_").trim();
+            if (name.isEmpty() || name.startsWith(".")) name = "mod";
+            if (name.length() > 80) name = name.substring(0, 80);
+            File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
+            if (!mods.isDirectory() && !mods.mkdirs()) throw new IOException("Could not create the mods folder.");
+            stage = new File(mods, ".import-" + name);
+            deleteTree(stage);
+            File romfs = new File(mod, "romfs"), exefs = new File(mod, "exefs");
+            if (romfs.isDirectory()) copyZipTree(romfs, new File(stage, "romfs"));
+            if (exefs.isDirectory()) copyZipTree(exefs, new File(stage, "exefs"));
+            File[] notes = mod.listFiles();
+            if (notes != null) for (File note : notes)
+                if (note.isFile() && note.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".txt"))
+                    copyZipTree(note, new File(stage, note.getName()));
+            new File(mods, name + ".link").delete();
+            File dst = new File(mods, name);
+            deleteTree(dst);
+            if (!stage.renameTo(dst)) throw new IOException("Could not move the imported mod into place.");
+            stage = null;
+            nativeModImportDone("1|" + name);
+        } catch (Exception e) {
+            Log.e(TAG, "ZIP mod import", e);
+            nativeModImportDone("0|" + e.getMessage());
+        } finally {
+            deleteTree(unpacked);
+            if (stage != null) deleteTree(stage);
+        }
     }
 
     // A BCML mod (.bnp, Switch): the file picked (ACTION_OPEN_DOCUMENT), copied in and unpacked into <dir>/<its name>/
