@@ -770,6 +770,8 @@ RT_ON_RESET(copy_scratch_reset) {
     copy_release();
 }
 
+static void copy_snapshot_to_cb(Cpu *c, NvnCmdBuf *cb, const uint8_t *snapshot, size_t used);
+
 // Keep a snapshot of every source list for both CopyCommands and CallCommands.
 // The lists' leading barrier (nvnCommandBufferBeginRecording) is left out.
 static void copy_lists(Cpu *c, NvnCmdBuf *cb, int n, const uint64_t *handles) {
