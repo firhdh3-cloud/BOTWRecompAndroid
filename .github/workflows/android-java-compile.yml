@@ -1,4 +1,5 @@
 name: Validate Android Java compilation (no APK)
+# Revalidate the native runtime after the texture-alias syntax guard was added.
 
 on:
   push:
