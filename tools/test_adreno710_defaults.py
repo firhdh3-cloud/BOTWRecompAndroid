@@ -55,6 +55,12 @@ failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
 
+# A saved/manual placed-heap override must never bypass the 8 GB Adreno 6xx/7xx safety guard.
+device_vk = (root / "runtime/nvn/vulkan/device.c").read_text()
+heap_fn = device_vk.split("bool vk_turnip_heap_on(int setting)", 1)[1].split("\n}", 1)[0]
+assert heap_fn.index("if (vk_turnip_heap_ram_off())") < heap_fn.index("if (setting >= 0")
+assert "placed guest heap forced off" in heap_fn
+
 # Shader compilation must leave CPU headroom for guest execution and Vulkan translation.
 # Adreno 710 additionally serializes driver pipeline creation to avoid cold-scene
 # compiler bursts; the explicit environment override remains available.
