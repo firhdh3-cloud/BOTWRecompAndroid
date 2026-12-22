@@ -21,6 +21,7 @@ extern "C" {
 #include "../mods.h"
 #include "../paths.h"
 #include "../settings.h"
+#include "../bnp.h"
 }
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -48,6 +49,16 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_botwrecompandroid_BOTWRecompAndroi
     return env->NewStringUTF(why);
 }
 
+extern "C" JNIEXPORT jstring JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nativeExtractMod7z(JNIEnv *env, jclass,
+                                                                                                               jstring archive, jstring dest) {
+    const char *a = env->GetStringUTFChars(archive, NULL);
+    const char *d = env->GetStringUTFChars(dest, NULL);
+    char why[400] = "";
+    bool ok = a && d && bnp_7z_extract(a, d, why, sizeof why);
+    if (a) env->ReleaseStringUTFChars(archive, a);
+    if (d) env->ReleaseStringUTFChars(dest, d);
+    return env->NewStringUTF(ok ? "" : (why[0] ? why : "Could not extract the 7z archive."));
+}
 static void import_mod(bool bnp) {
     JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
     jobject act = (jobject)SDL_GetAndroidActivity();
