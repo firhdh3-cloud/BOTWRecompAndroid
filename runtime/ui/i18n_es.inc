@@ -1458,3 +1458,6 @@
  "PCHTXT patch files target Switch executable modules and cannot be applied to this recompiled Android runtime. Choose a compatible ROMFS/EXEFS mod instead."},
 {"Could not open the archive picker.",
  "Could not open the archive picker."},
+
+{"Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler.",
+ "Supported mod inputs: extracted mod folders, ZIP archives, and BCML BNP files. PCHTXT code patches, generic 7z/RAR archives, and Wii U/Cemu packs are not compatible with this Android recompiler."},
