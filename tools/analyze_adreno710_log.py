@@ -33,6 +33,13 @@ CMD_TOTAL_RE = re.compile(
     rf"\[cmdhist\] (\d+) lists, (\d+) frames: (\d+) records {FLOAT} KB a frame "
     rf"\({FLOAT} KB of it copied data, header (\d+) bytes\)"
 )
+JOBQ_SPIN_RE = re.compile(r"\\[jobq\\] initial worker spin: (\\d+) us")
+JOBQ_STAT_RE = re.compile(
+    r"\\[jobq\\] last (\\d+(?:\\.\\d+)?) s \\(([^)]*)\\): "
+    r"(\\d+) waits for core 0's item, (\\d+) empty passes, "
+    r"(\\d+(?:\\.\\d+)?) ms in all, longest (\\d+(?:\\.\\d+)?) ms, "
+    r"(\\d+) over 8 ms, (\\d+) over 30 ms"
+)
 CMD_OP_RE = re.compile(
     rf"\[cmdhist\]\s+(\S+)\s+(\d+) a frame,\s+{FLOAT} KB a frame "
     rf"\(data {FLOAT} KB\), largest (\d+) bytes"
@@ -49,8 +56,16 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], []\n    jobq_spin, jobq_stats = [], []
     for line in text.splitlines():
+        m = JOBQ_SPIN_RE.search(line)
+        if m:
+            jobq_spin.append(int(m.group(1)))
+        m = JOBQ_STAT_RE.search(line)
+        if m:
+            jobq_stats.append((float(m.group(1)), m.group(2), *[
+                int(m.group(i)) for i in (3, 4)
+            ], float(m.group(5)), float(m.group(6)), int(m.group(7)), int(m.group(8))))
         m = PACE_RE.search(line)
         if m:
             values = [float(m.group(i)) for i in range(1, 6)]
@@ -113,6 +128,23 @@ def analyze(text: str) -> str:
     else:
         out.append("Frame samples: none ([pace] lines absent).")
 
+    if jobq_spin or jobq_stats:
+        if jobq_spin:
+            out.append("Worker queue initial spin windows: " +
+                       ", ".join(f"{value} us" for value in jobq_spin))
+        if jobq_stats:
+            out.append(f"Worker queue windows: {len(jobq_stats)}; "
+                       f"waits {sum(r[2] for r in jobq_stats)}, "
+                       f"empty passes {sum(r[3] for r in jobq_stats)}, "
+                       f"wait time {sum(r[4] for r in jobq_stats):.1f} ms, "
+                       f"longest {max(r[5] for r in jobq_stats):.2f} ms, "
+                       f">8 ms {sum(r[6] for r in jobq_stats)}, "
+                       f">30 ms {sum(r[7] for r in jobq_stats)}")
+            modes = sorted({r[1] for r in jobq_stats})
+            out.append("  wait strategy: " + "; ".join(modes))
+    else:
+        out.append("Worker queue diagnostics: none ([jobq] lines absent).")
+
     if texture:
         out.append(f"Texture trace windows: {len(texture)}")
         for kind in ("native", "bc-cpu", "astc-cpu"):
@@ -168,7 +200,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist):
+    if not (pace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
