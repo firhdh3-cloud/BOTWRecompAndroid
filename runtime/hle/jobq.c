@@ -38,6 +38,36 @@ void kernel_blocking_begin(void), kernel_blocking_end(void);  // kernel.c
 bool kernel_turns_past_core0(void);
 uint64_t plat_now_ns(void);
 
+// Bound the worker's initial busy-spin: on Android, prolonged polling competes with the
+// guest and Vulkan render threads for little-core time and adds heat. Keep a runtime A/B
+// override so device logs can compare the shorter default with the previous 2 ms window.
+static uint64_t rt_jobq_spin_ns(void) {
+    static _Atomic int64_t cached_us = -1;
+    int64_t value = atomic_load_explicit(&cached_us, memory_order_acquire);
+    if (value < 0) {
+#ifdef __ANDROID__
+        long selected = 750;
+#else
+        long selected = 2000;
+#endif
+        const char *e = getenv("LARECOMP_JOBQ_SPIN_US");
+        if (e && *e) {
+            errno = 0;
+            char *end = NULL;
+            long parsed = strtol(e, &end, 10);
+            if (errno == ERANGE || end == e || *end || parsed < 0 || parsed > 5000) {
+                LOG("[jobq] invalid LARECOMP_JOBQ_SPIN_US (expected 0..5000); using %ld us\n", selected);
+            } else selected = parsed;
+        }
+        int64_t expected = -1;
+        atomic_compare_exchange_strong_explicit(&cached_us, &expected, selected,
+                                                memory_order_acq_rel, memory_order_acquire);
+        value = atomic_load_explicit(&cached_us, memory_order_acquire);
+        LOG("[jobq] initial worker spin: %lld us\n", (long long)value);
+    }
+    return (uint64_t)value * 1000ull;
+}
+
 int rt_jobq_mode(void) {
     static int m = -1;
     if (m < 0) {
@@ -110,7 +140,7 @@ void rt_jobq_pass(Cpu *c) {
     for (unsigned i = 1; *flag && *cursor <= 0 && !g_rt_unwind; i++) {
         if (i & 63) { spin_hint(); continue; }
         uint64_t d = plat_now_ns() - since;
-        if (d < 2000000) continue;
+        if (d < rt_jobq_spin_ns()) continue;
         if (!released && mode != 3 && kernel_turns_past_core0()) kernel_blocking_begin(), released = true;
         if (d < 8000000) sched_yield();
         else { struct timespec ts = {0, 50000}; nanosleep(&ts, NULL); }
