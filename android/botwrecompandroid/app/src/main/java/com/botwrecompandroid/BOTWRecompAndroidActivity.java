@@ -2251,8 +2251,10 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 }
                 if (type == 'x') {
                     byte[] metadata = readTarMetadata(in, size);
-                    paxPath = paxValue(metadata, "path");
-                    paxSizeText = paxValue(metadata, "size");
+                    String nextPaxPath = paxValue(metadata, "path");
+                    String nextPaxSize = paxValue(metadata, "size");
+                    if (nextPaxPath != null) paxPath = nextPaxPath;
+                    if (nextPaxSize != null) paxSizeText = nextPaxSize;
                     if (paxValue(metadata, "linkpath") != null)
                         throw new IOException("روابط PAX غير مسموحة داخل أرشيف التعديل.");
                     continue;
