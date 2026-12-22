@@ -1,0 +1,51 @@
+# Adreno 710 runtime diagnostics
+
+This procedure is for diagnosing slow frames on Snapdragon 6 Gen 1 / Adreno 710.
+It does not change performance settings and does not prove an FPS improvement by itself.
+
+## Capture
+
+Use the same game scene and camera position for each comparison. Let the game run for
+about 2–3 minutes after loading, then save the complete `botwrecomp-log.txt` from
+that run. Avoid comparing different scenes or a cold run against a hot run.
+
+Enable these diagnostic environment flags for a diagnostic run:
+
+| Flag | What it records |
+| --- | --- |
+| `LARECOMP_LOG_PACE=1` | Per-frame period, blocked time, busy time, command-list execution, texture checks, and Android game/render/GPU timings |
+| `LARECOMP_VK_PROF=1` | Detailed Vulkan render-thread categories and slow-frame breakdowns, including GPU waits and pending shader compiles |
+| `LARECOMP_TEXTURE_TRACE=1` | Two-second texture upload windows, source/staging bytes, CPU decode time, and maximum decode time |
+| `LARECOMP_LOG_POWER=1` | Battery/SoC temperatures, CPU load and cluster clocks, thermal status and headroom; power readings are intended for battery operation |
+| `LARECOMP_LOG_GPU_FLOOR=1` | GPU clock, requested floor, missed-frame count and keep-alive beats |
+| `LARECOMP_CMD_HIST=1` | Vulkan command-list record counts and byte totals by opcode |
+
+These are opt-in diagnostics. Do not leave all profiling flags enabled for ordinary play:
+they add logging overhead and can affect frame pacing. In particular, do not force a
+permanent maximum GPU clock or change queue wait policy just to collect a log.
+
+## Analyze on a computer or Python-capable environment
+
+From the repository root, run:
+
+```sh
+python3 tools/analyze_adreno710_log.py /path/to/botwrecomp-log.txt
+```
+
+The analyzer reports averages and points to likely areas to inspect:
+- GPU time near the frame budget: GPU-bound effects and clock telemetry.
+- Game-thread time near the budget: game CPU work and scheduling.
+- Render-thread time or Vulkan execution near the budget: command translation and waits.
+- A high GPU-wait share in slow frames: fence/queue completion.
+- Pending shader compiles during slow frames: pipeline prewarming and compile scheduling.
+- BC/ASTC CPU decode and staging volume: texture conversion/upload pressure.
+- Temperature, thermal status and clock readings: whether heat or power policy correlates
+  with the slowdown.
+
+## Interpretation limits
+
+The analyzer does not infer a thermal-throttling event from temperature alone, does not
+assume that a requested GPU floor was granted, and does not predict FPS. A static test
+passing on CI is not a substitute for a real-device run. Keep the raw log with the summary
+so individual samples can be checked before changing synchronization, memory, or clock
+policies.
