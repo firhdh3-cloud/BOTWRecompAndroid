@@ -18,6 +18,8 @@ checks = {
         "const bool low_ram_fx_skip = low_ram_fx_env >= 0 ? low_ram_fx_env != 0 : vk_low_ram();" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "(!g_settings.ambient_occlusion || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         and "(!g_settings.grass || low_ram_fx_skip)" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
+    "low-RAM Android devices cap shader compiler workers to reduce CPU contention":
+        "if (vk_low_ram() && n > 2) n = 2;" in (root / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8"),
     "Android defaults to a fixed 30 fps target":
         ".fps_mode = 1," in settings,
     "Android defaults to dynamic internal resolution":
