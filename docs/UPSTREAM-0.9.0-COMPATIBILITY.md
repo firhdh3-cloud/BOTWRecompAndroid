@@ -1,0 +1,24 @@
+# Upstream 0.9.0 compatibility audit
+
+Audited against `mamcjr/BOTWRecompAndroid` after upstream PR #821 merged as 0.9.0-beta on 2026-12-22.
+
+## Compatible 0.9.0 work already present on this branch
+
+The following non-NPU changes are already represented in this branch; they should not be copied a second time:
+
+- PR #816: touch-control options (shield/run toggles, auto-run, persistent D-pad, cutscene hiding, riding layout), grass toggle, 1440p/810p/630p output choices, bicubic upscalers, dynamic-resolution floor, and battery power overlay.
+- PR #817: Turnip large feedback-image copies disabled by default.
+- PR #818: global-memory arena write-back/synchronization race fixes.
+- PR #819: waited-on driver shader/pipeline builds moved off the render thread where required, with a wait ceiling and prewarm exclusion for stuck shaders.
+- The branch also has the Arabic launcher translations for the new 0.9.0 touch, grass, dynamic-resolution, power-overlay, and upscaler descriptions.
+
+## Deliberately not ported from PR #821
+
+- **S2NSR**: requires Qualcomm QNN and a supported Snapdragon NPU (Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). The target Snapdragon 6 Gen 1 / Adreno 710 is not in that supported list. Enabling or advertising it on this target would be misleading.
+- **S2NFG**: experimental frame generation adds a new Vulkan compute/capture/presentation path and extra GPU work. It is not a performance fix and has not been validated on Adreno 710 or the Samsung A20. It remains excluded until it can be integrated and tested independently without destabilizing the renderer.
+
+The app version remains 0.8.2-beta intentionally: this branch does not claim full 0.9.0 feature parity while S2NFG/S2NSR are absent.
+
+## Remaining crash investigation
+
+The reported exit after about one minute is not proven fixed. The previous log showed a SIGSEGV around Vulkan shader compilation and rising GPU memory, but the available evidence does not identify a single root cause. The Adreno placed-heap safety override and its diagnostic are retained. A fresh log from a run using this branch is still needed to distinguish a driver/compiler fault from a memory-pressure or other native crash.
