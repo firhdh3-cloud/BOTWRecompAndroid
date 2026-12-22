@@ -2895,8 +2895,16 @@ bool vk_turnip_heap_ram_off(void) {  // (also the start screen's note under the 
     return vk_backend_turnip_heap_ram_guard(g_vk.props.deviceName, total_mb);
 }
 bool vk_turnip_heap_on(int setting) {
+    // The placed BOTW guest heap commits about 3.1 GB at once. On Adreno 6xx/7xx
+    // phones with 8 GB RAM or less, a saved/manual "on" must not bypass the
+    // stability guard: the driver and Android still need their own memory.
+    // This guard takes precedence over every user setting on these devices.
+    if (vk_turnip_heap_ram_off()) {
+        if (setting > 0)
+            LOG("[vk] placed guest heap forced off: Adreno 6xx/7xx with 8 GB RAM or less (overrides saved setting)\\n");
+        return false;
+    }
     if (setting >= 0 || vk_adreno_8xx(g_vk.props.deviceName)) return vk_turnip_path_on(setting);
-    if (vk_turnip_heap_ram_off()) return false;
     return g_vk.map_placed && vk_driver_is_turnip();
 }
 static bool g_lrz_at_start = true;
