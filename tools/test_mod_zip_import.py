@@ -88,5 +88,12 @@ for marker in (
     assert marker in codemods, f"PCHTXT code-patch support is missing: {marker}"
 assert 'patchDir = new File(unpacked, "exefs")' in java
 assert "4L << 20" in java
+assert 'String patchName = archiveName.replaceAll' in java, "Standalone PCHTXT filename is not sanitized and preserved"
+assert 'File patchDir = new File(unpacked, "exefs")' in java, "Standalone PCHTXT is not staged as an exefs code patch"
+assert 'File patchFile = new File(patchDir, patchName)' in java, "PCHTXT is not copied into the mod exefs directory"
+assert 'String baseName = name' in java, "PCHTXT mod folder naming/collision handling is missing"
+assert "pchtxt_build_id" in codemods and "pchtxt_value" in codemods, "PCHTXT build-ID/value validation is missing"
+assert 'if (!strncmp(p, "@nsobid-", 8))' in codemods, "IPSwitch NSO build-ID header parsing is missing"
+assert "PCHTXT NSO build ID does not match this game's main module" in codemods, "Wrong-game PCHTXT patches are not rejected"
 assert "bnp_7z_extract" in seven
 print("Android mod import checks: ZIP, 7z, RAR, TAR/TAR.GZ, GNU long names, PAX local path/size metadata, metadata bounds, traversal/link/encryption protection, 1 GB and entry-count limits, Switch folder discovery, PCHTXT compatibility message, UI busy state and Arabic labels passed.")
