@@ -1964,7 +1964,7 @@ static bool inline_builds_ok(void) {
         bool adreno_7xx = vk_adreno_7xx(g_vk.props.deviceName);
         v = e ? atoi(e) != 0 : (!build_wait_max_ns() || (!adreno_7xx &&
              (g_vk.props.vendorID != 0x13B5 || vk_driver_is_panvk())));
-        LOG("[vk] waited-on builds: %s\\n", v ? "on the render thread when it waits for them"
+        LOG("[vk] waited-on builds: %s\n", v ? "on the render thread when it waits for them"
                                              : "on a helper thread, the render thread waits under the ceiling");
         atomic_store_explicit(&on, v, memory_order_relaxed);
     }
