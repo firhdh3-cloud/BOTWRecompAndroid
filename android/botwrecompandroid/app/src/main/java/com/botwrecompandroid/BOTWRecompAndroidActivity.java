@@ -2127,6 +2127,102 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
         }
     }
 
+
+    private static boolean readTarHeader(InputStream in, byte[] header) throws IOException {
+        int offset = 0;
+        while (offset < header.length) {
+            int n = in.read(header, offset, header.length - offset);
+            if (n < 0) {
+                if (offset == 0) return false;
+                throw new IOException("أرشيف تار غير مكتمل.");
+            }
+            if (n > 0) offset += n;
+        }
+        return true;
+    }
+
+    private static String tarString(byte[] data, int offset, int length) {
+        int end = offset;
+        while (end < offset + length && data[end] != 0) end++;
+        return new String(data, offset, end - offset, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private static long tarSize(byte[] data, int offset, int length) throws IOException {
+        int end = offset + length;
+        while (offset < end && (data[offset] == 0 || data[offset] == ' ')) offset++;
+        long value = 0;
+        for (; offset < end && data[offset] != 0 && data[offset] != ' '; offset++) {
+            int digit = data[offset] - '0';
+            if (digit < 0 || digit > 7 || value > (Long.MAX_VALUE - digit) / 8)
+                throw new IOException("حجم ملف غير صالح في أرشيف تار.");
+            value = value * 8 + digit;
+        }
+        return value;
+    }
+
+    private static void skipTarData(InputStream in, long count) throws IOException {
+        byte[] buffer = new byte[8192];
+        while (count > 0) {
+            int n = in.read(buffer, 0, (int) Math.min(buffer.length, count));
+            if (n < 0) throw new IOException("أرشيف تار غير مكتمل.");
+            if (n > 0) count -= n;
+        }
+    }
+
+    private void extractTarMod(InputStream source, File destination, boolean gzip) throws IOException {
+        InputStream decoded = gzip ? new java.util.zip.GZIPInputStream(source, 65536) : source;
+        try (InputStream in = decoded) {
+            byte[] header = new byte[512];
+            byte[] buffer = new byte[65536];
+            long total = 0;
+            int entries = 0;
+            String root = destination.getCanonicalPath() + File.separator;
+            while (readTarHeader(in, header)) {
+                boolean empty = true;
+                for (byte b : header) if (b != 0) { empty = false; break; }
+                if (empty) break;
+                if (++entries > 50000) throw new IOException("عدد ملفات الأرشيف أكبر من الحد المسموح.");
+                String name = tarString(header, 0, 100);
+                String prefix = tarString(header, 345, 155);
+                if (!prefix.isEmpty()) name = prefix + "/" + name;
+                long size = tarSize(header, 124, 12);
+                if (size > (1L << 30) || total > (1L << 30) - size)
+                    throw new IOException("حجم التعديل بعد فك الضغط أكبر من 1 جيجابايت.");
+                int type = header[156] & 255;
+                if (name.isEmpty() || name.startsWith("/") || name.matches("^[A-Za-z]:.*"))
+                    throw new IOException("مسار غير آمن داخل أرشيف تار.");
+                String relative = name.replace((char) 92, '/');
+                for (String part : relative.split("/"))
+                    if (part.equals("..")) throw new IOException("مسار غير آمن داخل أرشيف تار.");
+                File output = new File(destination, relative);
+                String canonical = output.getCanonicalPath();
+                if (!canonical.startsWith(root))
+                    throw new IOException("مسار غير آمن داخل أرشيف تار.");
+                if (type == '5') {
+                    if (!output.isDirectory() && !output.mkdirs())
+                        throw new IOException("تعذر إنشاء مجلد داخل الأرشيف.");
+                    skipTarData(in, size);
+                } else if (type == 0 || type == '0') {
+                    File parent = output.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+                        throw new IOException("تعذر إنشاء مجلد داخل الأرشيف.");
+                    try (OutputStream out = new FileOutputStream(output)) {
+                        long remaining = size;
+                        while (remaining > 0) {
+                            int n = in.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+                            if (n < 0) throw new IOException("أرشيف تار غير مكتمل.");
+                            if (n > 0) { out.write(buffer, 0, n); remaining -= n; }
+                        }
+                    }
+                    total += size;
+                } else {
+                    throw new IOException("نوع ملف غير مدعوم في أرشيف تار؛ الروابط والملفات الخاصة غير مسموحة.");
+                }
+                skipTarData(in, (512 - (size & 511)) & 511);
+            }
+        }
+    }
+
     private void importModArchiveFile(Uri uri) {
         File unpacked = new File(getCacheDir(), "mod-archive-" + android.os.SystemClock.uptimeMillis());
         File archiveFile = null;
@@ -2141,7 +2237,10 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 throw new IOException("ملفات بي سي إتش تي إكس تي مخصصة لتصحيح وحدات تنفيذ سويتش، ولا يمكن تطبيقها مباشرة على نسخة أندرويد المعاد بناؤها. استخدم تعديلاً متوافقاً يحتوي على مجلد موارد اللعبة أو ملفات التنفيذ.");
             boolean zipArchive = lowerArchive.endsWith(".zip");
             boolean sevenZipArchive = lowerArchive.endsWith(".7z");
-            if (!zipArchive && !sevenZipArchive) throw new IOException("اختر ملف زيب أو 7z أو مجلد تعديل مفكوك الضغط أو ملف بي إن بي من بي سي إم إل.");
+            boolean gzipTarArchive = lowerArchive.endsWith(".tar.gz") || lowerArchive.endsWith(".tgz");
+            boolean tarArchive = lowerArchive.endsWith(".tar") || gzipTarArchive;
+            if (!zipArchive && !sevenZipArchive && !tarArchive)
+                throw new IOException("اختر أرشيف زيب أو 7z أو تار أو تار مضغوط بجي زيب، أو مجلد تعديل مفكوك الضغط أو ملف بي إن بي من بي سي إم إل.");
             if (!unpacked.mkdirs()) throw new IOException("تعذر إنشاء مجلد مؤقت.");
             if (sevenZipArchive) {
                 archiveFile = new File(getCacheDir(), "mod-source-" + android.os.SystemClock.uptimeMillis() + ".7z");
@@ -2153,6 +2252,10 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                 }
                 String why = nativeExtractMod7z(archiveFile.getPath(), unpacked.getPath());
                 if (why != null && !why.isEmpty()) throw new IOException("تعذر فك ضغط أرشيف 7z. تأكد من سلامة الملف واحتوائه على تعديل متوافق.");
+            } else if (tarArchive) {
+                InputStream in = getContentResolver().openInputStream(uri);
+                if (in == null) throw new IOException("تعذر فتح الأرشيف.");
+                extractTarMod(in, unpacked, gzipTarArchive);
             } else {
                 long total = 0;
                 int entries = 0;
@@ -2182,7 +2285,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             }
             File mod = findZipModRoot(unpacked, 0, new int[] {5000});
             if (mod == null) throw new IOException("لم يتم العثور على مجلد موارد اللعبة أو ملفات التنفيذ داخل الأرشيف.");
-            String name = archiveName.replaceFirst("(?i)\\.(zip|7z)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_").trim();
+            String name = archiveName.replaceFirst("(?i)\\.(zip|7z|tar|tar\\.gz|tgz)$", "").replaceAll("[\\p{Cntrl}/\\\\:*?<>|]", "_").trim();
             if (name.isEmpty() || name.startsWith(".")) name = "mod";
             if (name.length() > 80) name = name.substring(0, 80);
             File mods = new File(modsDir != null ? modsDir : new File(getExternalFilesDir(null), "mods").getPath());
