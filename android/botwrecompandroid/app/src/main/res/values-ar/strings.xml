@@ -5,20 +5,20 @@
     <string name="shortcut_system_driver">برنامج تشغيل النظام</string>
     <string name="shortcut_system_driver_long">البدء باستخدام برنامج تشغيل النظام</string>
     <string name="shortcut_pick_driver">اختيار برنامج التشغيل</string>
-    <string name="shortcut_pick_driver_long">اختيار برنامج تشغيل Vulkan ‏(.zip)</string>
+    <string name="shortcut_pick_driver_long">اختيار برنامج تشغيل فولكان ‏(.zip)</string>
     <string name="driver_not_a_package">ليس ملف برنامج تشغيل (.zip أو .so): لم يتم تغيير برنامج التشغيل.</string>
     <string name="driver_error_title">خطأ في برنامج تشغيل الرسوميات</string>
     <string name="driver_install">تثبيت برنامج تشغيل</string>
     <string name="driver_system">استخدام برنامج تشغيل النظام</string>
     <string name="driver_close">إغلاق</string>
-    <string name="driver_error_intro">تعذر على برنامج تشغيل الرسوميات تشغيل اللعبة. عادةً ما يحل برنامج Turnip المخصص لمعالج الرسوميات لديك (.zip) المشكلة: اضغط على تثبيت برنامج تشغيل.
+    <string name="driver_error_intro">تعذر على برنامج تشغيل الرسوميات تشغيل اللعبة. عادةً ما يحل برنامج تيرنيب المخصص لمعالج الرسوميات لديك (.zip) المشكلة: اضغط على تثبيت برنامج تشغيل.
 
 التفاصيل:</string>
     <string name="build_channel">ترجمة شيفرة اللعبة</string>
     <string name="build_title">جارٍ ترجمة شيفرة اللعبة</string>
-    <string name="build_text">يواصل BOTWRecompAndroid العمل والشاشة مغلقة. أبقِ الهاتف متصلاً بالشاحن.</string>
+    <string name="build_text">يواصل بي أو تي دبليو ريكومب أندرويد العمل والشاشة مغلقة. أبقِ الهاتف متصلاً بالشاحن.</string>
     <string name="keepalive_channel">اللعبة قيد التشغيل</string>
-    <string name="keepalive_title">BOTWRecompAndroid قيد التشغيل</string>
+    <string name="keepalive_title">بي أو تي دبليو ريكومب أندرويد قيد التشغيل</string>
     <string name="keepalive_text">يبقى التطبيق في الذاكرة أثناء ابتعادك</string>
     <string name="coop_voice_test_title">اختبار الميكروفون</string>
     <string name="coop_voice_test_description">اضغط مطولاً للتسجيل لمدة تصل إلى ثلاث ثوانٍ. شغّل العينة هنا. استخدم سماعات الرأس للتحقق من الصوت.</string>
@@ -26,15 +26,15 @@
     <string name="coop_voice_hold_hint">اضغط مطولاً لبدء الاختبار.</string>
     <string name="coop_voice_play">تشغيل العينة</string>
     <string name="coop_voice_permission_reason">اسمح بالوصول إلى الميكروفون لتسجيل عينة اختبار محلية.</string>
-    <string name="coop_voice_permission_denied">تم رفض إذن الميكروفون. يمكنك السماح به من إعدادات Android.</string>
+    <string name="coop_voice_permission_denied">تم رفض إذن الميكروفون. يمكنك السماح به من إعدادات أندرويد.</string>
     <string name="coop_voice_route_changed">تغير مسار الصوت. اضغط مطولاً مجدداً لاختبار الميكروفون الحالي.</string>
     <string name="coop_voice_interrupted">تمت مقاطعة الاختبار. اضغط مطولاً مجدداً للتسجيل.</string>
     <string name="coop_voice_opening_mic">جارٍ فتح الميكروفون…</string>
     <string name="coop_voice_recording">جارٍ التسجيل… ارفع إصبعك للإيقاف.</string>
     <string name="coop_voice_empty">لم يتم التقاط عينة. حاول الضغط لمدة أطول قليلاً.</string>
     <string name="coop_voice_ready">العينة جاهزة للتشغيل على هذا الجهاز.</string>
-    <string name="coop_voice_capture_failed">تعذر بدء التقاط الصوت. تحقق من إذن الميكروفون في Android.</string>
-    <string name="coop_voice_mic_silenced">قام Android بكتم الميكروفون. تحقق من مفتاح خصوصية الميكروفون والتطبيقات الأخرى.</string>
+    <string name="coop_voice_capture_failed">تعذر بدء التقاط الصوت. تحقق من إذن الميكروفون في أندرويد.</string>
+    <string name="coop_voice_mic_silenced">قام أندرويد بكتم الميكروفون. تحقق من مفتاح خصوصية الميكروفون والتطبيقات الأخرى.</string>
     <string name="coop_voice_playing">جارٍ تشغيل العينة…</string>
     <string name="coop_voice_playback_failed">تعذر تشغيل العينة. تحقق من مخرج الصوت ثم حاول مجدداً.</string>
     <string name="coop_voice_room_title">الصوت في الغرفة</string>
@@ -50,7 +50,7 @@
     <string name="coop_voice_overlay_live">مباشر</string>
     <string name="coop_voice_player">اللاعب %1$d</string>
     <string name="coop_voice_peer">%1$s · %2$s</string>
-    <string name="coop_voice_unavailable">الصوت متاح في غرفة متصلة يستضيفها جهاز Android.</string>
+    <string name="coop_voice_unavailable">الصوت متاح في غرفة متصلة يستضيفها جهاز أندرويد.</string>
     <string name="coop_voice_paste">لصق دعوة صوتية</string>
     <string name="coop_voice_idle">الصوت متوقف</string>
     <string name="coop_voice_failed">فشل الاتصال الصوتي</string>
