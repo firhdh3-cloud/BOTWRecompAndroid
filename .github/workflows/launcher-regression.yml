@@ -19,6 +19,7 @@ on:
       - 'tools/test_adreno710_900p_floor.py'
       - 'tools/test_adreno710_frame_pacing.py'
       - 'tools/test_upstream_090_compat.py'
+      - 'tools/test_gfast_win.c'
       - '.github/workflows/launcher-regression.yml'
   workflow_dispatch:
 permissions:
@@ -49,3 +50,5 @@ jobs:
         run: python tools/test_adreno710_frame_pacing.py
       - name: Validate upstream 0.9.0 compatibility and Adreno safety guards
         run: python tools/test_upstream_090_compat.py
+      - name: Validate placed-heap descriptor windows for Adreno memory above 2 GB
+        run: cc -std=c11 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win && /tmp/test_gfast_win
