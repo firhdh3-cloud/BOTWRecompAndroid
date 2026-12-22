@@ -10,6 +10,8 @@ scale = (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
 checks = {
     "Android output defaults to 1080 lines, so the 900p scene floor is meaningful":
         ".out_lines = 1080," in settings,
+    "resetting Output resolution in the Android menu selects 1080p":
+        "enum { OUT_DEFAULT = 3 };  // (1080p: Adreno 710 900p scene floor; settings.c)" in menu,
     "fresh settings keep Dynamic at least 85% of the 1080-line output":
         ".dyn_min = 85," in settings,
     "resetting the dynamic floor in the menu uses the same 85% default":
