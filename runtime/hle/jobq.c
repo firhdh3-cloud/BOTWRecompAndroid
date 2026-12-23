@@ -34,6 +34,7 @@
 
 #include "../cpu.h"
 #include "../rt.h"
+#include "../framepace.h"
 
 void kernel_blocking_begin(void), kernel_blocking_end(void);  // kernel.c
 bool kernel_turns_past_core0(void);
@@ -42,6 +43,7 @@ uint64_t plat_now_ns(void);
 // Bound the worker's initial busy-spin: on Android, prolonged polling competes with the
 // guest and Vulkan render threads for little-core time and adds heat. Keep a runtime A/B
 // override so device logs can compare the shorter default with the previous 2 ms window.
+// During Android thermal pressure, skip the busy-spin entirely and yield immediately.
 static uint64_t rt_jobq_spin_ns(void) {
     static _Atomic int64_t cached_us = -1;
     int64_t value = atomic_load_explicit(&cached_us, memory_order_acquire);
@@ -138,10 +140,13 @@ void rt_jobq_pass(Cpu *c) {
     const volatile uint8_t *flag = (const volatile uint8_t *)(uintptr_t)(queue + 0x98);
     const volatile int32_t *cursor = (const volatile int32_t *)(uintptr_t)(queue + 0x94);
     bool released = false;
+    // Thermal state is sampled once per wait, not in the hot polling loop. The
+    // normal spin window is retained when cool; hot devices give CPU time back at once.
+    uint64_t spin_ns = framepace_thermal_hot() ? 0 : rt_jobq_spin_ns();
     for (unsigned i = 1; *flag && *cursor <= 0 && !g_rt_unwind; i++) {
         if (i & 63) { spin_hint(); continue; }
         uint64_t d = plat_now_ns() - since;
-        if (d < rt_jobq_spin_ns()) continue;
+        if (d < spin_ns) continue;
         if (!released && mode != 3 && kernel_turns_past_core0()) kernel_blocking_begin(), released = true;
         if (d < 8000000) sched_yield();
         else { struct timespec ts = {0, 50000}; nanosleep(&ts, NULL); }
