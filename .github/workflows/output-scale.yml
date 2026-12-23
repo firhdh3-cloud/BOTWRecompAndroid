@@ -43,6 +43,16 @@ jobs:
         run: python3 tools/test_pipeline_prewarm_storage_sync.py
       - name: Test benchmark thermal timeline
         run: python3 tools/test_benchmark_thermal_trace.py
+      - name: Test bounded frame-rate and menu pacing overrides
+        run: python3 tools/test_framepace_env_bounds.py
+      - name: Test frame-pacing present timestamp reuse
+        run: python3 tools/test_framepace_present_timestamp.py
+      - name: Test refresh-rate cache synchronization
+        run: python3 tools/test_framepace_refresh_cache.py
+      - name: Test thermal frame-cap synchronization
+        run: python3 tools/test_framepace_thermal_sync.py
+      - name: Test frame-pacing guest pointer bounds
+        run: python3 tools/test_framepace_guest_pointer_bounds.py
       - name: Test Adreno 710 shadow cadence policy
         run: python3 tools/test_adreno710_shadow_cadence.py
       - name: Test Adreno 710 runtime log analyzer
