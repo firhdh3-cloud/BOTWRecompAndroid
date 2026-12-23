@@ -40,8 +40,8 @@ bool bench_present_stages_on(void) {
     return atomic_load_explicit(&capture_stages, memory_order_relaxed);
 }
 
-static const char *reasons[BENCH_REASONS] = {"pipeline_wait", "gpu_wait", "texture_decode", "texture_upload", "file_read", "pipeline_evict", "pipeline_activity", "unknown"};
-static const char *counters[BP_COUNT] = {"builds", "build_ns", "build_wait_ns", "gpu_wait_ns", "texture_upload_ns", "texture_bytes", "bc_decode_ns", "astc_decode_ns", "file_reads", "file_bytes", "file_ns", "pipeline_rebuilds", "pipeline_evict_ns", "pipelines_evicted"};
+static const char *reasons[BENCH_REASONS] = {"pipeline_wait", "gpu_wait", "texture_decode", "texture_upload", "file_read", "pipeline_evict", "pipeline_activity", "unknown", "render_queue_wait"};
+static const char *counters[BP_COUNT] = {"builds", "build_ns", "build_wait_ns", "gpu_wait_ns", "texture_upload_ns", "texture_bytes", "bc_decode_ns", "astc_decode_ns", "file_reads", "file_bytes", "file_ns", "pipeline_rebuilds", "pipeline_evict_ns", "pipelines_evicted", "render_queue_wait_ns"};
 
 void bench_trace_begin(int target_fps) {
     pthread_mutex_lock(&lock);
@@ -159,11 +159,11 @@ static int cause(const TraceFrame *f, double baseline_wait) {
     double stalls[] = {f->c[BP_BUILD_WAIT_NS] / 1e6, fmax(0, f->c[BP_GPU_WAIT_NS] / 1e6 - baseline_wait),
                       (f->c[BP_BC_NS] + f->c[BP_ASTC_NS]) / 1e6,
                       fmax(0, ((double)f->c[BP_TEX_NS] - f->c[BP_BC_NS] - f->c[BP_ASTC_NS]) / 1e6), f->c[BP_FILE_NS] / 1e6,
-                      f->c[BP_EVICT_NS] / 1e6};
+                      f->c[BP_EVICT_NS] / 1e6, f->c[BP_QUEUE_WAIT_NS] / 1e6};
     int best = 0;
     for (int k = 1; k < (int)(sizeof stalls / sizeof stalls[0]); k++) if (stalls[k] > stalls[best]) best = k;
     // An absolute budget (not SW's 2x median). Ignore sub-ms jitter when selecting a likely cause.
-    if (stalls[best] >= fmax(0.1, (f->ms[0] - budget_ms) * .25)) return best;
+    if (stalls[best] >= fmax(0.1, (f->ms[0] - budget_ms) * .25)) return best == 6 ? 8 : best;
     return f->c[BP_BUILDS] ? 6 : 7; // background activity is correlation, not a measured stall
 }
 void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchStats *stats) {
