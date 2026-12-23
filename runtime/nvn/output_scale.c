@@ -35,8 +35,10 @@ static int g_dyn_n, g_dyn_gpu_n, g_dyn_good;
 static double g_dyn_cool_until, g_dyn_probe_wait = 5.0, g_dyn_probe_at;
 static double g_dyn_last_raise = -100;
 
-// Snapdragon 6 Gen 1 (SM6450, Adreno 710): Dynamic does not take the scene below the Switch's 900 lines where the
-// Output resolution reaches them. LARECOMP_DYNRES_FLOOR900=0/1 overrides.
+// Snapdragon 6 Gen 1 (SM6450, Adreno 710): keep the Switch's 900-line default when the GPU has room, but let
+// Dynamic lower the 3D scene to 720 lines when GPU timings prove it is the bottleneck. The former 900-line floor
+// prevented Dynamic from helping at the default 900-line output setting. LARECOMP_DYNRES_FLOOR900=0/1 remains
+// a legacy override for A/B comparisons.
 static bool floor900_detect(void) {
     const char *e = getenv("LARECOMP_DYNRES_FLOOR900");
     if (e) return atoi(e) != 0;
@@ -197,7 +199,7 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         // smaller - and at most the scene's size in it: 50% on a 1440-line screen stays 720 lines, 75% is 1080)
         double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;
         if (mode == RES_DYNAMIC) {
-            double min_share = floor900_on() && base >= 1.0 ? fmax(0.5, fmin(1.0, 1.0 / base)) : 0.5;
+            double min_share = floor900_on() && base >= 1.0 ? fmax(0.5, fmin(1.0, 0.8 / base)) : 0.5;  // (SM6450: 720 / 900)
             dyn_update(now, gpu_ms, min_share);
             share = fmax(g_dyn, min_share);
         }
