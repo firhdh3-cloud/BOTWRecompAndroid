@@ -80,6 +80,8 @@ static bool pw_read, pw_dirty, pw_saw_title, pw_loading, pw_prev_menu;
 static bool pw_logged_loaded;
 static unsigned pw_logged_loads;
 static uint64_t pw_frame = UINT64_MAX, pw_reset_frame, pw_load_start_ns, pw_first_dirty_ns;
+static uint64_t pw_start_ns;
+static bool pw_first_scene_logged;
 static unsigned pw_queued_load, pw_queued_boot, pw_seen_boot, pw_ready_boot;
 
 static uint64_t prewarm_scene_frame(void) {
@@ -445,7 +447,7 @@ static void prewarm_report(const char *where) {
     // Report the exact memory gate alongside the stop count. Android's availMem
     // can differ from /proc/meminfo MemAvailable, which is what gates prewarming.
     uint32_t mem_available_mb = warm_mem_avail_mb();
-    uint32_t mem_floor_mb = warm_mem_floor_mb();
+    uint32_t mem_floor_mb = warm_mem_floor_mb(pw_loading);
     LOG("[vk] pipeline prewarm (%s): %u recorded (%u of them from menus and loading screens), queued %u on the loading screens + %u on the lane; made %u by the workers in %.0f ms + %u on the lane in %.0f ms; %u memory stops (MemAvailable %u MB / floor %u MB); %u list saves\n",
         where ? where : "?", pw_count, pw_learned_play, pw_queued_load, pw_queued_lane, pool, atomic_load(&pw_pool_ns) / 1e6, lane,
         atomic_load(&pw_lane_ns) / 1e6, pw_mem_stops, mem_available_mb, mem_floor_mb, pw_saves);
@@ -453,6 +455,8 @@ static void prewarm_report(const char *where) {
 
 static void prewarm_tick(void) {
     if (!prewarm_supported() || rt_reboot_requested()) return;
+    uint64_t now = plat_now_ns();
+    if (!pw_start_ns) pw_start_ns = now;
     if (!pw_read) {
         prewarm_load();
         if (!pw_logged_loaded && pw_count > 0) {
@@ -461,7 +465,6 @@ static void prewarm_tick(void) {
         }
     }
 
-    uint64_t now = plat_now_ns();
     bool title = framepace_on_title();
     bool menu = framepace_in_menu();
     bool event = framepace_in_event();
@@ -471,6 +474,10 @@ static void prewarm_tick(void) {
     uint64_t scene = prewarm_scene_frame();
     uint64_t frame = renderer_present_count();
     bool in_world = !title && scene && frame - scene < 20;
+    if (!pw_first_scene_logged && in_world) {
+        pw_first_scene_logged = true;
+        LOG("[boot-time] first 3D world scene %.1f s after Vulkan prewarm start\n", (now - pw_start_ns) / 1e9);
+    }
     bool want_loading = (pw_saw_title || scene) && !title && !menu && !event && !in_world &&
                         !(just_left_menu && scene);
 
@@ -520,7 +527,7 @@ static void prewarm_tick(void) {
         if (live + PW_HEADROOM >= (size_t)keep || pipe_cache.count + PW_HEADROOM >= (size_t)keep) return;
     }
     if (lane_phase ? warm_lane_busy() : !prewarm_workers_idle()) return;
-    if (warm_mem_avail_mb() < warm_mem_floor_mb()) {  // (the phone is short of memory: nothing more made ahead for now)
+    if (warm_mem_avail_mb() < warm_mem_floor_mb(pw_loading)) {  // (the phone is short of memory: nothing more made ahead for now)
         pw_mem_stops++;
         return;
     }
