@@ -125,11 +125,13 @@ checks = {
         'g_settings.high_performance = true;' in menu
         and 'g_settings.gpu_floor = 1;' in menu
         and 'g_settings.thermal_cap = true;' in menu,
-    "Adreno 710 ultra preset lowers the output and scene scale while retaining the 30 fps target":
+    "Adreno 710 ultra preset uses GPU-timed dynamic resolution down to 50% at 540p output":
         'g_settings.out_lines = 540;' in menu
-        and 'g_settings.res_mode = RES_Q75;' in menu
+        and 'g_settings.res_mode = RES_DYNAMIC;' in menu
+        and 'g_settings.dyn_min = 50;' in menu
         and 'g_settings.fps_mode = 1;' in menu
-        and "about 405p" in menu,
+        and 'valid GPU timings show sustained GPU pressure' in menu
+        and 'CPU-bound slow frames do not trigger a softer image' in menu,
     "high-performance pipeline prewarm only relaxes memory reserve during loading":
         "warm_mem_floor_mb(bool loading)" in source("runtime/nvn/vulkan/exec.c")
         and "loading && g_settings.high_performance" in source("runtime/nvn/vulkan/exec.c")
