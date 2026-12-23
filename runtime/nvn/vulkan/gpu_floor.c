@@ -321,6 +321,10 @@ void vk_gpu_floor_frame(uint64_t frame) {
     int ab = vk_ab("gpufloor");
     if (ab == 0) mode = 0;
     else if (ab == 1 && mode == 0) mode = 1;
+    // The opt-in profile requests the highest Turnip GPU floor only while thermally cool.
+    // Explicit diagnostic/A-B overrides retain precedence; Android's thermal policy is never bypassed.
+    if (g_settings.high_performance && !getenv("LARECOMP_GPU_FLOOR") && ab < 0)
+        mode = framepace_thermal_hot() ? 0 : 1;
 
     // frames that missed their deadline (a present interval over the period by 12 %; a stall of 250 ms or more, a load
     // or a pause, does not count)
