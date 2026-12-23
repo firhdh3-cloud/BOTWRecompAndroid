@@ -1367,6 +1367,7 @@ uint64_t vk_texture_guest_bytes(uint64_t *discarded) {
 // Four independent lanes (one serial multiply chain ran at ~1.5 bytes/cycle; dynamic textures are hashed every
 // frame). Values are only compared within a run.
 static uint64_t hash_full(const uint8_t *p, uint64_t n) {
+    uint64_t bench_t = bench_clock();
     uint64_t h0 = 0x9E3779B97F4A7C15ull ^ n, h1 = 0xC2B2AE3D27D4EB4Full, h2 = 0x165667B19E3779F9ull, h3 = 0x27D4EB2F165667C5ull;
     uint64_t i = 0;
     for (; i + 32 <= n; i += 32) {
@@ -1379,16 +1380,23 @@ static uint64_t hash_full(const uint8_t *p, uint64_t n) {
     }
     uint64_t h = h0 ^ (h1 * 0x9E3779B97F4A7C15ull) ^ (h2 * 0xC2B2AE3D27D4EB4Full) ^ (h3 * 0x165667B19E3779F9ull);
     for (; i < n; i++) h = (h ^ p[i]) * 0x100000001B3ull;
-    return h ^ (h >> 31);
+    uint64_t result = h ^ (h >> 31);
+    bench_elapsed(BP_TEX_FULL_HASH_NS, bench_t);
+    bench_add(BP_TEX_FULL_HASH_CALLS, 1);
+    return result;
 }
 
 // (1024 bytes spread over the texture: without page write tracking (Android) every check samples, and 4096 a texture -
 // cache misses mostly - were ~10% of the render thread in the overworld; the periodic full hash stays the safety net)
 static uint64_t fnv_sample(const uint8_t *p, uint64_t n) {
+    uint64_t bench_t = bench_clock();
     uint64_t h = 1469598103934665603ull;
     uint64_t step = n > 1024 ? n / 1024 : 1;
     for (uint64_t i = 0; i < n; i += step) { h ^= p[i]; h *= 1099511628211ull; }
-    return h ^ n;
+    uint64_t result = h ^ n;
+    bench_elapsed(BP_TEX_SAMPLE_HASH_NS, bench_t);
+    bench_add(BP_TEX_SAMPLE_HASH_CALLS, 1);
+    return result;
 }
 
 static pthread_mutex_t pending_lock = PTHREAD_MUTEX_INITIALIZER;
