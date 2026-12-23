@@ -90,6 +90,7 @@ Settings g_settings = {
     .fps_mode = 1,  // (30: the game's own choice dropped the overworld to 20, where the GPU's clocks settled low)
     .gpu_floor = 2,  // (Adreno 710 + Turnip: Auto boosts only when GPU timing confirms GPU-bound missed frames)
     .thermal_cap = true,  // (hle/framepace.c: 60 / 45 fps drop to 30 while the phone is too hot)
+    .high_performance = false, // (opt-in: stronger ADPF target and Turnip GPU floor while thermally cool)
     .res_mode = RES_DYNAMIC,  // (start at the Switch's 900p scene; lower it only when GPU time shows the frame is GPU-bound)
                     // 2560x1440 on the POCO F7 Ultra: 22 fps)
 #else
@@ -264,6 +265,7 @@ void settings_reset_defaults(void) {
     g_settings.fps_mode = d->fps_mode;
     g_settings.event_fps_unlock = d->event_fps_unlock;
     g_settings.thermal_cap = d->thermal_cap;
+    g_settings.high_performance = d->high_performance;
     g_settings.gpu_floor = d->gpu_floor;
     g_settings.shader_int32 = d->shader_int32;
     g_settings.sync_lag = d->sync_lag;
@@ -332,6 +334,7 @@ void settings_load(void) {
         else if (!strcmp(key, "cutscenes_60")) g_settings.event_fps_unlock = atoi(val) != 0;
         else if (!strcmp(key, "gpu_floor")) g_settings.gpu_floor = atoi(val) < 0 ? 0 : atoi(val) > 2 ? 2 : atoi(val);
         else if (!strcmp(key, "thermal_cap")) g_settings.thermal_cap = atoi(val) != 0;
+        else if (!strcmp(key, "high_performance")) g_settings.high_performance = atoi(val) != 0;
         else if (!strcmp(key, "frame_rate")) g_settings.fps_mode = !strcmp(val, "30") ? 1 : !strcmp(val, "60") ? 2 : !strcmp(val, "20") ? 3 : !strcmp(val, "45") ? 4 : !strcmp(val, "120") ? 5 : 0;
         else if (!strcmp(key, "shader_int32")) g_settings.shader_int32 = atoi(val) != 0;
         else if (!strcmp(key, "sync_lag")) g_settings.sync_lag = atoi(val) != 0;
@@ -512,6 +515,7 @@ static void settings_save_locked(void) {
     fprintf(f, "frame_rate = %s\n", g_settings.fps_mode == 1 ? "30" : g_settings.fps_mode == 2 ? "60" : g_settings.fps_mode == 3 ? "20" :
                g_settings.fps_mode == 4 ? "45" : g_settings.fps_mode == 5 ? "120" : "auto");
     fprintf(f, "thermal_cap = %d\n", g_settings.thermal_cap ? 1 : 0);
+    fprintf(f, "high_performance = %d\n", g_settings.high_performance ? 1 : 0);
     fprintf(f, "gpu_floor = %d\n", g_settings.gpu_floor);
     fprintf(f, "cutscenes_60 = %d\n", g_settings.event_fps_unlock);
     fprintf(f, "shader_int32 = %d\nsync_lag = %d\nnative_code = %d\nfiles_in_place = %d\n", g_settings.shader_int32,
