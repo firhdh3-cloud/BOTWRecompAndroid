@@ -10084,7 +10084,7 @@ static void draw_(CmdRec *r, bool indexed) {
             if (interval < 0) {
                 const char *e = getenv("LARECOMP_SHADOW_INTERVAL");
                 interval = e && !strcmp(e, "2") ? 2 : 1;
-                if (interval == 2) LOG("[vk] BOTW sun shadow maps update every 2 frames (experimental)\\n");
+                if (interval == 2) LOG("[vk] BOTW sun shadow maps update every 2 frames (experimental)\n");
             }
             if (st.rt.ncolor == 0 && st.rt.depth && vk_texture_scale_group(st.rt.depth) != RS_SCENE) {
                 NvnTexture *depth = st.rt.depth;
