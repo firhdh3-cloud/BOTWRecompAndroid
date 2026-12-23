@@ -79,6 +79,8 @@ jobs:
         run: python3 tools/test_adreno710_shader_wait_safety.py
       - name: Test Adreno 710 ADPF frame cadence
         run: python3 tools/test_adreno710_adpf_period.py
+      - name: Test Adreno 710 GPU-bound automatic clock floor
+        run: python3 tools/test_adreno710_gpu_floor_policy.py
       - name: Test Vulkan async queue wait instrumentation
         run: python3 tools/test_vk_async_queue_wait.py
       - name: Test Vulkan async queue cache-line layout
