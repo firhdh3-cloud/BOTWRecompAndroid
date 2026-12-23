@@ -2278,13 +2278,17 @@ static uint32_t warm_mem_avail_mb(void) {
     atomic_store_explicit(&mb, v, memory_order_relaxed);
     return v;
 }
-static uint32_t warm_mem_floor_mb(void) {
+static uint32_t warm_mem_floor_mb(bool loading) {
     static uint32_t floor_mb = UINT32_MAX;
+    static bool user_override;
     if (floor_mb == UINT32_MAX) {
         uint64_t parsed = 0;
-        floor_mb = env_u64("LARECOMP_WARM_MEM_MB", &parsed, true) && parsed <= 65536u
-                       ? (uint32_t)parsed : 1280u;
+        user_override = env_u64("LARECOMP_WARM_MEM_MB", &parsed, true) && parsed <= 65536u;
+        floor_mb = user_override ? (uint32_t)parsed : 1280u;
     }
+    // The high-power opt-in may warm a pipeline while a loading screen is already covering the work.
+    // Keep a 896 MB MemAvailable reserve, one build in flight, and the normal 1280 MB reserve in play.
+    if (loading && g_settings.high_performance && !user_override) return 896u;
     return floor_mb;
 }
 static bool warm_lane_busy(void) {
@@ -10045,7 +10049,7 @@ static void compute_warm_tick(void) {
     unsigned cap = env_u64("LARECOMP_CS_WARM_MAX", &cap_override, true) && cap_override <= 1000000u
                        ? (unsigned)cap_override : 128u;
     if (pick >= 0 && atomic_load(&cw_made) + atomic_load(&cw_had) + atomic_load(&cw_failed) >= cap) pick = -1;
-    if (pick >= 0 && (!prewarm_workers_idle() || warm_lane_busy() || warm_mem_avail_mb() < warm_mem_floor_mb())) pick = -1;
+    if (pick >= 0 && (!prewarm_workers_idle() || warm_lane_busy() || warm_mem_avail_mb() < warm_mem_floor_mb(false))) pick = -1;
     if (pick >= 0) cw_ent[pick].state = 1;
     pthread_mutex_unlock(&cw_lock);
     if (pick < 0) {
