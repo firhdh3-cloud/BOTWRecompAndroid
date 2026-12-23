@@ -3,6 +3,11 @@
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+
+# Keep the Android app/launcher release identity aligned with upstream v0.9.0-beta.
+app_gradle = (root / "android/botwrecompandroid/app/build.gradle.kts").read_text(encoding="utf-8")
+assert "versionCode = 69" in app_gradle, "Android versionCode must match upstream 0.9.0-beta"
+assert 'versionName = "0.9.0-beta"' in app_gradle, "Android versionName must match upstream 0.9.0-beta"
 settings_h = (root / "runtime/settings.h").read_text(encoding="utf-8")
 settings_c = (root / "runtime/settings.c").read_text(encoding="utf-8")
 menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
