@@ -22,7 +22,7 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("GPU time is near the frame budget", report)
 
     def test_reports_30fps_compliance_and_tail_latency_with_mixed_records(self):
-        log = "\\n".join([
+        log = "\n".join([
             "[pace] period 30.00 blocked 1.0 busy 29.0 ms exec 10.0 tex 0.2",
             "[pace] period 33.33 blocked 1.0 busy 32.0 ms exec 11.0 tex 0.2",
             "[pace] period 40.00 blocked 1.0 busy 39.0 ms exec 12.0 tex 0.2",
