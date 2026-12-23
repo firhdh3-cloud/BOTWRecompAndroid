@@ -15,10 +15,11 @@ checks = {
     "negative values below the sentinel are rejected": "value < -1" in helper,
     "values above the frame ceiling are rejected": "value > FPS_CEILING" in helper,
     "invalid values fall back to the supplied default": "return def;" in helper,
-    "all four override variables use the bounded parser": all(
-        f'env_fps("{name}"' in target
-        for name in ("LARECOMP_FPS", "LARECOMP_MOVIE_FPS", "LARECOMP_MENU_FPS", "LARECOMP_EVENT_FPS")
-    ),
+    "all four override variables use the atomically cached bounded parser": all(
+        f'env_fps_cached(&{cache}, "{name}"' in target
+        for cache, name in (("forced", "LARECOMP_FPS"), ("movie", "LARECOMP_MOVIE_FPS"),
+                            ("menu", "LARECOMP_MENU_FPS"), ("event", "LARECOMP_EVENT_FPS"))
+    ) and "int selected = env_fps(name, def);" in source,
     "the no-limit sentinel remains accepted": "value < -1 || value > FPS_CEILING" in helper,
     "the frame-period calculation retains its zero guard": "(fps > 0 ? fps : FPS_CEILING)" in source,
     "frame pacing option cache is atomically published": "__atomic_compare_exchange_n(&on, &expected, selected" in source,
