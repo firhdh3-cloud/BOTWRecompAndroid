@@ -50,3 +50,8 @@ Use the same save, location, camera path, graphics settings and phone temperatur
 - Parse the resulting log with `tools/analyze_adreno710_log.py` and `tools/parse_adreno710_diagnostics.py`.
 
 A passing source test or a successful desktop test is not proof of performance on the SM6450. The 30 FPS objective needs sustained device captures with stable thermals and no recurring frame-time spikes above 33.33 ms.
+
+
+## Android 0.9.1 native build follow-up (2026-12-24)
+
+The first standard debug APK attempt exposed three source-level issues in the Vulkan backend: an extra closing brace in `seq_thread_init`, use of GCC `__atomic_load_n` with the C11 `_Atomic int` A/B cache, and a call to an undefined `adreno_number` helper in Android driver setup. The follow-up changes remove the unmatched brace, use `atomic_load_explicit(..., memory_order_relaxed)` for the C11 atomic, and add a bounded Adreno model-number parser based on the model string. These are compile-correctness fixes; they do not claim a runtime FPS improvement. The next Android CI build is the validation gate.
