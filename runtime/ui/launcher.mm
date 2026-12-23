@@ -449,6 +449,7 @@ static void setup_progress(uint64_t done, uint64_t) { g_done = g_phase_base + do
 #ifdef __ANDROID__
 static void android_call(const char *method);
 static void android_call_int(const char *method, int v);
+static bool android_call_bool(const char *method);
 #endif
 static void build_progress(double f, const char *step) {
     g_build_frac = (float)f;
@@ -475,6 +476,12 @@ static bool build_game_code(const std::string &dir) {
     g_build_frac = 0;
 #ifdef __ANDROID__
     android_call("buildServiceStart");  // (BuildService: on with the screen off or the app in the background)
+    set_job("Recompiling...");
+    if (!android_call_bool("ensureGenReady")) {
+        snprintf(why, sizeof why, "the game-code builder tools could not be prepared");
+        android_call("buildServiceStop");
+        return false;
+    }
 #endif
     bool ok = gamebuild_run(dir.c_str(), &o, why, sizeof why);
 #ifdef __ANDROID__
@@ -614,6 +621,19 @@ static void android_call(const char *method) {  // a static method of the activi
     if (env->ExceptionCheck()) env->ExceptionClear();
     env->DeleteLocalRef(c);
     env->DeleteLocalRef(act);
+}
+
+static bool android_call_bool(const char *method) {
+    JNIEnv *env = (JNIEnv *)SDL_GetAndroidJNIEnv();
+    jobject act = (jobject)SDL_GetAndroidActivity();
+    if (!env || !act) return false;
+    jclass c = env->GetObjectClass(act);
+    jmethodID m = env->GetStaticMethodID(c, method, "()Z");
+    bool result = m && env->CallStaticBooleanMethod(c, m) == JNI_TRUE;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); result = false; }
+    env->DeleteLocalRef(c);
+    env->DeleteLocalRef(act);
+    return result;
 }
 
 // Android 11+: the access to all files (BOTWRecompAndroidActivity.allFilesAccess); asked at most once a second
