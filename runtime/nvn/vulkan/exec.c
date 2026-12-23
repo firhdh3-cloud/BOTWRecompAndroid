@@ -2310,7 +2310,7 @@ void vk_shader_build_report(const char *where) {
 static void wait_built_job(_Atomic int *state, _Atomic int *urgent_flag, void *steal_arg, uint64_t wd_arg) {
     if (atomic_load_explicit(state, memory_order_acquire)) return;
     // Safety ceiling so a hung driver compiler skips that draw instead of freezing forever.
-    // LARECOMP_BUILD_WAIT_MAX_MS=<ms> (default 10000; 0: wait without a limit).
+    // LARECOMP_BUILD_WAIT_MAX_MS=<ms> (default 500 on Adreno 710, 10000 otherwise; 0: no limit).
     // Parse strictly: malformed values must not accidentally disable the safety ceiling.
     static int64_t max_ns = -1;
     if (max_ns < 0) {
