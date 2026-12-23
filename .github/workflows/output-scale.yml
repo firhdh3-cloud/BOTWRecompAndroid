@@ -21,6 +21,8 @@ jobs:
         run: sh tools/test_mods_order.sh
       - name: Test Android display-upscaling UI scale
         run: python3 tools/test_android_display_ui_scale.py
+      - name: Test Android menu font density under Display scaling
+        run: python3 tools/test_android_menu_display_scale.py
       - name: Test NSO LZ4 loader fast path
         run: |
           clang -std=c11 -O2 -Wall -Wextra -Werror -D_DEFAULT_SOURCE -Iruntime tools/test_nso_lz4_fastpath.c -o /tmp/test_nso_lz4_fastpath
