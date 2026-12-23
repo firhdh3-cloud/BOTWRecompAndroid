@@ -68,6 +68,7 @@ def analyze(text: str) -> str:
     pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []
     dynres, gpu_profiles = [], []
     vk_heap_copy, vk_lrz_off = [], []
+    gcopy_trace = []
     jobq_spin, jobq_stats = [], []
     for line in text.splitlines():
         m = JOBQ_SPIN_RE.search(line)
@@ -105,6 +106,11 @@ def analyze(text: str) -> str:
         m = GPU_PROFILE_RE.search(line)
         if m:
             gpu_profiles.append(m.group(1))
+        m = GCOPY_TRACE_RE.search(line)
+        if m:
+            gcopy_trace.append((float(m.group(1)), int(m.group(2)), int(m.group(3)),
+                                int(m.group(4)), float(m.group(5)), float(m.group(6)),
+                                float(m.group(7)), float(m.group(8))))
         m = VK_HEAP_COPY_RE.search(line)
         if m:
             vk_heap_copy.append(m.group(1))
@@ -220,6 +226,14 @@ def analyze(text: str) -> str:
     else:
         out.append("GPU optional-effects profile events: none ([gpu-profile] lines absent).")
 
+    if gcopy_trace:
+        out.append(f"Guest-memory CPU copy trace windows: {len(gcopy_trace)}; "
+                   f"{sum(r[1] for r in gcopy_trace)} calls, "
+                   f"{sum(r[2] for r in gcopy_trace)} loads, {sum(r[3] for r in gcopy_trace)} stores, "
+                   f"{sum(r[4] for r in gcopy_trace):.2f} MiB copied, "
+                   f"{sum(r[5] for r in gcopy_trace):.2f} ms CPU time, "
+                   f"max call {max(r[6] for r in gcopy_trace):.2f} ms")
+        out.append("  signal: compare CPU copy time with game/render/GPU timings; this trace is opt-in and does not itself imply a bottleneck.")
     if vk_heap_copy:
         out.append("Vulkan guest-memory transport: CPU-copy path active (" + "; ".join(vk_heap_copy[-2:]) + "). This can add CPU/memory-bandwidth cost; the log alone does not prove it is the FPS bottleneck.")
     if vk_lrz_off:
@@ -267,7 +281,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or dynres or gpu_profiles or vk_heap_copy or vk_lrz_off):
+    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or dynres or gpu_profiles or vk_heap_copy or vk_lrz_off or gcopy_trace):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
