@@ -8,6 +8,14 @@ start = source.index("static void wait_built_job(")
 end = source.index("\nstatic bool rt_is_persistent", start)
 body = source[start:end]
 checks = {
+    "Adreno 710 defaults waited-on pipeline builds to the worker queue":
+        'v = e ? atoi(e) != 0 : vk_backend_adreno_number(g_vk.props.deviceName) != 710;' in source,
+    "explicit urgent-shader override remains available":
+        'getenv("LARECOMP_URGENT_SHADERS")' in source and "v = e ? atoi(e) != 0" in source,
+    "Adreno 710 default render-thread wait ceiling is 500 ms":
+        'if (vk_backend_adreno_number(g_vk.props.deviceName) == 710) ms = 500;' in source,
+    "other GPUs retain the generic 10 second wait ceiling":
+        "uint64_t ms = 10000;" in source,
     "shader build wait defaults to a 10 second safety ceiling":
         "uint64_t ms = 10000;" in body,
     "zero remains the explicit unlimited-wait setting":
