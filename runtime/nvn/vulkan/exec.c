@@ -8705,6 +8705,11 @@ static void gcopy_prepare(unsigned stage_mask, bool store) {
     if (!m || total > (64ull << 20)) return;  // (too much: those loads read zero, as without this)
     gc_span = vk_transient(total, 256);
     gc_size = total;
+    // Opt-in only: time the CPU guest-heap snapshot path without adding clock reads to normal gameplay.
+    // This separates actual memcpy/pre-writeback cost from GPU execution and presentation waits.
+    static _Atomic int gcopy_trace = -1;
+    bool trace_copy = env_bool_cached(&gcopy_trace, "LARECOMP_GCOPY_TRACE", 0);
+    uint64_t copy_start = trace_copy ? SDL_GetTicksNS() : 0;
     uint64_t off = 0, seq = vk_pending_seq();
     pthread_mutex_lock(&gc_lock);
     for (int i = 0; i < m; i++) {
@@ -8725,6 +8730,29 @@ static void gcopy_prepare(unsigned stage_mask, bool store) {
         off += (len + 255) & ~255ull;
     }
     pthread_mutex_unlock(&gc_lock);
+    if (trace_copy) {
+        uint64_t elapsed = SDL_GetTicksNS() - copy_start;
+        static uint64_t window_start, window_ns, window_bytes, window_max_ns;
+        static uint64_t window_calls, window_stores, window_loads;
+        if (!window_start) window_start = copy_start;
+        window_ns += elapsed;
+        window_bytes += total;
+        window_calls++;
+        if (store) window_stores++; else window_loads++;
+        if (elapsed > window_max_ns) window_max_ns = elapsed;
+        uint64_t now = SDL_GetTicksNS();
+        if (now - window_start >= 2000000000ull) {
+            double seconds = (now - window_start) / 1e9;
+            LOG("[gcopy-trace] window %.2fs calls %llu load %llu store %llu bytes %.2f MiB cpu %.2f ms max %.2f ms avg %.2f ms\n",
+                seconds, (unsigned long long)window_calls, (unsigned long long)window_loads,
+                (unsigned long long)window_stores, window_bytes / 1048576.0,
+                window_ns / 1e6, window_max_ns / 1e6,
+                window_calls ? window_ns / 1e6 / window_calls : 0.0);
+            window_start = now;
+            window_ns = window_bytes = window_max_ns = 0;
+            window_calls = window_stores = window_loads = 0;
+        }
+    }
     gmap_tab[GMAP_MAX * 4] = (uint32_t)m;
 }
 #endif
