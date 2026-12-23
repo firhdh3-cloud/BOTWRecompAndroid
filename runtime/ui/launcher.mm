@@ -53,6 +53,7 @@ extern "C" {
 #include "gamelib.h"
 #include "romfs_build.h"
 #include "settings.h"
+bool vk_low_ram(void);
 // Keep launcher UI at its normal physical size when Android's display compositor upscales
 // a reduced-resolution swapchain (Video > Scaling to the screen: Display).
 #ifdef __ANDROID__
