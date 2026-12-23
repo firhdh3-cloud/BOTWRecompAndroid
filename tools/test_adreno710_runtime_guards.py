@@ -124,6 +124,20 @@ checks = {
         'g_settings.high_performance = true;' in menu
         and 'g_settings.gpu_floor = 1;' in menu
         and 'g_settings.thermal_cap = true;' in menu,
+    "Adreno 710 ultra preset lowers the output and scene scale while retaining the 30 fps target":
+        'g_settings.out_lines = 540;' in menu
+        and 'g_settings.res_mode = RES_Q75;' in menu
+        and 'g_settings.fps_mode = 1;' in menu
+        and "about 405p" in menu,
+    "high-performance pipeline prewarm only relaxes memory reserve during loading":
+        "warm_mem_floor_mb(bool loading)" in source("runtime/nvn/vulkan/exec.c")
+        and "loading && g_settings.high_performance" in source("runtime/nvn/vulkan/exec.c")
+        and "return 896u;" in source("runtime/nvn/vulkan/exec.c")
+        and "warm_mem_floor_mb(pw_loading)" in source("runtime/nvn/vulkan/pipeline_prewarm.inc"),
+    "boot diagnostics identify guest initializer and first world-scene delays":
+        "[boot-time] SDK module initialization" in source("runtime/main.c")
+        and "[boot-time] main module initialization" in source("runtime/main.c")
+        and "[boot-time] first 3D world scene" in source("runtime/nvn/vulkan/pipeline_prewarm.inc"),
     "Android device stats keep unknown thermal values explicit":
         "batt_temp_c = -1, .batt_pct = -1, .thermal = -1, .headroom = -1" in platform,
     "game job-queue wait mode remains configurable and bounded":
