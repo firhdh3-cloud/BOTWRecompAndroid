@@ -9,6 +9,7 @@ scale_header = (root / "runtime/nvn/output_scale.h").read_text(encoding="utf-8")
 header = (root / "runtime/settings.h").read_text(encoding="utf-8")
 async_vk = (root / "runtime/nvn/vulkan/async.c").read_text(encoding="utf-8")
 gpu_floor = (root / "runtime/nvn/vulkan/gpu_floor.c").read_text(encoding="utf-8")
+android_platform = (root / "runtime/platform/android.c").read_text(encoding="utf-8")
 menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
 
 checks = {
@@ -70,6 +71,20 @@ checks = {
         "gpu_ms >= ((double)period / 1000000.0) * 0.70" in gpu_floor,
     "CPU-bound missed frames do not trigger automatic GPU boost":
         "bool miss = gpu_bound && dt > period + period / 8" in gpu_floor,
+    "high-performance mode is opt-in and persisted":
+        ".high_performance = false," in settings
+        and 'else if (!strcmp(key, "high_performance"))' in (root / "runtime/settings.c").read_text(encoding="utf-8")
+        and 'fprintf(f, "high_performance = %d\\n"' in (root / "runtime/settings.c").read_text(encoding="utf-8"),
+    "high-performance mode requests a tighter ADPF target without overriding explicit tuning":
+        "g_settings.high_performance ? 35 : 20" in android_platform
+        and 'adpf_env_int("LARECOMP_ADPF_MARGIN", -1, -1, 100)' in android_platform,
+    "high-performance Turnip GPU floor releases on thermal pressure":
+        'if (g_settings.high_performance && !getenv("LARECOMP_GPU_FLOOR") && ab < 0)' in gpu_floor
+        and "mode = framepace_thermal_hot() ? 0 : 1;" in gpu_floor,
+    "high-performance mode is exposed in Video settings":
+        'opt_toggle("High performance mode", &g_settings.high_performance' in menu,
+    "thermal protection remains enabled by default":
+        ".thermal_cap = true," in settings,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
