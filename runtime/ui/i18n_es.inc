@@ -204,7 +204,9 @@
 {"For GPUs where the game draws wrong with Turnip (missing text, odd colors, black patches). Automatic suits most phones: the fastest paths on Adreno 8xx GPUs, the safer ones on the others.",
  "Para GPU en las que el juego se dibuja mal con Turnip (texto ausente, colores raros, manchas negras). Automático sirve para la mayoría de los teléfonos: los caminos más rápidos en las GPU Adreno 8xx, los más seguros en las demás."},
 {"Frame rate",
- "Velocidad de fotogramas"},
+
+{"High performance mode", "Modo de alto rendimiento"},
+{"Requests a more aggressive Android performance target and, with Turnip on Adreno, holds the GPU clock floor at its maximum while the phone is cool. Uses more power and may raise temperature. Android thermal protection remains active; the forced GPU floor is released when thermal pressure is detected. Cooling may help sustain performance but cannot override device limits. Applies at once.", "Solicita un objetivo de rendimiento más agresivo a Android y, con Turnip en Adreno, mantiene el límite mínimo de frecuencia de GPU al máximo mientras el teléfono está frío. Consume más energía y puede elevar la temperatura. La protección térmica de Android sigue activa; el límite forzado de GPU se libera cuando se detecta presión térmica. La refrigeración puede ayudar a mantener el rendimiento, pero no supera los límites del dispositivo. Se aplica inmediatamente."}, "Velocidad de fotogramas"},
 {"High performance mode",
  "Modo de alto rendimiento"},
 {"Requests a more aggressive Android performance target and, with Turnip on Adreno, holds the GPU clock floor at its maximum while the phone is cool. Uses more power and may raise temperature. Android thermal protection remains active; the forced GPU floor is released when thermal pressure is detected. Cooling may help sustain performance but cannot override device limits. Applies at once.",
