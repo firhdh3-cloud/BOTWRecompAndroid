@@ -69,10 +69,10 @@ int main(void) {
     bench_thermal_sample(36.0f, 70.0f, 3, 0.9f);
     bench_handoff(550); bench_trace_frame("window", true, 50, 10, 10, 8, 25);
     assert(trace[0].thermal_status == 3 && fabs(trace[0].thermal_headroom - 0.9) < 1e-6);
-    assert(trace[0].cause == 9);
     char thermal_dir[] = "/tmp/bench-thermal-XXXXXX"; assert(mkdtemp(thermal_dir));
     bench_trace_finish(thermal_dir, "thermal", 0, &s);
     assert(s.long_frames == 1 && s.causes[9] == 1);
+    assert(trace[0].cause == 9);
     snprintf(path, sizeof path, "%s/frames.csv", thermal_dir);
     csv = fopen(path, "r"); assert(csv);
     assert(fgets(header, sizeof header, csv) && strstr(header, "thermal_status,thermal_headroom"));
