@@ -4157,8 +4157,10 @@ static void compile_program(void *arg) {
     BENCH_BUILD();
     size_t nv = 0, nf = 0;
     uint64_t vs_spv_h = 0, fs_spv_h = 0;
+    uint64_t spirv_t0 = bench_clock();
     uint32_t *sv = vk_glsl_to_spirv_ex(p->vi->msl, STAGE_VERTEX, "vs", &nv, &vs_spv_h);
     uint32_t *sf = sv ? vk_glsl_to_spirv_ex(p->fi->msl, STAGE_FRAGMENT, "fs", &nf, &fs_spv_h) : NULL;
+    bench_elapsed(BP_SPIRV_COMPILE_NS, spirv_t0);
     // Translation metadata and Vulkan modules remain cached, but their source is no longer needed.
     free(p->vi->msl); p->vi->msl = NULL;
     free(p->fi->msl); p->fi->msl = NULL;
@@ -4217,6 +4219,7 @@ static void translate_program(void *arg) {
         signal_build_done(&p->state, 2);
         return;
     }
+    uint64_t translate_t0 = bench_clock();
     pthread_mutex_lock(&translate_lock);
     uint32_t vs_tf = current_trans_flags(STAGE_VERTEX), fs_tf = current_trans_flags(STAGE_FRAGMENT);
     maxwell_gmem_base = HEAP_BASE;
@@ -4252,6 +4255,7 @@ static void translate_program(void *arg) {
         }
     }
     pthread_mutex_unlock(&translate_lock);
+    bench_elapsed(BP_MAXWELL_TRANSLATE_NS, translate_t0);
     if (!p->vi->msl) {
         LOG("[shader] VS translate failed: %s (code %llx)\n", p->vi->error, (unsigned long long)p->code[0]);
         signal_build_done(&p->state, 2);
@@ -5197,7 +5201,9 @@ static bool build_pipeline_ex(Pipe *pp, bool cache_only) {
 #endif
     long long mg0 = vk_mnow();
     VkPipeline pipe = VK_NULL_HANDLE;
+    uint64_t pipeline_t0 = bench_clock();
     VkResult r = vkCreateGraphicsPipelines(g_vk.dev, g_vk.pcache, 1, &pi, NULL, &pipe);
+    bench_elapsed(BP_PIPELINE_CREATE_NS, pipeline_t0);
 
     if (cache_only && r != VK_SUCCESS) {
         if (pipe != VK_NULL_HANDLE) vkDestroyPipeline(g_vk.dev, pipe, NULL);
