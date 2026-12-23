@@ -800,7 +800,7 @@ static void tab_display(void) {
                 g_settings.gpu_floor = fl_mode[gi];
         }
         opt_toggle("High performance mode", &g_settings.high_performance, false,
-                   "Requests a more aggressive Android performance target and, with Turnip on Adreno, holds the GPU clock floor at its maximum while the phone is cool. Uses more power and may raise temperature. Android thermal protection remains active; the forced GPU floor is released when thermal pressure is detected. Cooling may help sustain performance but cannot override device limits. Applies at once.");
+                   "Higher-power performance mode: asks Android to ramp CPU performance earlier when an ADPF session is available and, with Turnip on Adreno, holds the GPU clock floor at its maximum while thermal headroom is safe. It deliberately uses more power and can raise temperature. A cooling fan may help sustain higher clocks, but Android thermal protection and device limits remain in control; the GPU floor is released when thermal pressure is detected. ADPF may be unavailable on some phones. Applies at once.");
         if (sixty)
             opt_toggle("Cutscenes at 60 fps (experimental)", &g_settings.event_fps_unlock, false,
                        "In-game cutscenes and talks run at the chosen frame rate instead of 30. Some of them count frames "
