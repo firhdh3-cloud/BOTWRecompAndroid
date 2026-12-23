@@ -375,11 +375,13 @@ static bool cam_busy;  // (icon layout) a picker or the rune wheel has the right
 #define WHEEL_STEP 0.06f
 #define FLICK_MS 110   // (a step's tilt, then that much more upright before the next)
 static float wheel_base;  // (the finger's x as of the last step)
+static bool wheel_right;  // (the right-half finger is turning the wheel)
 static int wheel_pending, flick_dir;
 static uint64_t flick_until, flick_gap_until;
-static void wheel_steps(float x, bool start, uint64_t now) {  // (t_lock held) -> g_touch_rx / ry
+static void wheel_steps(float x, bool right, bool start, uint64_t now) {  // (t_lock held) -> g_touch_rx / ry
     float step = WHEEL_STEP * disp_w;
-    if (start) wheel_base = x, wheel_pending = 0;
+    if (start) wheel_pending = 0;
+    if (start || right != wheel_right) wheel_base = x, wheel_right = right;
     while (x - wheel_base >= step) wheel_pending++, wheel_base += step;
     while (wheel_base - x >= step) wheel_pending--, wheel_base -= step;
     if (now >= flick_gap_until && wheel_pending) {
@@ -525,7 +527,13 @@ static void recompute(void) {  // (t_lock held; also once a frame: the power's h
     cam_busy = goal || wheel >= 0 || pick >= 0;
     touch_cam_hold(cam_hold && !cam_busy);
     if (goal) { aiming = true; return; }
-    if (wheel >= 0) { wheel_steps(fingers[wheel].x, wheel_start, now); aiming = true; return; }
+    if (wheel >= 0) {
+        // With the d-pad always visible, its finger holds the wheel open; a second finger on the right
+        // half must be able to turn it, just as it does for the weapon and shield pickers.
+        wheel_steps(stick[1].on ? stick[1].kx : fingers[wheel].x, stick[1].on, wheel_start, now);
+        aiming = true;
+        return;
+    }
     // Another finger on the right half (the camera's) while one holds a control: the game's pickers (weapon, shield)
     // take its drag as a held stick, from where it landed - the camera's speed-driven tilt picked nothing; with the
     // bow or a throw it keeps turning the camera (drag_frame)
