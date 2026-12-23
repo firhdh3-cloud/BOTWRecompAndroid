@@ -105,6 +105,12 @@ def analyze(text: str) -> str:
         m = GPU_PROFILE_RE.search(line)
         if m:
             gpu_profiles.append(m.group(1))
+        m = VK_HEAP_COPY_RE.search(line)
+        if m:
+            vk_heap_copy.append(m.group(1))
+        m = VK_LRZ_OFF_RE.search(line)
+        if m:
+            vk_lrz_off.append((m.group(1), m.group(2) or ""))
         m = GPU_RE.search(line)
         if m:
             gpu.append((int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))))
@@ -213,6 +219,11 @@ def analyze(text: str) -> str:
             out.append(f"  {event}")
     else:
         out.append("GPU optional-effects profile events: none ([gpu-profile] lines absent).")
+
+    if vk_heap_copy:
+        out.append("Vulkan guest-memory transport: CPU-copy path active (" + "; ".join(vk_heap_copy[-2:]) + "). This can add CPU/memory-bandwidth cost; the log alone does not prove it is the FPS bottleneck.")
+    if vk_lrz_off:
+        out.append("Turnip LRZ: disabled (" + "; ".join(reason + (", " + detail if detail else "") for reason, detail in vk_lrz_off[-2:]) + "). Keep this driver policy unchanged until a controlled device A/B test confirms it is safe to enable.")
 
     if power:
         out.append(f"Power samples: {len(power)}; battery temp avg/max "
