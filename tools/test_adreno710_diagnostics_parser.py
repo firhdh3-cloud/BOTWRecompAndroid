@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Regression tests for the Adreno 710 runtime diagnostic log parser."""
+import importlib.util
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("adreno_diag", ROOT / "tools/parse_adreno710_diagnostics.py")
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class DiagnosticParserTests(unittest.TestCase):
+    def test_mixed_legacy_and_detailed_pace_records(self):
+        log = "\n".join([
+            "[pace] period 16.67 blocked 1.0 busy 15.0 ms exec 11.0 tex 0.2",
+            "[pace] period 16.67 blocked 1.0 busy 15.0 ms exec 11.0 tex 0.2 interval 4 slow 2 game 3.0 render 4.0 gpu 12.0 ab 0",
+        ])
+        report = MODULE.analyze(log)
+        self.assertIn("Frame samples: 2", report)
+        self.assertIn("average game/render/GPU: 3.00 ms/4.00 ms/12.00 ms", report)
+        self.assertIn("GPU time is near the frame budget", report)
+
+    def test_texture_power_gpu_and_hitch_records(self):
+        log = "\n".join([
+            "[texture-trace] window 5.0s frame 300 kind bc-cpu levels 4 source 8.0MiB staging 4.0MiB cpu-decode 12.0ms max-level 5.0ms",
+            "[power] 3.2 W battery 34.0 C soc 49.0 C cpu 82.0% mhz 1800,1400 thermal 1 headroom 0.75 frame 300 ab 0",
+            "[gpufloor] clock 650 MHz, floor 1 (mode auto), 12 frames missed in all, 4 beats",
+            "[hitch] frame 300: 42.0 ms = backend exec 25.0 (of which GPU waits 9.0) + present 2.0 + other 15.0; 900 draws, 4 submits, compiles 2 pending",
+        ])
+        report = MODULE.analyze(log)
+        self.assertIn("bc-cpu: 4 levels", report)
+        self.assertIn("battery temp avg/max 34.00 C/34.0 C", report)
+        self.assertIn("latest 650 MHz", report)
+        self.assertIn("shader compiles were pending", report)
+
+    def test_command_histogram_records(self):
+        log = "\n".join([
+            "[cmdhist] 12 lists, 60 frames: 240 records 12.5 KB a frame (4.5 KB of it copied data, header 16 bytes)",
+            "[cmdhist] SET_CONSTANT_BUFFER 80 a frame, 4.5 KB a frame (data 2.0 KB), largest 256 bytes",
+        ])
+        report = MODULE.analyze(log)
+        self.assertIn("12 lists over 60 frames", report)
+        self.assertIn("SET_CONSTANT_BUFFER: 80/frame", report)
+
+    def test_empty_log_is_explicit(self):
+        report = MODULE.analyze("ordinary log line without diagnostic markers")
+        self.assertIn("No recognized diagnostic records found", report)
+        self.assertIn("not proof of a fix", report)
+
+
+if __name__ == "__main__":
+    unittest.main()
