@@ -1983,8 +1983,9 @@ static bool inline_builds_ok(void) {
         // driver's vkCreateGraphicsPipelines can occupy it for seconds. Keep
         // the explicit override, but default waited-on builds to a helper.
         bool adreno_7xx = vk_adreno_7xx(g_vk.props.deviceName);
-        v = e ? atoi(e) != 0 : (!build_wait_max_ns() || (!adreno_7xx &&
-             (g_vk.props.vendorID != 0x13B5 || vk_driver_is_panvk())));
+        v = vk_inline_builds_on_render_thread(e != NULL, e && atoi(e) != 0,
+                                               build_wait_max_ns() != 0, adreno_7xx,
+                                               g_vk.props.vendorID == 0x13B5, vk_driver_is_panvk());
         LOG("[vk] waited-on builds: %s\n", v ? "on the render thread when it waits for them"
                                              : "on a helper thread, the render thread waits under the ceiling");
         atomic_store_explicit(&on, v, memory_order_relaxed);
