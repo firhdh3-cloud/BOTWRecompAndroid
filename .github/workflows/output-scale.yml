@@ -53,6 +53,10 @@ jobs:
         run: python3 tools/test_framepace_thermal_sync.py
       - name: Test frame-pacing guest pointer bounds
         run: python3 tools/test_framepace_guest_pointer_bounds.py
+      - name: Test placed-heap GFast window and compute UBO copies
+        run: |
+          clang -std=c11 -O2 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win
+          /tmp/test_gfast_win
       - name: Test Adreno 710 shadow cadence policy
         run: python3 tools/test_adreno710_shadow_cadence.py
       - name: Test Adreno 710 runtime log analyzer
