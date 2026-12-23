@@ -109,6 +109,21 @@ checks = {
     "higher-power mode explains fan use and retains Android thermal protection":
         "cooling fan may help sustain higher clocks" in menu
         and "Android thermal protection and device limits remain in control" in menu,
+    "Adreno 710 maximum-performance preset applies a real 30 fps / 720p GPU-load reduction":
+        'g_settings.fps_mode = 1;' in menu
+        and 'g_settings.out_lines = 720;' in menu
+        and 'g_settings.dyn_min = 75;' in menu
+        and 'g_settings.res_mode = RES_DYNAMIC;' in menu
+        and 'g_settings.upscaler = UPSCALE_SGSR1;' in menu,
+    "Adreno 710 preset disables expensive optional effects and guest core turns":
+        'g_settings.shadows = false;' in menu
+        and 'g_settings.ambient_occlusion = false;' in menu
+        and 'g_settings.grass = false;' in menu
+        and 'g_settings.core_turns = false;' in menu,
+    "Adreno 710 preset enables the existing high-power GPU policy without disabling thermal protection":
+        'g_settings.high_performance = true;' in menu
+        and 'g_settings.gpu_floor = 1;' in menu
+        and 'g_settings.thermal_cap = true;' in menu,
     "Android device stats keep unknown thermal values explicit":
         "batt_temp_c = -1, .batt_pct = -1, .thermal = -1, .headroom = -1" in platform,
     "game job-queue wait mode remains configurable and bounded":
