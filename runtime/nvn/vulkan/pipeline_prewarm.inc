@@ -551,7 +551,7 @@ static void prewarm_tick(void) {
         static uint64_t pw_mem_stop_report_ns;
         if (!pw_mem_stop_report_ns || now - pw_mem_stop_report_ns >= 30000000000ull) {
             pw_mem_stop_report_ns = now;
-            LOG("[vk] pipeline prewarm paused: MemAvailable %u MB below %u MB floor (%u stops)\\n",
+            LOG("[vk] pipeline prewarm paused: MemAvailable %u MB below %u MB floor (%u stops)\n",
                 mem_avail_mb, mem_floor_mb, pw_mem_stops);
         }
         return;
