@@ -93,6 +93,17 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("optional effects temporarily skipped", result)
         self.assertIn("optional effects restored", result)
 
+    def test_reports_vulkan_memory_copy_and_lrz_policy_without_claiming_fps_cause(self):
+        log = (
+            "[vk] no heap import: shader global memory through CPU copies\\n"
+            "[vk] Turnip LRZ off (automatic: Adreno710v1), TU_DEBUG=nolrz\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Vulkan guest-memory transport: CPU-copy path active", result)
+        self.assertIn("does not prove it is the FPS bottleneck", result)
+        self.assertIn("Turnip LRZ: disabled (automatic: Adreno710v1), TU_DEBUG=nolrz", result)
+        self.assertIn("controlled device A/B test", result)
+
     def test_parses_power_and_gpu_floor(self):
         log = (
             "[power] 2.10 W battery 41.0 C soc 57.0 C cpu 82% mhz 1800/2200 "
