@@ -10,7 +10,7 @@
 extern bool g_benchmark;
 enum { BP_BUILDS, BP_BUILD_NS, BP_BUILD_WAIT_NS, BP_GPU_WAIT_NS, BP_TEX_NS, BP_TEX_BYTES,
        BP_BC_NS, BP_ASTC_NS, BP_FILE_READS, BP_FILE_BYTES, BP_FILE_NS,
-       BP_REBUILDS, BP_EVICT_NS, BP_EVICTED, BP_COUNT };
+       BP_REBUILDS, BP_EVICT_NS, BP_EVICTED, BP_QUEUE_WAIT_NS, BP_COUNT };
 extern _Atomic uint64_t g_bench_perf[BP_COUNT];
 // Keep arguments (notably clock reads) behind the same flag as the update.
 #define bench_add(k, n) do { if (g_benchmark) atomic_fetch_add_explicit(&g_bench_perf[(k)], (n), memory_order_relaxed); } while (0)
@@ -28,7 +28,7 @@ static inline void bench_io_done(int time, int bytes, uint64_t start, uint64_t s
     bench_record(bytes, size);
     if (time == BP_FILE_NS) bench_record(BP_FILE_READS, 1);
 }
-#define BENCH_REASONS 8
+#define BENCH_REASONS 9
 typedef struct { double p50, p95, p99; int samples; } BenchPct;
 typedef struct {
     uint64_t totals[BP_COUNT];
