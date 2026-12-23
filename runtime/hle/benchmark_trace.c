@@ -238,8 +238,8 @@ void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchSta
     char thermal_path[1200]; snprintf(thermal_path, sizeof thermal_path, "%s/thermal.csv", dir);
     bool thermal_fresh = access(thermal_path, F_OK) != 0;
     FILE *thermal_out = fopen(thermal_path, "a");
-    if (!thermal_out) FATAL("benchmark: cannot write thermal.csv\\n");
-    if (thermal_fresh) fputs("scene,repeat,elapsed_s,battery_c,soc_c,thermal_status,thermal_headroom\\n", thermal_out);
+    if (!thermal_out) FATAL("benchmark: cannot write thermal.csv\n");
+    if (thermal_fresh) fputs("scene,repeat,elapsed_s,battery_c,soc_c,thermal_status,thermal_headroom\n", thermal_out);
     for (int i = 0; i < thermal_count; i++) {
         ThermalSample *s = &thermal_samples[i];
         fprintf(thermal_out, "%s,%d,%.3f,", scene, repeat, s->elapsed_ns / 1e9);
@@ -248,9 +248,9 @@ void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchSta
         if (isfinite(s->soc_c) && s->soc_c >= 0) fprintf(thermal_out, "%.2f", s->soc_c);
         fprintf(thermal_out, ",%d,", s->thermal);
         if (isfinite(s->headroom) && s->headroom >= 0) fprintf(thermal_out, "%.3f", s->headroom);
-        fputc('\\n', thermal_out);
+        fputc('\n', thermal_out);
     }
-    if (fclose(thermal_out)) FATAL("benchmark: thermal.csv write failed\\n");
+    if (fclose(thermal_out)) FATAL("benchmark: thermal.csv write failed\n");
     pthread_mutex_unlock(&lock);
 }
 static void number(FILE *f, double x) { if (isfinite(x)) fprintf(f, "%.6f", x); else fputs("null", f); }
