@@ -1470,3 +1470,7 @@
 {"App language", "Idioma de la aplicación"},
 {"Menu language", "Idioma del menú"},
 {"Arabic", "Árabe"},
+
+{"Apply Adreno 710 maximum-performance preset", "Apply Adreno 710 maximum-performance preset"},
+{"Applies a strong 30 fps profile for Snapdragon 6 Gen 1 / Adreno 710: 720p output, dynamic 3D resolution from 75%, SGSR1, display scaling, optional effects/shadows/grass off, GPU floor On and High performance On. It trades image detail for GPU headroom and may use substantially more power. A cooling fan may help sustain clocks; Android thermal protection remains active. Switch-style core turns and frame generation are disabled. Core scheduling changes take effect after restarting the game. You can change every setting again below.", "Applies a strong 30 fps profile for Snapdragon 6 Gen 1 / Adreno 710: 720p output, dynamic 3D resolution from 75%, SGSR1, display scaling, optional effects/shadows/grass off, GPU floor On and High performance On. It trades image detail for GPU headroom and may use substantially more power. A cooling fan may help sustain clocks; Android thermal protection remains active. Switch-style core turns and frame generation are disabled. Core scheduling changes take effect after restarting the game. You can change every setting again below."},
+{"Apply", "Apply"},
