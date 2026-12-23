@@ -36,6 +36,7 @@
 #include "vk.h"
 #include "device_compat.h"
 #include "gp_attachments.h"
+#include "gfast_win.h"
 #ifdef __ANDROID__
 #include "bc_astc_policy.h"
 #endif
@@ -7115,8 +7116,8 @@ static void copy_buffer_(VkCommandBuffer cb, VkBuffer src, VkBuffer dst, uint32_
     vkCmdCopyBuffer(cb, src, dst, n, regions);
 }
 
-static VkBufferCopy gfast_cp[GMAP_MAX];       // its copies heap -> gfast_buf (reversed after a storing dispatch)
-static int gfast_n;
+static GfastCopy gfast_back[GMAP_MAX];  // storage-buffer ranges copied back after a storing dispatch
+static int gfast_n, gfast_nback;
 
 #ifdef __ANDROID__
 static VkDescriptorBufferInfo gfast_win;  // (gfast_prepare, heap placed: a window of the heap instead of a copy)
@@ -7137,85 +7138,115 @@ static VkDescriptorBufferInfo gfast_info(void) {
     return (VkDescriptorBufferInfo){gfast_buf, 0, GFAST_SIZE};
 }
 
+#ifdef __ANDROID__
+static void gwin_collect_bank(const Range *src, int count, uint64_t margin, GfastWinRange *dst, int *wn) {
+    for (int i = 0; i < count; i++) {
+        uint64_t a = src[i].addr, sz = src[i].size;
+        if (!a || !sz || a < HEAP_BASE || a - HEAP_BASE > gmem_size || sz > gmem_size - (a - HEAP_BASE)) continue;
+        uint64_t lo = (a - HEAP_BASE) & ~255ull, hi = (a - HEAP_BASE + sz + 255) & ~255ull;
+        if (margin) lo = lo > margin ? (lo - margin) & ~255ull : 0;
+        if (hi > gmem_size) hi = gmem_size;
+        int k = (*wn)++;
+        while (k > 0 && dst[k - 1].lo > lo) { dst[k] = dst[k - 1]; k--; }
+        dst[k] = (GfastWinRange){lo, hi};
+    }
+}
+#endif
+
 static void gfast_prepare(VkCommandBuffer cb) {
     static int on = -1;
     if (on < 0) { const char *e = getenv("LARECOMP_VK_GMEM_FAST"); on = !e || atoi(e) != 0; }
     memset(gmap_tab, 0, sizeof gmap_tab);
-    gfast_n = 0;
+    gfast_n = gfast_nback = 0;
 #ifdef __ANDROID__
     gfast_win = (VkDescriptorBufferInfo){0};
     if (!gcopy_mode) gc_size = 0;  // (a draw's gsnap_prepare copy: not this dispatch's)
 #endif
-    gmem_info();  // (the heap import, made on first use)
+    gmem_info();
     gfast_info();
     if (!on || !gmem_buf) return;
-    struct { uint64_t lo, hi; } r[16];
-    int n = 0;
-    for (int i = 0; i < 16; i++) {  // heap offsets of the bound storage buffers, 256-aligned
-        uint64_t a = st.sbuf[5][i].addr, sz = st.sbuf[5][i].size;
-        if (!a || !sz || a < HEAP_BASE || a - HEAP_BASE + sz > gmem_size) continue;
-        uint64_t lo = (a - HEAP_BASE) & ~255ull, hi = (a - HEAP_BASE + sz + 255) & ~255ull;
-        if (hi > gmem_size) hi = gmem_size;
-        int k = n++;
-        while (k > 0 && r[k - 1].lo > lo) { r[k] = r[k - 1]; k--; }  // (insertion sort by start)
-        r[k].lo = lo; r[k].hi = hi;
-    }
-    int m = 0;
-    for (int i = 0; i < n; i++) {  // merge overlapping / nearby ranges (a small gap costs less than another table entry)
-        if (m && r[i].lo <= r[m - 1].hi + 4096) { if (r[i].hi > r[m - 1].hi) r[m - 1].hi = r[i].hi; }
-        else r[m++] = r[i];
-    }
+    GfastWinRange all[16 + 18];
+    int na = 0;
 #ifdef __ANDROID__
-    // The heap placed in GPU memory (vk_heap_place) is already where the GPU works best (one memory, no bus): a
-    // copy of the ranges and back, with full barriers around each dispatch, only cost time (~3 ms a frame of the
-    // overworld's light lists). Only its descriptor's reach is limited (maxStorageBufferRange, 2 GB on Adreno, the
-    // heap is larger): the table points into a window of the heap that starts at the first range instead.
-    if (gmem_buf && !g_vk.host_import && m && m <= GMAP_MAX) {
-        uint64_t al = g_vk.props.limits.minStorageBufferOffsetAlignment ? g_vk.props.limits.minStorageBufferOffsetAlignment : 256;
-        uint64_t base = r[0].lo / al * al;
-        uint64_t reach = g_vk.props.limits.maxStorageBufferRange & ~3ull;
-        if (reach > gmem_size - base) reach = gmem_size - base;
-        if (r[m - 1].hi - base <= reach) {
-            for (int i = 0; i < m; i++) {
-                gmap_tab[i * 4 + 0] = (uint32_t)r[i].lo;
-                gmap_tab[i * 4 + 1] = (uint32_t)(r[i].hi - r[i].lo);
-                gmap_tab[i * 4 + 2] = (uint32_t)((r[i].lo - base) >> 2);
-            }
-            gmap_tab[GMAP_MAX * 4] = (uint32_t)m;
+    // Compute shaders can load constant-buffer pointers through cb0 LDG. Include those UBO ranges
+    // in the same placed-heap window decision as storage buffers; otherwise a UBO beyond the
+    // driver's maxStorageBufferRange is read as zero even when the storage ranges are copied.
+    if (!g_vk.host_import) {
+        static int add_ubuf = -1;
+        if (add_ubuf < 0) {
+            const char *e = getenv("LARECOMP_VK_GFAST_UBUF");
+            add_ubuf = !e || atoi(e) != 0;
+        }
+        GfastWinRange wr[16 + 18];
+        int wn = 0;
+        gwin_collect_bank(st.sbuf[5], 16, 0, wr, &wn);
+        if (add_ubuf) gwin_collect_bank(st.ubuf[5], 18, 0, wr, &wn);
+        int wm = gfast_merge(wr, wn);
+        if (!wm) {
+            gmap_tab[GMAP_MAX * 4] = 0;
+            return;
+        }
+        uint64_t base = 0, reach = 0;
+        int k = gfast_win_build(wr, wm, gmem_size, g_vk.props.limits.maxStorageBufferRange,
+                                g_vk.props.limits.minStorageBufferOffsetAlignment, GMAP_MAX, gmap_tab, &base, &reach);
+        if (k > 0) {
             gfast_win = (VkDescriptorBufferInfo){gmem_buf, base, reach};
-            return;  // (gfast_n 0: nothing to copy back)
+            return;
+        }
+        // No descriptor window covers every range: copy UBOs beyond the base descriptor's reach too.
+        uint64_t reach0 = g_vk.props.limits.maxStorageBufferRange & ~3ull;
+        for (int i = 0; add_ubuf && i < 18; i++) {
+            Range u = st.ubuf[5][i];
+            if (u.size > (1u << 20)) u.size = 1u << 20;
+            if (u.addr && u.addr >= HEAP_BASE && u.addr - HEAP_BASE <= gmem_size &&
+                u.size <= gmem_size - (u.addr - HEAP_BASE) && u.addr - HEAP_BASE + u.size > reach0)
+                gwin_collect_bank(&u, 1, 0, all, &na);
+        }
+        static bool told;
+        if (na && !told) {
+            told = true;
+            LOG("[vk] compute: buffers beyond maxStorageBufferRange (%llu MB): copying uniform buffers too\n",
+                (unsigned long long)(reach0 >> 20));
         }
     }
 #endif
-    VkBufferCopy cp[16];
-    uint64_t off = 0;
-    if (m > GMAP_MAX) return;  // (too much: the heap as before)
-    for (int i = 0; i < m; i++) {
-        uint64_t len = r[i].hi - r[i].lo;
-        if (len > UINT64_MAX - 255ull) return;
-        uint64_t padded = (len + 255ull) & ~255ull;
-        if (off > GFAST_SIZE || len > GFAST_SIZE - off || padded > GFAST_SIZE - off) return;
-        cp[i] = (VkBufferCopy){r[i].lo, off, len};
-        gmap_tab[i * 4 + 0] = (uint32_t)r[i].lo;
-        gmap_tab[i * 4 + 1] = (uint32_t)len;
-        gmap_tab[i * 4 + 2] = (uint32_t)(off >> 2);
-        off += padded;
+    GfastWinRange r[16];
+    int n = 0;
+    for (int i = 0; i < 16; i++) {
+        uint64_t a = st.sbuf[5][i].addr, sz = st.sbuf[5][i].size;
+        if (!a || !sz || a < HEAP_BASE || a - HEAP_BASE > gmem_size || sz > gmem_size - (a - HEAP_BASE)) continue;
+        uint64_t lo = (a - HEAP_BASE) & ~255ull, hi = (a - HEAP_BASE + sz + 255) & ~255ull;
+        if (hi > gmem_size) hi = gmem_size;
+        int k = n++;
+        while (k > 0 && r[k - 1].lo > lo) { r[k] = r[k - 1]; k--; }
+        r[k] = (GfastWinRange){lo, hi};
     }
+    for (int i = 0; i < n; i++) {
+        int k = na++;
+        while (k > 0 && all[k - 1].lo > r[i].lo) { all[k] = all[k - 1]; k--; }
+        all[k] = r[i];
+    }
+    int nw = gfast_merge(r, n);
+    na = gfast_merge(all, na);
+    GfastCopy in[GMAP_MAX];
+    int nback = 0;
+    int m = gfast_copy_build(all, na, r, nw, GFAST_SIZE, GMAP_MAX, gmap_tab, in, gfast_back, &nback);
     if (!m) return;
-    if (getenv("LARECOMP_LOG_GFAST")) {  // (debug) =<shader code address hex>: that shader's first tables
+    VkBufferCopy cp[GMAP_MAX];
+    for (int i = 0; i < m; i++) cp[i] = (VkBufferCopy){in[i].heap, in[i].buf, in[i].size};
+    if (getenv("LARECOMP_LOG_GFAST")) {
         static int nlog;
         if (st.program->stages[5].code_addr == strtoull(getenv("LARECOMP_LOG_GFAST"), NULL, 16) && nlog++ < 40) {
-            LOG("[gfast] cs %llx: %d ranges, %llu KB:", (unsigned long long)st.program->stages[5].code_addr, m, (unsigned long long)(off >> 10));
-            for (int i = 0; i < m; i++) LOG(" %llx+%llx", (unsigned long long)(r[i].lo + HEAP_BASE), (unsigned long long)(r[i].hi - r[i].lo));
+            LOG("[gfast] cs %llx: %d ranges, %d copied back:", (unsigned long long)st.program->stages[5].code_addr, m, nback);
+            for (int i = 0; i < m; i++) LOG(" %llx+%llx", (unsigned long long)(in[i].heap + HEAP_BASE), (unsigned long long)in[i].size);
             LOG("\n");
         }
     }
     if (dchain_after) { vk_full_barrier(cb); dchain_after = false; }
     copy_buffer(cb, gmem_buf, gfast_buf, (uint32_t)m, cp);
     vk_full_barrier(cb);
-    gmap_tab[GMAP_MAX * 4] = (uint32_t)m;
-    memcpy(gfast_cp, cp, (size_t)m * sizeof cp[0]);
     gfast_n = m;
+    gfast_nback = nback;
 }
 
 // Dispatches one after another with no barrier of the game's between them: NVN orders them only on
@@ -7247,9 +7278,9 @@ static void gfast_finish(VkCommandBuffer cb) {
 #endif
     if (!gfast_n) return;
     VkBufferCopy back[GMAP_MAX];
-    for (int i = 0; i < gfast_n; i++) back[i] = (VkBufferCopy){gfast_cp[i].dstOffset, gfast_cp[i].srcOffset, gfast_cp[i].size};
+    for (int i = 0; i < gfast_nback; i++) back[i] = (VkBufferCopy){gfast_back[i].buf, gfast_back[i].heap, gfast_back[i].size};
     vk_full_barrier(cb);
-    copy_buffer(cb, gfast_buf, gmem_buf, (uint32_t)gfast_n, back);
+    if (gfast_nback) copy_buffer(cb, gfast_buf, gmem_buf, (uint32_t)gfast_nback, back);
     vk_full_barrier(cb);
     dchain_after = false;
     gfast_n = 0;
