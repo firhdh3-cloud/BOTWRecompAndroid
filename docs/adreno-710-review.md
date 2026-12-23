@@ -4,7 +4,7 @@ Covers commits from `2c78d2e` on (the branch holds earlier work not covered here
 
 ## Changes
 
-- `runtime/nvn/output_scale.c`: on SM6450 only, the default Output resolution is 900 lines, and Dynamic resolution does not take the scene below 900 lines while the output reaches them. A saved setting wins. `LARECOMP_DYNRES_FLOOR900=0/1` overrides the detection.
+- `runtime/nvn/output_scale.c`: Android's default Output resolution is 720 lines; on SM6450, Dynamic resolution can lower the 3D scene to 720 lines when GPU timings identify a GPU bottleneck. A saved setting wins. `LARECOMP_DYNRES_FLOOR900=0/1` remains a legacy A/B override. The SM6450 constructor also selects the bounded GPU-bound-only clock policy (`Auto`) unless a saved setting overrides it.
 - `WatchMapServer.java`: Arabic text for the watch-map screen (Portuguese otherwise, as before).
 - `tools/benchmark_compare.py`: per-scene comparison of two benchmark `report.csv` files.
 - Tests: updated the Mali trim, Mali tile split, hot/cold build, menu queue, Adreno cbwin, pipeline prewarm and output-scale tests to match the current code.
@@ -18,11 +18,11 @@ Covers commits from `2c78d2e` on (the branch holds earlier work not covered here
 
 ## Not checked
 
-- No Android build and no run on a device. FPS, frame pacing, input latency, heat and image quality are unmeasured.
+- No Android build and no run on a device. FPS, frame pacing, input latency, heat and image quality are unmeasured. Source-level review is not evidence of 30 FPS on a specific phone.
 
 ## Risk
 
-At 900p the scene has about 56% more pixels than at 720p. With the floor, Dynamic can no longer trade resolution for frame rate on SM6450, so GPU-bound scenes may fall below 30 FPS.
+At 900p the scene has about 56% more pixels than at 720p. The current 720-line output default reduces composition cost, but a saved higher output setting can restore that cost. Dynamic resolution cannot reduce the final output target; for an A/B quality/performance comparison, use the optional 540-line profile. A GPU clock floor can increase heat and power, so Auto is gated on measured GPU-bound misses and still requires device validation.
 
 ## Before merging
 
