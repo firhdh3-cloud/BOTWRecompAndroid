@@ -17,6 +17,7 @@ jobq = source("runtime/hle/jobq.c")
 platform = source("runtime/platform/android.c")
 overlay = source("runtime/ui/perf_overlay.mm")
 menu = source("runtime/ui/menu.mm")
+menu_launcher = source("runtime/ui/launcher.mm")
 
 checks = {
     # Vulkan translation and game/render-thread handoff.
@@ -138,6 +139,11 @@ checks = {
         "[boot-time] SDK module initialization" in source("runtime/main.c")
         and "[boot-time] main module initialization" in source("runtime/main.c")
         and "[boot-time] first 3D world scene" in source("runtime/nvn/vulkan/pipeline_prewarm.inc"),
+    "large game-code builder assets unpack off the Activity startup path":
+        "startGenUnpack(gen);" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
+        and "public static boolean ensureGenReady()" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
+        and "GEN_LOCK.wait();" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
+        and 'android_call_bool("ensureGenReady")' in menu_launcher,
     "Android device stats keep unknown thermal values explicit":
         "batt_temp_c = -1, .batt_pct = -1, .thermal = -1, .headroom = -1" in platform,
     "game job-queue wait mode remains configurable and bounded":
