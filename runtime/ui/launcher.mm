@@ -54,19 +54,7 @@ extern "C" {
 #include "romfs_build.h"
 #include "settings.h"
 bool vk_low_ram(void);
-// Keep launcher UI at its normal physical size when Android's display compositor upscales
-// a reduced-resolution swapchain (Video > Scaling to the screen: Display).
-#ifdef __ANDROID__
-static float launcher_ui_scale(float drawable_h) {
-    float scale = drawable_h / 1080.0f;
-    if (g_settings.out_display) {
-        int lines = g_settings.out_lines == OUT_AUTO ? (vk_low_ram() ? 720 : 1080) : g_settings.out_lines;
-        if (lines > 0 && lines < 1080 && drawable_h <= (float)lines + 2.0f)
-            scale = drawable_h / (float)lines;
-    }
-    return scale < 0.45f ? 0.45f : scale;
-}
-#endif
+
 
 #ifdef __ANDROID__
 extern bool vk_low_ram(void);
@@ -82,6 +70,7 @@ void *ui_metal_device(void);
 #else
 // runtime/nvn/vulkan: window frames and ImGui plumbing
 bool vk_frame_begin(const float clear[4]);
+float vk_ui_scale_factor(void);
 void vk_frame_end(const char *shot_path);
 void *vk_frame_cmd(void);
 bool vk_rendering_active(void);
@@ -2988,6 +2977,17 @@ extern "C" void launcher_run(const char *root) {
             ImGui_ImplVulkan_NewFrame();
 #endif
             ImGui_ImplSDL3_NewFrame();
+#ifdef __ANDROID__
+            // Display mode renders into a reduced swapchain which Android scales to the panel.
+            // Match ImGui's logical canvas and pointer coordinates to that actual target extent.
+            float ui_scale = vk_ui_scale_factor();
+            if (ui_scale > 0.0f && ui_scale < 1.0f) {
+                io.DisplaySize.x *= ui_scale;
+                io.DisplaySize.y *= ui_scale;
+                if (io.MousePos.x >= 0.0f) io.MousePos.x *= ui_scale;
+                if (io.MousePos.y >= 0.0f) io.MousePos.y *= ui_scale;
+            }
+#endif
             // the backend (manual mode, no gamepads of its own) clears HasGamepad every frame, and ImGui then drops the
             // controller presses launcher_pad_event fed in and turns gamepad navigation off: set it again while a
             // controller is connected
@@ -3145,7 +3145,7 @@ extern "C" void launcher_run(const char *root) {
             } else if (page == SETTINGS) {
                 // the in-game menu's tabs (runtime/ui/menu.mm); tabs that need a loaded game say so. menu_tabs_draw draws
                 // the whole v2 frame (art, header, tabs, content, Back), so the child takes the whole display
-                float sc = launcher_ui_scale(ds.y);
+                float sc = ds.y / 1080.0f;
                 ImVec2 wp = ImGui::GetWindowPos();
                 ImGui::SetCursorScreenPos(wp);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
@@ -3180,7 +3180,7 @@ extern "C" void launcher_run(const char *root) {
                 // SETUP: the game files, full screen like Settings (option rows: runtime/ui/option_rows.h) - choose the
                 // folder with the game files, set up; once set up, delete. Each row's explanation under its name.
                 float sc = ds.y / 1080.0f;
-                ui::frame_begin(launcher_ui_scale(ds.y) * 1080.0f);
+                ui::frame_begin(ds.y);
                 ImVec2 wp = ImGui::GetWindowPos();
                 ImGui::SetCursorScreenPos(wp);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
