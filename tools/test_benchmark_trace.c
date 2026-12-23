@@ -31,6 +31,8 @@ int main(void) {
     f.c[BP_BC_NS] = 20000000; f.c[BP_TEX_NS] = 22000000; assert(cause(&f, 0) == 2);
     f = (TraceFrame){.ms = {50}, .c = {[BP_BUILDS] = 2}}; assert(cause(&f, 0) == 6);
     f.c[BP_EVICT_NS] = 10000000; assert(cause(&f, 0) == 5);
+    f = (TraceFrame){.ms = {50}, .c = {[BP_QUEUE_WAIT_NS] = 15000000}};
+    assert(cause(&f, 0) == 8);  // render queue backpressure is distinct from pipeline activity
     f.ms[0] = 1000.0/30; assert(cause(&f, 0) == -1);
     bench_trace_begin(30);
     bench_handoff(100); bench_add(BP_FILE_BYTES, 999); bench_trace_frame("warmup", false, 50, 10, 10, 8, 25);
@@ -57,7 +59,7 @@ int main(void) {
     char path[256]; snprintf(path, sizeof path, "%s/frames.csv", dir);
     FILE *csv = fopen(path, "r"); assert(csv);
     char header[2048], row[2048];
-    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,present_enqueued_ns,render_present_start_ns,"));
+    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns,present_enqueued_ns,render_present_start_ns,"));
     const char *stages[] = {",,,,,,,,,,\n", ",205,210,215,220,225,230,235,240,245,250\n", ",,,,,,,,,,\n", ",,425,0,0,0,0,0,0,0,490\n"};
     for (int i = 0; i < 4; i++) assert(fgets(row, sizeof row, csv) && strstr(row, stages[i]) && columns(row) == columns(header));
     assert(!fgets(row, sizeof row, csv));
