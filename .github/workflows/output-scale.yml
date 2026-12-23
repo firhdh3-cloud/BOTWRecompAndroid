@@ -35,6 +35,14 @@ jobs:
         run: python3 tools/test_texture_hash_instrumentation.py
       - name: Test shader build stage benchmark instrumentation
         run: python3 tools/test_shader_build_timing.py
+      - name: Test pipeline prewarming default and menu coverage
+        run: python3 tools/test_pipeline_prewarm_promotion.py
+      - name: Test bounded pipeline prewarm scan
+        run: python3 tools/test_pipeline_prewarm_scan_budget.py
+      - name: Test pipeline prewarm storage lifetime
+        run: python3 tools/test_pipeline_prewarm_storage_sync.py
+      - name: Test benchmark thermal timeline
+        run: python3 tools/test_benchmark_thermal_trace.py
       - name: Test Adreno 710 shadow cadence policy
         run: python3 tools/test_adreno710_shadow_cadence.py
       - name: Test Adreno 710 runtime log analyzer
