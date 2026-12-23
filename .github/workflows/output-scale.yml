@@ -23,6 +23,8 @@ jobs:
           /tmp/test_benchmark_trace
       - name: Guard Adreno 8xx-only Vulkan paths
         run: python3 tools/test_adreno8xx_path_guards.py
+      - name: Test Adreno constant-buffer copy policy
+        run: python3 tools/test_cbwin_adreno_policy.py
       - name: Test Adreno 710 runtime log analyzer
         run: python3 -m unittest tools/test_adreno710_log_analyzer.py
       - name: Test Adreno 710 shader worker policy
