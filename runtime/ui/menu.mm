@@ -65,6 +65,7 @@ static pthread_mutex_t q_lock = PTHREAD_MUTEX_INITIALIZER;
 static std::vector<QEvent> q_events;
 static float g_pixel_density = 1;
 float g_screen_dp = 0;  // the screen's density (Android: px a dp) and height in pixels, for ui/perf_overlay.mm
+int g_screen_w_px = 0;
 int g_screen_h_px = 0;
 
 static void push(const QEvent &e) {
@@ -343,6 +344,7 @@ void menu_apply_window_requests(void *win) {
     {  // (the performance overlay sizes itself in Android's dp, as Swap2-Native's: ui/perf_overlay.mm)
         int pw = 0, ph = 0;
         SDL_GetWindowSizeInPixels(w, &pw, &ph);
+        g_screen_w_px = pw;
         g_screen_h_px = ph;
         g_screen_dp = SDL_GetDisplayContentScale(SDL_GetDisplayForWindow(w));
         // the safe area (camera cutout, gesture bar) as fractions of the window: the menus keep their controls inside it
@@ -554,9 +556,13 @@ static void drain_events(ImGuiIO &io) {
         case QEvent::MOUSE_POS: {
             // (the window's pixels; the menus are drawn at the window images' size, smaller with Output resolution's
             // "Scaling to the screen: Display" - nvn/vulkan/device.c swap_size)
-            float k = g_screen_h_px > 0 && io.DisplaySize.y > 0 ? io.DisplaySize.y / (float)g_screen_h_px : 1.0f;
+            // SDL mouse coordinates are converted to physical window pixels when queued. Scale each
+            // axis independently: swapchain dimensions can differ by a pixel after even-size rounding,
+            // rotation, or a surface resize, so a single height-derived factor can shift horizontal hits.
+            float kx = g_screen_w_px > 0 && io.DisplaySize.x > 0 ? io.DisplaySize.x / (float)g_screen_w_px : 1.0f;
+            float ky = g_screen_h_px > 0 && io.DisplaySize.y > 0 ? io.DisplaySize.y / (float)g_screen_h_px : 1.0f;
             io.AddMouseSourceEvent(q.touch ? ImGuiMouseSource_TouchScreen : ImGuiMouseSource_Mouse);
-            io.AddMousePosEvent(q.x * k, q.y * k);
+            io.AddMousePosEvent(q.x * kx, q.y * ky);
             break;
         }
         case QEvent::MOUSE_BUTTON:
