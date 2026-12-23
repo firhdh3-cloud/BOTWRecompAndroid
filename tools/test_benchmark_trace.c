@@ -59,7 +59,7 @@ int main(void) {
     char path[256]; snprintf(path, sizeof path, "%s/frames.csv", dir);
     FILE *csv = fopen(path, "r"); assert(csv);
     char header[2048], row[2048];
-    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns\\n"));
+    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns\n"));
     const char *stages[] = {",,,,,,,,,,\n", ",205,210,215,220,225,230,235,240,245,250\n", ",,,,,,,,,,\n", ",,425,0,0,0,0,0,0,0,490\n"};
     for (int i = 0; i < 4; i++) assert(fgets(row, sizeof row, csv) && strstr(row, stages[i]) && columns(row) == columns(header));
     assert(!fgets(row, sizeof row, csv));
