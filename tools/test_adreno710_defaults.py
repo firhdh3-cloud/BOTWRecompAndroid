@@ -96,7 +96,10 @@ assert 'vk_adreno_7xx(g_vk.props.deviceName)' in vk_exec
 assert 'vk_backend_adreno_number(g_vk.props.deviceName)' in vk_exec
 assert 'if (adreno_model == 710 && n > 1) n = 1;' in vk_exec
 assert 'vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000' in vk_exec
-assert 'v = e ? atoi(e) != 0 : (!build_wait_max_ns() || (!adreno_7xx &&' in vk_exec
+warm_policy = (root / "runtime/nvn/vulkan/warm_cache_fastpath.h").read_text()
+assert 'vk_inline_builds_on_render_thread(e != NULL, e && atoi(e) != 0,' in vk_exec
+assert 'build_wait_max_ns() != 0, adreno_7xx,' in vk_exec
+assert 'return !has_wait_ceiling || (!adreno_7xx && (!arm_vendor || panvk));' in warm_policy
 assert 'else if (!build_helper_start(build_pipeline, pp)) run_job_ex(build_pipeline, pp, true);' in vk_exec
 assert 'skipping draw instead of hanging' in vk_exec
 assert 'else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;' in vk_exec
