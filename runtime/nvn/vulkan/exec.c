@@ -10079,12 +10079,22 @@ static void draw_(CmdRec *r, bool indexed) {
             // is evenly lit. Mostly a look; it pays on a phone at its limit. A/B in one run (LARECOMP_AB=60:shadow, drawn
             // on side B), Adreno 750, 720p: at 30 fps GPU -0.8 ms, the same power; at 60 fps (GPU-bound) 55.4 -> 59.3 fps,
             // GPU 18.3 -> 15.5 ms, render thread 17.0 -> 13.3 ms.
-            static int env = -2;
+            static int env = -2, interval = -1;
             if (env == -2) env = getenv("LARECOMP_SHADOWS") ? atoi(getenv("LARECOMP_SHADOWS")) != 0 : -1;
-            if (!(env >= 0 ? env : g_settings.shadows) && AB("shadow") != 1 &&
-                st.rt.ncolor == 0 && st.rt.depth && vk_texture_scale_group(st.rt.depth) != RS_SCENE) {
-                stat_skipped++;
-                return;
+            if (interval < 0) {
+                const char *e = getenv("LARECOMP_SHADOW_INTERVAL");
+                interval = e && !strcmp(e, "2") ? 2 : 1;
+                if (interval == 2) LOG("[vk] BOTW sun shadow maps update every 2 frames (experimental)\\n");
+            }
+            if (st.rt.ncolor == 0 && st.rt.depth && vk_texture_scale_group(st.rt.depth) != RS_SCENE) {
+                NvnTexture *depth = st.rt.depth;
+                bool sun_cascades = depth->width == 896 && depth->height == 896 && depth->layout.layers == 3;
+                bool disabled = !(env >= 0 ? env : g_settings.shadows) && AB("shadow") != 1;
+                bool deferred = interval == 2 && sun_cascades && (renderer_present_count() & 1u);
+                if (disabled || deferred) {
+                    stat_skipped++;
+                    return;
+                }
             }
         }
         {   // LARECOMP_SKIPVS=1 (diagnosis): build/skipvs.txt lists vertex shader code addresses ("3da039b00,3da258600";
