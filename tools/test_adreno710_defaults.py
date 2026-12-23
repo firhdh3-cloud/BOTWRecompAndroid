@@ -83,6 +83,9 @@ checks = {
         and "mode = framepace_thermal_hot() ? 0 : 1;" in gpu_floor,
     "high-performance mode is exposed in Video settings":
         'opt_toggle("High performance mode", &g_settings.high_performance' in menu,
+    "GPU clock floor help accurately states the Adreno 710 Auto default":
+        "Auto (default on Android Adreno 710)" in menu
+        and "Off (default)" not in menu.split('opt_choice("GPU clock floor"', 1)[1].split("g_settings.gpu_floor", 1)[0],
     "thermal protection remains enabled by default":
         ".thermal_cap = true," in settings,
 }
