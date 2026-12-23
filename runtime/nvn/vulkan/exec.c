@@ -2318,7 +2318,7 @@ static void wait_built_job(_Atomic int *state, _Atomic int *urgent_flag, void *s
                 configured_ms <= (uint64_t)INT64_MAX / 1000000ull) {
                 ms = configured_ms;
             } else {
-                LOG("[vk] invalid LARECOMP_BUILD_WAIT_MAX_MS; using 10000 ms safety ceiling\\n");
+                LOG("[vk] invalid LARECOMP_BUILD_WAIT_MAX_MS; using 10000 ms safety ceiling\n");
             }
         }
         max_ns = (int64_t)(ms * 1000000ull);
