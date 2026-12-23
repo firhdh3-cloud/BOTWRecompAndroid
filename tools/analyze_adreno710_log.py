@@ -25,6 +25,8 @@ POWER_RE = re.compile(
     rf"\[power\] {FLOAT} W battery {FLOAT} C soc {FLOAT} C cpu {FLOAT}% "
     rf"mhz (\S+) thermal (-?\d+) headroom {FLOAT} frame (\d+) ab (-?\d+)"
 )
+DYNRES_RE = re.compile(rf"\\[dynres\\] {FLOAT} -> {FLOAT} \\(frame {FLOAT} ms, gpu {FLOAT} ms\\)")
+GPU_PROFILE_RE = re.compile(r"\\[gpu-profile\\] (.+)")
 GPU_RE = re.compile(
     r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
     r"(\d+) frames missed in all, (\d+) beats"
@@ -61,7 +63,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []
+    pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []\n    dynres, gpu_profiles = [], []
     jobq_spin, jobq_stats = [], []
     for line in text.splitlines():
         m = JOBQ_SPIN_RE.search(line)
@@ -93,6 +95,12 @@ def analyze(text: str) -> str:
         if m:
             power.append((float(m.group(1)), float(m.group(2)), float(m.group(3)),
                           float(m.group(4)), m.group(5), int(m.group(6)), float(m.group(7))))
+        m = DYNRES_RE.search(line)
+        if m:
+            dynres.append(tuple(float(m.group(i)) for i in range(1, 5)))
+        m = GPU_PROFILE_RE.search(line)
+        if m:
+            gpu_profiles.append(m.group(1))
         m = GPU_RE.search(line)
         if m:
             gpu.append((int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))))
@@ -188,6 +196,20 @@ def analyze(text: str) -> str:
     else:
         out.append("Texture trace: none ([texture-trace] lines absent).")
 
+    if dynres:
+        out.append(f"Dynamic-resolution changes: {len(dynres)}; latest scale {dynres[-1][1]:.2f}, "
+                   f"range {min(min(r[0], r[1]) for r in dynres):.2f}-{max(max(r[0], r[1]) for r in dynres):.2f}; "
+                   f"average frame/GPU at change {mean(dynres, 2):.2f}/{mean(dynres, 3):.2f} ms")
+    else:
+        out.append("Dynamic-resolution changes: none ([dynres] lines absent).")
+
+    if gpu_profiles:
+        out.append(f"GPU optional-effects profile events: {len(gpu_profiles)}")
+        for event in gpu_profiles[-6:]:
+            out.append(f"  {event}")
+    else:
+        out.append("GPU optional-effects profile events: none ([gpu-profile] lines absent).")
+
     if power:
         out.append(f"Power samples: {len(power)}; battery temp avg/max "
                    f"{fmt(mean(power, 1), ' C')}/{max(r[1] for r in power):.1f} C; "
@@ -230,7 +252,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats):
+    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or dynres or gpu_profiles):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
