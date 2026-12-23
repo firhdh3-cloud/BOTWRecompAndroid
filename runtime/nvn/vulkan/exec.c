@@ -2306,13 +2306,22 @@ void vk_shader_build_report(const char *where) {
 
 static void wait_built_job(_Atomic int *state, _Atomic int *urgent_flag, void *steal_arg, uint64_t wd_arg) {
     if (atomic_load_explicit(state, memory_order_acquire)) return;
-    // Safety ceiling so a hung driver compiler (e.g. Mali-G925) skips that draw instead of freezing forever.
+    // Safety ceiling so a hung driver compiler skips that draw instead of freezing forever.
     // LARECOMP_BUILD_WAIT_MAX_MS=<ms> (default 10000; 0: wait without a limit).
+    // Parse strictly: malformed values must not accidentally disable the safety ceiling.
     static int64_t max_ns = -1;
     if (max_ns < 0) {
-        const char *e = getenv("LARECOMP_BUILD_WAIT_MAX_MS");
-        long ms = e ? atol(e) : 10000;
-        max_ns = ms > 0 ? (int64_t)ms * 1000000ll : 0;
+        uint64_t ms = 10000;
+        uint64_t configured_ms = 0;
+        if (getenv("LARECOMP_BUILD_WAIT_MAX_MS")) {
+            if (env_u64("LARECOMP_BUILD_WAIT_MAX_MS", &configured_ms, true) &&
+                configured_ms <= (uint64_t)INT64_MAX / 1000000ull) {
+                ms = configured_ms;
+            } else {
+                LOG("[vk] invalid LARECOMP_BUILD_WAIT_MAX_MS; using 10000 ms safety ceiling\\n");
+            }
+        }
+        max_ns = (int64_t)(ms * 1000000ull);
     }
     static _Atomic int *stuck[16];
     static int nstuck;
