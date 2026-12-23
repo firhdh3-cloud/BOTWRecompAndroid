@@ -801,6 +801,30 @@ static void tab_display(void) {
         }
         opt_toggle("High performance mode", &g_settings.high_performance, false,
                    "Higher-power performance mode: asks Android to ramp CPU performance earlier when an ADPF session is available and, with Turnip on Adreno, holds the GPU clock floor at its maximum while thermal headroom is safe. It deliberately uses more power and can raise temperature. A cooling fan may help sustain higher clocks, but Android thermal protection and device limits remain in control; the GPU floor is released when thermal pressure is detected. ADPF may be unavailable on some phones. Applies at once.");
+        if (opt_button("Apply Adreno 710 maximum-performance preset",
+                       "Applies a strong 30 fps profile for Snapdragon 6 Gen 1 / Adreno 710: 720p output, dynamic 3D resolution from 75%, SGSR1, display scaling, optional effects/shadows/grass off, GPU floor On and High performance On. It trades image detail for GPU headroom and may use substantially more power. A cooling fan may help sustain clocks; Android thermal protection remains active. Switch-style core turns and frame generation are disabled. Core scheduling changes take effect after restarting the game. You can change every setting again below.",
+                       "Apply")) {
+            g_settings.fps_mode = 1;
+            g_settings.thermal_cap = true;
+            g_settings.high_performance = true;
+            g_settings.gpu_floor = 1;
+            g_settings.core_turns = false;
+            g_settings.lsfg = false;
+            g_settings.shadows = false;
+            g_settings.bloom = false;
+            g_settings.depth_of_field = false;
+            g_settings.ambient_occlusion = false;
+            g_settings.local_lights = false;
+            g_settings.light_shafts = false;
+            g_settings.grass = false;
+            g_settings.antialias = AA_OFF;
+            g_settings.res_mode = RES_DYNAMIC;
+            g_settings.dyn_min = 75;
+            g_settings.out_lines = 720;
+            g_settings.out_display = true;
+            g_settings.upscaler = UPSCALE_SGSR1;
+            settings_save();
+        }
         if (sixty)
             opt_toggle("Cutscenes at 60 fps (experimental)", &g_settings.event_fps_unlock, false,
                        "In-game cutscenes and talks run at the chosen frame rate instead of 30. Some of them count frames "
