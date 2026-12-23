@@ -21,6 +21,18 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("average game/render/GPU: 3.00 ms/4.00 ms/12.00 ms", report)
         self.assertIn("GPU time is near the frame budget", report)
 
+    def test_reports_30fps_compliance_and_tail_latency_with_mixed_records(self):
+        log = "\\n".join([
+            "[pace] period 30.00 blocked 1.0 busy 29.0 ms exec 10.0 tex 0.2",
+            "[pace] period 33.33 blocked 1.0 busy 32.0 ms exec 11.0 tex 0.2",
+            "[pace] period 40.00 blocked 1.0 busy 39.0 ms exec 12.0 tex 0.2",
+            "[pace] period 50.00 blocked 1.0 busy 49.0 ms exec 13.0 tex 0.2 interval 1 slow 1 game 8.0 render 24.0 gpu 25.0 ab 0",
+        ])
+        report = MODULE.analyze(log)
+        self.assertIn("30 FPS pacing: 2/4 intervals (50.0%)", report)
+        self.assertIn("p95/p99 50.00/50.00 ms", report)
+        self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", report)
+
     def test_texture_power_gpu_and_hitch_records(self):
         log = "\n".join([
             "[texture-trace] window 5.0s frame 300 kind bc-cpu levels 4 source 8.0MiB staging 4.0MiB cpu-decode 12.0ms max-level 5.0ms",
