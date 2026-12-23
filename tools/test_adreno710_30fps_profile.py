@@ -17,8 +17,8 @@ for raw in profile.splitlines():
 required = {
     "frame_rate": "30",
     "resolution": "dynamic",
-    "output": "900",
-    "output_scaling": "gpu",
+    "output": "720",
+    "output_scaling": "display",
     "upscaler": "sgsr1",
     "antialias": "off",
     "gpu_floor": "2",  # settings parser: 2 = Auto, not the string "auto"
