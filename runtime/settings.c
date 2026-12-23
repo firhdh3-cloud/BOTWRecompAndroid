@@ -132,18 +132,20 @@ const char *settings_menu_language(void) {
         char l[16] = "", country[16] = "";
         const char *e = getenv("LARECOMP_HOST_LANG");
         int chosen = g_settings.language;
-        // Arabic is an app-menu language only: a user's Arabic Android locale must not change the game's text language.
+        // An explicit menu/game language choice must win over the phone locale. Otherwise an Arabic phone locale
+        // forced the menus to stay Arabic even after the player selected English (or another language).
+        if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
+            static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
+                                                          "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
+            return lang = menu[chosen];
+        }
+        // Arabic is an app-menu language only when the language is Auto: it must not change the game's text language.
         if (!(e && *e)) {
             int n = 0;
             SDL_Locale **loc = SDL_GetPreferredLocales(&n);
             bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
             SDL_free(loc);
             if (arabic) return lang = "ar";
-        }
-        if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
-            static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
-                                                          "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
-            return lang = menu[chosen];
         }
         if (e && *e) {
             snprintf(l, sizeof l, "%s", e);
