@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build and run output-scale tests
         run: sh tools/test_output_scale.sh
+      - name: Test Adreno 710 runtime log analyzer
+        run: python3 -m unittest tools/test_adreno710_log_analyzer.py
       - name: Validate Arabic launcher translations
         run: python3 tools/test_i18n_ar.py
       - name: Check Android Arabic UI C++ syntax
