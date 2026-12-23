@@ -42,7 +42,7 @@ bool bench_present_stages_on(void) {
 }
 
 static const char *reasons[BENCH_REASONS] = {"pipeline_wait", "gpu_wait", "texture_decode", "texture_upload", "file_read", "pipeline_evict", "pipeline_activity", "unknown", "render_queue_wait", "thermal_pressure", "texture_hash"};
-static const char *counters[BP_COUNT] = {"builds", "build_ns", "build_wait_ns", "gpu_wait_ns", "texture_upload_ns", "texture_bytes", "bc_decode_ns", "astc_decode_ns", "file_reads", "file_bytes", "file_ns", "pipeline_rebuilds", "pipeline_evict_ns", "pipelines_evicted", "render_queue_wait_ns", "cbwin_hits", "cbwin_patch_bytes", "cbwin_snapshot_bytes", "texture_sample_hash_ns", "texture_sample_hash_calls", "texture_full_hash_ns", "texture_full_hash_calls"};
+static const char *counters[BP_COUNT] = {"builds", "build_ns", "build_wait_ns", "gpu_wait_ns", "texture_upload_ns", "texture_bytes", "bc_decode_ns", "astc_decode_ns", "file_reads", "file_bytes", "file_ns", "pipeline_rebuilds", "pipeline_evict_ns", "pipelines_evicted", "render_queue_wait_ns", "cbwin_hits", "cbwin_patch_bytes", "cbwin_snapshot_bytes", "texture_sample_hash_ns", "texture_sample_hash_calls", "texture_full_hash_ns", "texture_full_hash_calls", "maxwell_translate_ns", "spirv_compile_ns", "pipeline_create_ns"};
 
 void bench_trace_begin(int target_fps) {
     pthread_mutex_lock(&lock);
