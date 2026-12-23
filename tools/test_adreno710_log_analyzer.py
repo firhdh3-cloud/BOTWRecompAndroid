@@ -80,6 +80,18 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("BIND_TEXTURES: 1200/frame, 220.0 KB/frame", result)
         self.assertIn("DRAW_ELEMENTS: 800/frame, 80.0 KB/frame", result)
 
+
+    def test_reports_30fps_deadline_compliance_and_tail(self):
+        log = "\\n".join([
+            "[pace] period 30.00 blocked 1.0 busy 29.0 ms exec 10.0 tex 0.2",
+            "[pace] period 33.33 blocked 1.0 busy 32.0 ms exec 11.0 tex 0.2",
+            "[pace] period 40.00 blocked 1.0 busy 39.0 ms exec 12.0 tex 0.2",
+            "[pace] period 50.00 blocked 1.0 busy 49.0 ms exec 13.0 tex 0.2",
+        ])
+        result = ANALYZER.analyze(log)
+        self.assertIn("30 FPS pacing: 2/4 intervals (50.0%)", result)
+        self.assertIn("p95/p99 50.00/50.00 ms", result)
+
     def test_missing_diagnostics_is_explicit(self):
         result = ANALYZER.analyze("ordinary startup text only\n")
         self.assertIn("No recognized diagnostic records found", result)
