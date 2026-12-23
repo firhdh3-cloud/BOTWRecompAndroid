@@ -125,7 +125,7 @@ static void dyn_update(double now, double gpu_ms, double min_share) {
                                  : now >= g_dyn_probe_at && g_dyn_good >= 2 * (int)g_dyn_probe_wait;
         if (room) { g_dyn = fmin(1.0, g_dyn + 0.05); g_dyn_good = 0; g_dyn_last_raise = now; g_dyn_probe_at = now + g_dyn_probe_wait; }
     }
-    if (g_dyn > min_share) g_dyn = fmax(min_share, round(g_dyn * 20) / 20);  // (the floor itself is not a step)
+    g_dyn = fmax(min_share, round(g_dyn * 20) / 20);  // (never step below the device's minimum)
     if (g_dyn != prev) {
         g_dyn_cool_until = now + 1.5;
         LOG("[dynres] %.2f -> %.2f (frame %.1f ms, gpu %.1f ms)\n", prev, g_dyn, avg_dt, avg_gpu);
