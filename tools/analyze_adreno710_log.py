@@ -267,7 +267,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or dynres or gpu_profiles):
+    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or dynres or gpu_profiles or vk_heap_copy or vk_lrz_off):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
