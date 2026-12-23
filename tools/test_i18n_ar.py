@@ -12,7 +12,49 @@ def pairs(path):
     raw = path.read_text(encoding="utf-8")
     return [(json.loads('"' + a + '"'), json.loads('"' + b + '"')) for a, b in PAIR.findall(raw)]
 
+
+def validate_initializer(path):
+    """Reject unmatched C++ initializer braces, including orphan translation rows."""
+    raw = path.read_text(encoding="utf-8")
+    depth = 0
+    quoted = escaped = line_comment = block_comment = False
+    i = 0
+    while i < len(raw):
+        ch = raw[i]
+        nxt = raw[i + 1] if i + 1 < len(raw) else ""
+        if line_comment:
+            if ch == "\n":
+                line_comment = False
+        elif block_comment:
+            if ch == "*" and nxt == "/":
+                block_comment = False
+                i += 1
+        elif quoted:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                quoted = False
+        elif ch == "/" and nxt == "/":
+            line_comment = True
+            i += 1
+        elif ch == "/" and nxt == "*":
+            block_comment = True
+            i += 1
+        elif ch == '"':
+            quoted = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            assert depth >= 0, f"orphan closing brace in {path}"
+        i += 1
+    assert depth == 0, f"unclosed initializer in {path}"
+
 root = Path(__file__).resolve().parents[1]
+validate_initializer(root / "runtime/ui/i18n_es.inc")
+validate_initializer(root / "runtime/ui/i18n_ar.inc")
 english_keys = {key for key, _ in pairs(root / "runtime/ui/i18n_es.inc")}
 arabic = pairs(root / "runtime/ui/i18n_ar.inc")
 keys = [key for key, _ in arabic]
