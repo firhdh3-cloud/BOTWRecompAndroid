@@ -49,7 +49,9 @@ The analyzer reports averages and points to likely areas to inspect:
 The runtime reports the selected initial worker spin window once as
 `[jobq] initial worker spin: ... us`, then reports empty-pass and wait statistics
 periodically as `[jobq]` lines. Android defaults to 750 microseconds; other platforms
-keep 2 milliseconds. For a controlled A/B run, `LARECOMP_JOBQ_SPIN_US=2000` restores
+keep 2 milliseconds. When Android reports thermal pressure, workers skip the initial
+busy-spin and yield immediately; the thermal state is sampled once per wait, outside the
+polling loop. For a controlled cool-device A/B run, `LARECOMP_JOBQ_SPIN_US=2000` restores
 the previous 2 ms window on Android. Compare both runs in the same scene, with the same
 FPS target and similar device temperature. Do not change `LARECOMP_JOBQ_WAIT` at the
 same time: it changes the wait strategy itself and would confound the comparison.
