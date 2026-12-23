@@ -1781,7 +1781,10 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
 #ifdef __APPLE__
     if (!g_inited) init(dev);
 #else
-    g_menu_init_h = (float)th;
+    // Fonts are baked for the physical display density, not the reduced swapchain extent.
+    // With Output resolution > Scaling to the screen: Display, target_h can be 540/720p;
+    // using it here would bake undersized fonts if the menu is first opened in that mode.
+    g_menu_init_h = (float)(g_screen_h_px > 0 ? g_screen_h_px : target_h);
     if (!g_inited && !g_init_failed) init();
 #endif
     if (!g_inited || !g_ctx) return;
