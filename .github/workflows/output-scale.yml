@@ -47,6 +47,8 @@ jobs:
         run: python3 tools/test_framepace_env_bounds.py
       - name: Test frame-pacing present timestamp reuse
         run: python3 tools/test_framepace_present_timestamp.py
+      - name: Test rune-wheel multitouch regression
+        run: python3 tools/test_touch_rune_wheel_multitouch.py
       - name: Test refresh-rate cache synchronization
         run: python3 tools/test_framepace_refresh_cache.py
       - name: Test thermal frame-cap synchronization
