@@ -82,7 +82,7 @@ class AnalyzerTests(unittest.TestCase):
 
 
     def test_reports_30fps_deadline_compliance_and_tail(self):
-        log = "\n".join([
+        log = chr(10).join([
             "[pace] period 30.00 blocked 1.0 busy 29.0 ms exec 10.0 tex 0.2",
             "[pace] period 33.33 blocked 1.0 busy 32.0 ms exec 11.0 tex 0.2",
             "[pace] period 40.00 blocked 1.0 busy 39.0 ms exec 12.0 tex 0.2",
