@@ -26,9 +26,9 @@ POWER_RE = re.compile(
     rf"mhz (\S+) thermal (-?\d+) headroom {FLOAT} frame (\d+) ab (-?\d+)"
 )
 DYNRES_RE = re.compile(rf"\[dynres\] {FLOAT} -> {FLOAT} \(frame {FLOAT} ms, gpu {FLOAT} ms\)")
-GPU_PROFILE_RE = re.compile(r"\[gpu-profile\] (.+)")
-VK_HEAP_COPY_RE = re.compile(r"\[vk\] no heap import: (.+)")
-VK_LRZ_OFF_RE = re.compile(r"\[vk\] Turnip LRZ off \(([^)]*)\)(?:, (.*))?")
+GPU_PROFILE_RE = re.compile(r"\x5Bgpu-profile\x5D (.+)")
+VK_HEAP_COPY_RE = re.compile(r"\x5Bvk\x5D no heap import: (.+)")
+VK_LRZ_OFF_RE = re.compile(r"\x5Bvk\x5D Turnip LRZ off \x28([^\x29]*)\x29(?:, (.*))?")
 GPU_RE = re.compile(
     r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
     r"(\d+) frames missed in all, (\d+) beats"
