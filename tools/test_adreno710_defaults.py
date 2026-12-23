@@ -120,7 +120,7 @@ assert 'set = g_settings.low_ram;' in vk_exec
 # Its first-use draw is bounded to 500 ms by default; explicit env overrides remain.
 assert 'vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000' in vk_exec
 assert 'bool adreno_7xx = vk_adreno_7xx(g_vk.props.deviceName);' in vk_exec
-assert '(!adreno_7xx &&' in vk_exec
+assert '(!adreno_7xx && (!arm_vendor || panvk))' in warm_policy
 assert 'LARECOMP_INLINE_BUILDS' in vk_exec
 
 print(f"{len(checks) - len(failed)}/{len(checks)} Adreno 710 default checks passed")
