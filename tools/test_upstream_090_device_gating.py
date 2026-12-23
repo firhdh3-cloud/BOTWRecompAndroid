@@ -17,8 +17,8 @@ assert "vk_nsr_offered" not in menu
 assert "S2NSR" not in menu and "S2NFG" not in menu
 assert "S2nsrService" not in manifest
 assert "QNN_SDK_ROOT" not in gradle
-assert "versionCode = 68" in gradle
-assert 'versionName = "0.8.2-beta"' in gradle
+assert "versionCode = 69" in gradle
+assert 'versionName = "0.9.0-beta"' in gradle
 
 # Keep the hardware/feature decision documented alongside the upstream release audit.
 for token in ("Snapdragon 6 Gen 1", "S2NSR", "S2NFG",
@@ -26,4 +26,4 @@ for token in ("Snapdragon 6 Gen 1", "S2NSR", "S2NFG",
               "not been validated on Adreno 710"):
     assert token in audit, f"Missing 0.9.0 compatibility decision: {token}"
 
-print("PASS: unsupported upstream 0.9 NPU/frame-generation features are not advertised; version parity is honest")
+print("PASS: unsupported upstream 0.9 NPU/frame-generation features are not advertised; upstream 0.9.0-beta version identity is retained")
