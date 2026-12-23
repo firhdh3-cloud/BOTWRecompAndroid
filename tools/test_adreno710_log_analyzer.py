@@ -104,6 +104,16 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("Turnip LRZ: disabled (automatic: Adreno710v1, TU_DEBUG=nolrz)", result)
         self.assertIn("controlled device A/B test", result)
 
+    def test_parses_guest_memory_cpu_copy_trace(self):
+        log = (
+            "[gcopy-trace] window 2.00s calls 80 load 60 store 20 "
+            "bytes 96.00 MiB cpu 18.00 ms max 1.20 ms avg 0.23 ms\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Guest-memory CPU copy trace windows: 1; 80 calls, 60 loads, 20 stores", result)
+        self.assertIn("96.00 MiB copied, 18.00 ms CPU time, max call 1.20 ms", result)
+        self.assertIn("does not itself imply a bottleneck", result)
+
     def test_parses_power_and_gpu_floor(self):
         log = (
             "[power] 2.10 W battery 41.0 C soc 57.0 C cpu 82% mhz 1800/2200 "
