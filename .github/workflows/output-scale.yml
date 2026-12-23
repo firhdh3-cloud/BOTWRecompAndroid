@@ -43,6 +43,8 @@ jobs:
         run: python3 tools/test_pipeline_prewarm_scan_budget.py
       - name: Test pipeline prewarm storage lifetime
         run: python3 tools/test_pipeline_prewarm_storage_sync.py
+      - name: Test pipeline prewarm memory-stop diagnostics
+        run: python3 tools/test_pipeline_prewarm_memory_diagnostic.py
       - name: Test benchmark thermal timeline
         run: python3 tools/test_benchmark_thermal_trace.py
       - name: Test bounded frame-rate and menu pacing overrides
