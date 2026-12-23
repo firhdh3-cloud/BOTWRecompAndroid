@@ -144,6 +144,10 @@ checks = {
         and "public static boolean ensureGenReady()" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
         and "GEN_LOCK.wait();" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
         and 'android_call_bool("ensureGenReady")' in menu_launcher,
+    "background tool unpack yields CPU priority until a rebuild actually needs it":
+        "THREAD_PRIORITY_BACKGROUND" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
+        and "THREAD_PRIORITY_DEFAULT" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java")
+        and "genRequired = true;" in source("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java"),
     "Android device stats keep unknown thermal values explicit":
         "batt_temp_c = -1, .batt_pct = -1, .thermal = -1, .headroom = -1" in platform,
     "game job-queue wait mode remains configurable and bounded":
