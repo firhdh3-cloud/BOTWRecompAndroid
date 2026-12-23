@@ -63,8 +63,6 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     private static final Object GEN_LOCK = new Object();
     private static volatile boolean genReady;
     private static volatile String genError;
-    private static volatile boolean genRequired;
-    private static volatile int genTid;
     private static Thread genThread;
     private static String bootState;
     private static native void nativeMemoryPressure(int level, long available, long total, long threshold, boolean low, int pss);
@@ -265,7 +263,6 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             setenv("LARECOMP_BOOT_STATE", bootState());
             File gen = new File(getFilesDir(), "gen");
             setenv("LARECOMP_GEN_DIR", gen.getAbsolutePath());
-            startGenUnpack(gen);
             if (getIntent() != null && SYSTEM_DRIVER.equals(getIntent().getAction())) dropCustomDriver();
             File driver = customDriver();
             setenv("LARECOMP_VK_DRIVER", driver != null ? driver.getAbsolutePath() : "");
@@ -409,17 +406,11 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     // a current prebuilt botwgame.so does not need these tools, while a rebuild waits through ensureGenReady().
     private void startGenUnpack(File dir) {
         synchronized (GEN_LOCK) {
-            if (genThread != null && genThread.isAlive()) return;
-            genReady = false;
+            if (genReady || (genThread != null && genThread.isAlive())) return;
             genError = null;
-            genRequired = false;
             genThread = new Thread(() -> {
                 long t0 = System.nanoTime();
-                genTid = android.os.Process.myTid();
                 try {
-                    android.os.Process.setThreadPriority(genRequired
-                            ? android.os.Process.THREAD_PRIORITY_DEFAULT
-                            : android.os.Process.THREAD_PRIORITY_BACKGROUND);
                     unpackGen(dir);
                     genReady = true;
                 } catch (IOException e) {
@@ -429,7 +420,6 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
                     Log.i(TAG, "game builder assets " + (genReady ? "ready" : "unavailable") +
                             " in " + ((System.nanoTime() - t0) / 1_000_000L) + " ms");
                     synchronized (GEN_LOCK) {
-                        genTid = 0;
                         genThread = null;
                         GEN_LOCK.notifyAll();
                     }
@@ -441,15 +431,11 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
 
     // Called from the import/build worker through JNI, never from the UI thread.
     public static boolean ensureGenReady() {
+        BOTWRecompAndroidActivity activity = self;
+        if (activity == null) return false;
+        // Only a missing/stale game library needs the compiler assets. Normal launches skip this large extraction.
+        activity.startGenUnpack(new File(activity.getFilesDir(), "gen"));
         synchronized (GEN_LOCK) {
-            genRequired = true;
-            if (genTid != 0) {
-                try {
-                    android.os.Process.setThreadPriority(genTid, android.os.Process.THREAD_PRIORITY_DEFAULT);
-                } catch (RuntimeException ignored) {
-                    // The unpack thread may have completed between reading its tid and raising its priority.
-                }
-            }
             while (genThread != null && genThread.isAlive()) {
                 try {
                     GEN_LOCK.wait();
