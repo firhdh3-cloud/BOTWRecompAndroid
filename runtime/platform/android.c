@@ -33,6 +33,7 @@
 #include "../paths.h"
 #include "../platform.h"
 #include "../rt.h"
+#include "../settings.h"
 #include "../../android/common/guest_window.h"
 
 uint64_t g_guest_lo;  // the window's start (rt.h GUEST_LO), set by plat_reserve_guest before main()
@@ -1366,12 +1367,16 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
 
     // Target duration adjustment: default 20% margin (headroom for the governor to ramp clocks up before missing
     // vsync, target ~13.3 ms for 60 fps; LARECOMP_ADPF_MARGIN=n to change, =0 to disable; LARECOMP_ADPF_TARGET_US=n)
-    static int target_override_us = -1, margin_pct = -1;
+    static int target_override_us = -1, margin_override_pct = -2;
     if (target_override_us < 0) {
         target_override_us = adpf_env_int("LARECOMP_ADPF_TARGET_US", 0, 0, 1000000);
         if (target_override_us > 0 && target_override_us < 1000) target_override_us = 1000;
-        margin_pct = adpf_env_int("LARECOMP_ADPF_MARGIN", 20, 0, 100);
     }
+    if (margin_override_pct == -2)
+        margin_override_pct = adpf_env_int("LARECOMP_ADPF_MARGIN", -1, -1, 100);
+    // High performance asks Android to ramp earlier (35% margin instead of 20%). An explicit
+    // diagnostic override always wins; no CPU affinity, busy loop, or direct CPU clock write.
+    int margin_pct = margin_override_pct >= 0 ? margin_override_pct : (g_settings.high_performance ? 35 : 20);
     if (target_override_us > 0) target_ns = (uint64_t)target_override_us * 1000ull;
     else if (margin_pct > 0 && margin_pct < 100) target_ns = target_ns * (100 - margin_pct) / 100;
 
