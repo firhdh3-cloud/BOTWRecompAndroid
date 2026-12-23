@@ -26,6 +26,7 @@
 #include "../../platform.h"
 #include "../../benchmark_perf.h"
 #include "../../rt.h"
+#include "../../framepace.h"
 #include "vk.h"
 
 enum { REQ_EXEC, REQ_PRESENT, REQ_FENCE, REQ_CALL };
@@ -143,9 +144,10 @@ static void *render_main(void *arg) {
         if (r.type == REQ_PRESENT) {
             __atomic_store_n(&last_frame_work, frame_work, __ATOMIC_RELAXED);
             extern void plat_render_work(uint64_t work_ns, uint64_t target_ns);
-            extern int fps_mode_now(void);
             __atomic_store_n(&last_frame_cpu, frame_cpu, __ATOMIC_RELAXED);
-            plat_render_work(frame_cpu, fps_mode_now() == 5 ? 8333333ull : 16666667ull);  // (ADPF: clocks for 60 fps on this thread too; 120 at 120)
+            // Match Android's performance hint to the actual paced interval:
+            // 30 fps gameplay and 30 fps menus need a 33.3 ms budget, not 16.7 ms.
+            plat_render_work(frame_cpu, framepace_period_ns());
             frame_work = frame_cpu = 0;
         }
         pthread_mutex_lock(&q_lock);
