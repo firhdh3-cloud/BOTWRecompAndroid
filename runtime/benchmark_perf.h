@@ -10,7 +10,7 @@
 extern bool g_benchmark;
 enum { BP_BUILDS, BP_BUILD_NS, BP_BUILD_WAIT_NS, BP_GPU_WAIT_NS, BP_TEX_NS, BP_TEX_BYTES,
        BP_BC_NS, BP_ASTC_NS, BP_FILE_READS, BP_FILE_BYTES, BP_FILE_NS,
-       BP_REBUILDS, BP_EVICT_NS, BP_EVICTED, BP_QUEUE_WAIT_NS, BP_COUNT };
+       BP_REBUILDS, BP_EVICT_NS, BP_EVICTED, BP_QUEUE_WAIT_NS, BP_CBWIN_HITS, BP_CBWIN_PATCH_BYTES, BP_CBWIN_SNAPSHOT_BYTES, BP_COUNT };
 extern _Atomic uint64_t g_bench_perf[BP_COUNT];
 // Keep arguments (notably clock reads) behind the same flag as the update.
 #define bench_add(k, n) do { if (g_benchmark) atomic_fetch_add_explicit(&g_bench_perf[(k)], (n), memory_order_relaxed); } while (0)
