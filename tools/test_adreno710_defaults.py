@@ -76,7 +76,7 @@ checks = {
         and 'else if (!strcmp(key, "high_performance"))' in (root / "runtime/settings.c").read_text(encoding="utf-8")
         and 'fprintf(f, "high_performance = %d\\n"' in (root / "runtime/settings.c").read_text(encoding="utf-8"),
     "high-performance mode requests a tighter ADPF target without overriding explicit tuning":
-        "g_settings.high_performance ? 35 : 20" in android_platform
+        "g_settings.high_performance ? 45 : 20" in android_platform
         and 'adpf_env_int("LARECOMP_ADPF_MARGIN", -1, -1, 100)' in android_platform,
     "high-performance Turnip GPU floor releases on thermal pressure":
         'if (g_settings.high_performance && !getenv("LARECOMP_GPU_FLOOR") && ab < 0)' in gpu_floor
