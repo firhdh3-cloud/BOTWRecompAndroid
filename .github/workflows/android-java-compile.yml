@@ -31,7 +31,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-java-compile-${{ github.ref }}
+  # Keep a newer source revision from waiting behind a stale native-dependency build.
+  group: android-java-compile-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
