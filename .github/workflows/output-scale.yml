@@ -23,6 +23,8 @@ jobs:
           /tmp/test_benchmark_trace
       - name: Guard Adreno 8xx-only Vulkan paths
         run: python3 tools/test_adreno8xx_path_guards.py
+      - name: Test compact Maxwell texture-slot storage
+        run: python3 tools/test_maxwell_texture_slot_storage.py
       - name: Test Adreno constant-buffer copy policy
         run: python3 tools/test_cbwin_adreno_policy.py
       - name: Test texture hash benchmark instrumentation
