@@ -87,6 +87,19 @@ def analyze(text: str) -> str:
         out.append(f"Frame samples: {len(pace)}")
         out.append("  average period/busy/exec/texture-check: " +
                    "/".join(fmt(mean(pace, i), " ms") for i in range(4)))
+        # [pace] period is the measured interval between presented frames, not
+        # the configured target. Report tail latency and deadline compliance so
+        # a good average cannot hide recurring frame-time spikes.
+        periods = sorted(row[0] for row in pace)
+        def percentile(values, p):
+            return values[max(0, min(len(values) - 1, int((len(values) * p + 0.999999)) - 1))]
+        limit_ms = 1000.0 / 30.0
+        within = sum(value <= limit_ms for value in periods)
+        out.append(
+            f"  30 FPS pacing: {within}/{len(periods)} intervals "
+            f"({within * 100.0 / len(periods):.1f}%) at or below {limit_ms:.2f} ms; "
+            f"p95/p99 {percentile(periods, 0.95):.2f}/{percentile(periods, 0.99):.2f} ms"
+        )
         if len(pace[0]) >= 11:
             out.append("  average game/render/GPU: " +
                        "/".join(fmt(mean(pace, i), " ms") for i in (7, 8, 9)))
