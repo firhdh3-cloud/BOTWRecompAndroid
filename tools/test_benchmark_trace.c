@@ -88,7 +88,7 @@ int main(void) {
     char off[] = "/tmp/bench-trace-XXXXXX"; assert(mkdtemp(off));
     bench_trace_finish(off, "off", 0, &s);
     snprintf(path, sizeof path, "%s/frames.csv", off); csv = fopen(path, "r"); assert(csv);
-    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns\n"));
+    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns,cbwin_hits,cbwin_patch_bytes,cbwin_snapshot_bytes\\n"));
     assert(fgets(row, sizeof row, csv) && columns(row) == columns(header));
     fclose(csv); unlink(path); rmdir(off);
     // Synchronous rendering can deliver feedback before the game records its frame.
