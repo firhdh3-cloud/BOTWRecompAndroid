@@ -22,8 +22,9 @@
 // itself when no frames come.
 //
 // Policy (Video > "GPU clock floor", settings.h gpu_floor): Off (default: the GPU clock dominates the watts, so it
-// heats and drains), On (held while frames come), Auto: held while frames miss their deadline (the present interval
-// longer than the frame rate's period by 12 %), released after a hold of 300 frames in which none did; if the release is
+// heats and drains), On (held while frames come), Auto: held only when frames miss their deadline (the present interval
+// longer than the frame rate's period by 12 %) AND GPU busy time uses at least 65% of that period. CPU-bound misses
+// therefore do not raise GPU clocks. Released after a hold of 300 frames in which none did; if the release is
 // followed by misses within 300 frames the next hold doubles (up to 4800), so a frame that needs the clock does not
 // oscillate. Binary: host-DCVS kernels take no step in between.
 //
@@ -38,6 +39,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -327,7 +329,12 @@ void vk_gpu_floor_frame(uint64_t frame) {
     uint64_t now = plat_now_ns();
     if (last_ns && mode == 2) {
         uint64_t dt = now - last_ns, period = framepace_period_ns();
-        bool miss = dt > period + period / 8 && dt < 250000000ull;
+        extern double vk_frame_gpu_ms(void);
+        double gpu_ms = vk_frame_gpu_ms();
+        // Do not spend power on a GPU clock floor when the CPU/translator is holding the frame.
+        // GPU time is the completed presented frame's busy interval, supplied by Vulkan timestamp queries.
+        bool gpu_bound = period > 0 && isfinite(gpu_ms) && gpu_ms >= (double)period * 0.65 / 1e6;
+        bool miss = dt > period + period / 8 && dt < 250000000ull && gpu_bound;
         win_n++;
         win_miss += miss;
         if (miss) misses_win++;
