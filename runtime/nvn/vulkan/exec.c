@@ -6764,6 +6764,7 @@ static VkSpan cbwin_base_copy(uint64_t addr, uint64_t size, uint64_t win_lo, uin
     if (can_cache && cbwin_base_lookup(&g_cbwin_cache, seq, addr, size, win_lo, win_hi, &s)) return s;
     s = vk_transient_copy((const void *)(uintptr_t)addr, size, 256);
     stat_cb_copied += size;
+    bench_add(BP_CBWIN_SNAPSHOT_BYTES, size);
     if (cbwin_read_end_ok(gen, can_cache))
         cbwin_base_insert(&g_cbwin_cache, seq, addr, size, win_lo, win_hi, s);
     return s;
@@ -6799,6 +6800,8 @@ static bool cbwin_bind(int stage, int k, uint64_t addr, uint64_t size, VkDescrip
     cbw_patch[stage].m[1] = (uint32_t)((first - addr) >> 4);
     cbw_patch[stage].m[2] = (uint32_t)n;
     stat_cbwin++;
+    bench_add(BP_CBWIN_HITS, 1);
+    bench_add(BP_CBWIN_PATCH_BYTES, n * 16);
     if (use_snap) {
         *out = ubo_span(cbwin_base_copy(addr, size, first, first + n * 16), size);
         return true;
