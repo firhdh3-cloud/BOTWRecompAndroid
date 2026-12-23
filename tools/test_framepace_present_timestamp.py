@@ -14,6 +14,9 @@ checks = {
         "(real_t - prev_real) / 1e9" in pace and "prev_real = real_t;" in pace,
     "real cadence no longer reads the clock inside framepace_presented":
         "uint64_t now = plat_now_ns();" not in pace[pace.index("void framepace_presented("):pace.index("// ------------------------------------------------------------------ the game's code above 30 fps")],
+    "GUI frame step is bounded by the selected rate to prevent loop-animation restart":
+        "float own = 30.0f / (float)(fps > 0 ? fps : FPS_CEILING);" in pace
+        and "g_present_step = real_step < own * 1.1f ? own : real_step > most ? most : real_step;" in pace,
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
