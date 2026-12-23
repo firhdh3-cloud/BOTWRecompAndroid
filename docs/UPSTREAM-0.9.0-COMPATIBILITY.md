@@ -17,7 +17,7 @@ The following non-NPU changes are already represented in this branch; they shoul
 - **S2NSR**: requires Qualcomm QNN and a supported Snapdragon NPU (Snapdragon 8 Gen 2 / 8 Gen 3 / 8 Elite / 8 Elite Gen 5). The target Snapdragon 6 Gen 1 / Adreno 710 is not in that supported list. Enabling or advertising it on this target would be misleading.
 - **S2NFG**: experimental frame generation adds a new Vulkan compute/capture/presentation path and extra GPU work. It is not a performance fix and has not been validated on Adreno 710 or the Samsung A20. It remains excluded until it can be integrated and tested independently without destabilizing the renderer.
 
-The app version remains 0.8.2-beta intentionally: this branch does not claim full 0.9.0 feature parity while S2NFG/S2NSR are absent.
+The app identity is now aligned with upstream 0.9.0-beta (versionCode 69). This is a release-version alignment, not a claim of full feature parity: S2NFG/S2NSR remain excluded on Adreno 710 because the required NPU support is unavailable and frame generation has not been validated on this GPU.
 
 ## Remaining crash investigation
 
@@ -45,7 +45,7 @@ The upstream measurements showed lower game-thread CPU time on an Xclipse 960 de
 
 The upstream 0.9.0-beta release commit is `12d51c6a89e06eceff47f15b6e46818f798452e8` (PR #821). The 17 upstream commits since the common base were reviewed against this branch. The merged changes from PRs #740, #816, #817, #818, and #819 are represented here, alongside the local Adreno 710 safety work. The remaining 0.9.0-specific additions are the S2NSR NPU path and S2NFG Vulkan frame-generation path described above.
 
-The app deliberately stays at versionCode 68 / versionName 0.8.2-beta until the 0.9.0-only paths are either integrated and validated or explicitly removed from the release scope. A version bump alone would falsely imply feature parity.
+The app now uses versionCode 69 / versionName 0.9.0-beta to match the upstream release identity. The prior versionCode 68 / versionName 0.8.2-beta is historical; excluded S2NSR/S2NFG paths are not advertised, and matching the version string does not imply those features are present. A version bump alone would falsely imply feature parity.
 
 ## Other upstream work still under review
 
