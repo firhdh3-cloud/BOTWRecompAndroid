@@ -44,6 +44,21 @@ The analyzer reports averages and points to likely areas to inspect:
 - Temperature, thermal status and clock readings: whether heat or power policy correlates
   with the slowdown.
 
+## CPU core-turn scheduling
+
+The analyzer also reads `[kernel] threads take turns on cores (mask) ...`.
+Mask `0x1` is the normal core-0-only policy; masks such as `0x7` additionally
+serialize guest threads on cores 1 and 2 to preserve Switch-style per-core
+execution. This can protect games that rely on per-core thread-local state,
+but it can also increase CPU-side waiting on a phone with a different core
+layout and scheduling behavior.
+
+If a capture reports mask `0x7`, compare the same save and scene with
+**Settings > Switch-style core turns (experimental)** disabled, restarting
+the game between runs. Do not change the core-turn setting and worker spin
+policy in the same comparison. A mask is a configuration fact, not proof
+that it caused a hitch; use game/render timings and repeated A/B samples.
+
 ## Game-worker queue wait comparison
 
 The runtime reports the selected initial worker spin window once as
