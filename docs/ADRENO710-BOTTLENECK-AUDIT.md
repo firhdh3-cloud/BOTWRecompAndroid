@@ -133,3 +133,23 @@ The branch now uses a separate transient-memory policy for Adreno 7xx devices wi
 - Mali's explicit `LARECOMP_MALI_TRANSIENT_TRIM` behavior remains supported.
 
 The renderer logs the selected chunk size and retention count at startup. This is a bounded residency reduction intended to reduce memory pressure during long sessions; it is not yet an on-device-confirmed fix for the reported SIGSEGV. It does not force a lower output resolution, change the 30-FPS target, enable the placed guest heap, or enable experimental frame generation.
+
+## Findings from the 2026-12-23 Adreno 710 runtime log
+
+The uploaded botwrecomp-log-previous.txt was inspected in addition to the source audit. It is useful evidence, but it does not contain the detailed [pace], [power], [hitch], or GPU-clock samples needed to attribute every slow frame. The following observations are supported by the available records:
+
+- The run is on Android 15, Snapdragon 6 Gen 1 / Adreno 710, Turnip v4.8-sw, game version 1.9.0, with a 2400x1080 surface and a 1920x1080 game output. The selected RAM-saving profile is active.
+- Gameplay is predominantly paced at 30 FPS. Many two-second summaries show 30.0 FPS and 34-56 ms maximum frame time. This log therefore does not demonstrate a sustained sub-30 FPS problem in the sampled sections; it does show intermittent long-frame spikes.
+- Cold/new-scene pipeline compilation is a confirmed source of spikes: one sample reports 61 compiles and 304 ms waited, with a 232 ms maximum frame; another reports 63 compiles and 53 ms waited. Later samples show 0 compiles and return to 30 FPS. This points to pipeline warm coverage / memory gating as a target for measurement, not a reason to disable compile synchronization.
+- Pipeline prewarming loaded 384 recorded pipelines, but the exit report shows 0 built by workers and 8153 memory stops. The newer source now logs MemAvailable and the configured floor beside this count. The old log does not include those values, so lowering the 1280 MB gate without a fresh measurement would be unsafe.
+- The GPU clock-floor policy logged mode off, floor off at frame 1. The GPU clock itself was unreadable due to permission denial. This run therefore did not exercise the GPU floor, and it cannot tell us whether the Adreno was GPU-bound.
+- Android performance-hint session creation failed three times and was then stopped for the session (performance hint session not created, error 0). The runtime reported API-35 GPU-duration support, but ADPF did not become active in this run. This is a concrete limitation for the new high-performance mode: its stronger ADPF target can only work when Android accepts the hint session.
+- The experimental core-turn scheduler was enabled through LARECOMP_CORE_LOCKS (mask 0x7). A 30-second report shows core 0 wait time of 4176 ms, a longest wait of 168.3 ms, and the lock held 34% of the interval. This is a plausible CPU scheduling contention source, but it needs a controlled A/B run with core-turn overrides disabled before changing scheduler semantics. The job-queue wait report in the same period is comparatively small (single-digit milliseconds over ten seconds).
+- The 97 ms GPU wait recorded at the final 27.5 FPS sample coincides with the app stopping at present / entering the background. Treat it as a lifecycle/presentation stall, not evidence of a normal gameplay GPU bottleneck.
+- The log contains no usable power or thermal samples. It cannot establish whether heat caused throttling or whether a cooling fan would improve sustained clocks.
+
+### Safe changes made after this log review
+
+- Added the opt-in Video setting High performance mode: Android ADPF receives a more aggressive target (35% headroom instead of the normal 20%), and Turnip on Adreno requests the highest GPU floor while the thermal monitor reports the phone cool. The GPU floor is released on thermal pressure. The setting is off by default, is persisted, and does not change CPU affinity or disable Android thermal protection.
+- Corrected the GPU clock-floor help text: Auto is the actual Adreno 710 default, not Off. Auto only raises the floor after repeated missed deadlines coincide with GPU time near the frame budget.
+- These changes are source- and CI-validated only. They are not yet an on-device FPS improvement claim. A/B measurements are still required to determine whether the high-performance profile helps this specific phone and whether it increases sustained frame time before/after cooling.
