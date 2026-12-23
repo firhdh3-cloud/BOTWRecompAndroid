@@ -1796,6 +1796,15 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     drain_events(io);
     // fonts are built at 34/56 px for a ~1080 px tall output; scale to the window
     float scale = (float)(th / 1080.0);
+#ifdef __ANDROID__
+    // Display scaling shrinks the swapchain, not the physical screen. Compensate UI geometry
+    // before the compositor enlarges that image back to the panel size.
+    if (g_settings.out_display) {
+        int lines = g_settings.out_lines == OUT_AUTO ? (vk_low_ram() ? 720 : 1080) : g_settings.out_lines;
+        if (lines > 0 && lines < 1080 && th <= (uint32_t)lines + 2u)
+            scale = (float)th / (float)lines;
+    }
+#endif
     if (scale < 0.45f) scale = 0.45f;
     io.FontGlobalScale = scale;
 
