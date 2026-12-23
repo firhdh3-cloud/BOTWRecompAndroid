@@ -87,6 +87,21 @@ def analyze(log_text: str) -> str:
         out.append(f"Frame samples: {len(pace)}")
         out.append("  average period/busy/exec/texture-check: " +
                    "/".join(fmt(mean(pace, i), " ms") for i in range(4)))
+        # The measured interval, not the selected cap, determines whether a frame
+        # met the 30 FPS deadline. Include tail latency so averages cannot hide hitches.
+        periods = sorted(row[0] for row in pace)
+        limit_ms = 1000.0 / 30.0
+        within = sum(value <= limit_ms for value in periods)
+
+        def percentile(values, p):
+            index = max(0, min(len(values) - 1, int(len(values) * p + 0.999999) - 1))
+            return values[index]
+
+        out.append(
+            f"  30 FPS pacing: {within}/{len(periods)} intervals "
+            f"({within * 100.0 / len(periods):.1f}%) at or below {limit_ms:.2f} ms; "
+            f"p95/p99 {percentile(periods, 0.95):.2f}/{percentile(periods, 0.99):.2f} ms"
+        )
         detailed = [row for row in pace if len(row) >= 11]
         if detailed:
             out.append("  average game/render/GPU: " +
