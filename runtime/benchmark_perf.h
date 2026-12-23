@@ -28,7 +28,7 @@ static inline void bench_io_done(int time, int bytes, uint64_t start, uint64_t s
     bench_record(bytes, size);
     if (time == BP_FILE_NS) bench_record(BP_FILE_READS, 1);
 }
-#define BENCH_REASONS 10
+#define BENCH_REASONS 11
 typedef struct { double p50, p95, p99; int samples; } BenchPct;
 typedef struct {
     uint64_t totals[BP_COUNT];
