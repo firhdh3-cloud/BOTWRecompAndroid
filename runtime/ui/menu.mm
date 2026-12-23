@@ -826,7 +826,7 @@ static void tab_display(void) {
             settings_save();
         }
         if (opt_button("Apply Adreno 710 ultra-performance preset",
-                       "Maximum GPU-load reduction for Snapdragon 6 Gen 1 / Adreno 710: 540p output, 75 percent scene scale (about 405p), SGSR1, 30 fps, all optional shadows/effects/grass off, GPU floor On and High performance On. This is visibly softer than 720p and trades image detail for more GPU headroom. It can draw substantially more power; a cooling fan may help sustain clocks, while Android thermal protection stays active. Switch-style core turns and frame generation are disabled. You can restore or edit every setting below.",
+                       "GPU-stutter reduction profile for Snapdragon 6 Gen 1 / Adreno 710: 540p output with GPU-timed dynamic 3D resolution from 100% down to 50% (about 540p to 270p scene height), SGSR1, 30 fps, optional shadows/effects/grass off, GPU floor On and High performance On. The renderer lowers resolution only when valid GPU timings show sustained GPU pressure; CPU-bound slow frames do not trigger a softer image. This can draw substantially more power; a cooling fan may help sustain clocks, while Android thermal protection stays active. Switch-style core turns and frame generation are disabled. You can restore or edit every setting below.",
                        "Apply")) {
             g_settings.fps_mode = 1;
             g_settings.thermal_cap = true;
@@ -842,8 +842,8 @@ static void tab_display(void) {
             g_settings.light_shafts = false;
             g_settings.grass = false;
             g_settings.antialias = AA_OFF;
-            g_settings.res_mode = RES_Q75;
-            g_settings.dyn_min = 75;
+            g_settings.res_mode = RES_DYNAMIC;
+            g_settings.dyn_min = 50;
             g_settings.out_lines = 540;
             g_settings.out_display = true;
             g_settings.upscaler = UPSCALE_SGSR1;
