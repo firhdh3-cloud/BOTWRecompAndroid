@@ -21,6 +21,8 @@ jobs:
         run: |
           clang -std=gnu11 -O1 -g -Wall -Wextra -D_DEFAULT_SOURCE -D__ANDROID__ -Iruntime tools/test_benchmark_trace.c -lm -lpthread -o /tmp/test_benchmark_trace
           /tmp/test_benchmark_trace
+      - name: Guard Adreno 8xx-only Vulkan paths
+        run: python3 tools/test_adreno8xx_path_guards.py
       - name: Test Adreno 710 runtime log analyzer
         run: python3 -m unittest tools/test_adreno710_log_analyzer.py
       - name: Test Adreno 710 shader worker policy
