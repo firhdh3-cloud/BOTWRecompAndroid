@@ -221,6 +221,7 @@ void perf_overlay_draw(ImVec2 display, float scale, bool menu_open) {
     static float shown = NAN, game_fps = NAN, gpu_ms = NAN;
     static int fg = 0;
     static PlatDeviceStats ds;
+    static PlatAdpfStats adpf;
     uint64_t now = SDL_GetTicksNS();
     int items = g_settings.overlay_items;
     // (switched off, it keeps nothing: switched on again, the frames missed meanwhile start it over)
@@ -239,6 +240,7 @@ void perf_overlay_draw(ImVec2 display, float scale, bool menu_open) {
         double gm = vk_frame_gpu_ms();
         gpu_ms = gm > 0 ? (float)gm : NAN;
         plat_device_stats(&ds);
+        plat_adpf_stats(&adpf);
         read_caps();
         fg = vk_fg_status(NULL);
         bool gen = fg == 1 || fg == 2;
@@ -410,7 +412,16 @@ void perf_overlay_draw(ImVec2 display, float scale, bool menu_open) {
         else snprintf(th, sizeof th, "%d", thermal);
         snprintf(s, sizeof s, "Free RAM %s  T:%s", fr, th);
         text(s, 12, 263, 10, 0xFFE3EAF5);
-        text("500 ms samples \xc2\xb7 48 s history", 12, 279, 9, 0xFF92A5BC);
+        char adpf_line[64];
+        const char *adpf_state = adpf.state == -2 ? "disabled" : adpf.state < 0 ? "unavailable"
+                                : adpf.threads > 0 ? "active" : adpf.errors > 0 ? "no session" : "pending";
+        if (adpf.threads > 0)
+            snprintf(adpf_line, sizeof adpf_line, "ADPF %s (%dT)", adpf_state, adpf.threads);
+        else if (adpf.errors > 0)
+            snprintf(adpf_line, sizeof adpf_line, "ADPF %s (%d)", adpf_state, adpf.errors);
+        else
+            snprintf(adpf_line, sizeof adpf_line, "ADPF %s", adpf_state);
+        text(adpf_line, 12, 279, 9, 0xFF92A5BC);
     }
     ImGui::Dummy(ImVec2(W * u, H * u));
     ImGui::End();
