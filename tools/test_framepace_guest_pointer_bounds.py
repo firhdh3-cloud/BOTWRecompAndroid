@@ -47,12 +47,13 @@ checks = {
         source.index("uint64_t manager = *(uint64_t *)(uintptr_t)manager_global;"),
     "active event pointer is validated before use":
         "return guest_span(event, sizeof(uint64_t)) ? event : 0;" in source,
-    "thermal cap override uses the checked integer parser":
-        'int value = env_int("LARECOMP_THERMAL_CAP", -1);' in source,
+    "thermal cap override uses the checked integer parser after checking presence":
+        'int parsed = env_int("LARECOMP_THERMAL_CAP", -1);' in source and
+        'if (e && *e)' in source,
     "thermal cap override accepts only explicit boolean values":
-        "if (value == 0 || value == 1) env = value;" in source,
+        "if (parsed == 0 || parsed == 1) selected = parsed;" in source,
     "invalid thermal cap override falls back to the saved setting":
-        "env = -1;" in source and "return env >= 0 ? env : g_settings.thermal_cap;" in source,
+        "int selected = -1;" in source and "return value >= 0 ? value : g_settings.thermal_cap;" in source,
     "event-name read validates the full field span":
         "if (!guest_span(ev, 0x70)) return \"\";" in source,
     "event-name string validates its terminator byte without pointer overflow":
