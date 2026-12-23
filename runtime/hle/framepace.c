@@ -425,8 +425,14 @@ void framepace_presented(uint64_t t, uint64_t real_t, bool on_grid) {
     prev_real = real_t;
     if (r > 0.25) r = 0.25;
     real_smooth = real_smooth > 0 ? real_smooth + (r - real_smooth) * 0.25 : r;
+    // Keep GUI animation time inside its frame loop. A one-frame map animation can restart its
+    // opening flash if averaged present time rises above 1 and later falls below it (#788).
+    // Clamp to the selected rate's own step (with a small tolerance) and never exceed 1.
+    int fps = framepace_target();
+    float own = 30.0f / (float)(fps > 0 ? fps : FPS_CEILING);
+    float most = own > 1.0f ? own : 1.0f;
     float real_step = (float)(real_smooth * 30);
-    g_present_step = real_step < 0.1f ? 0.1f : real_step > 1.5f ? 1.5f : real_step;
+    g_present_step = real_step < own * 1.1f ? own : real_step > most ? most : real_step;
     static int fixed = INT_MIN;
     if (!env_int_cached(&fixed, "LARECOMP_NO_CONTROLLER_STEP", 0) && KNOWN_GLOBALS)
         *(float *)(uintptr_t)CONTROLLER_STEP = g_step;
