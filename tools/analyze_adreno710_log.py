@@ -25,8 +25,8 @@ POWER_RE = re.compile(
     rf"\[power\] {FLOAT} W battery {FLOAT} C soc {FLOAT} C cpu {FLOAT}% "
     rf"mhz (\S+) thermal (-?\d+) headroom {FLOAT} frame (\d+) ab (-?\d+)"
 )
-DYNRES_RE = re.compile(rf"\\[dynres\\] {FLOAT} -> {FLOAT} \\(frame {FLOAT} ms, gpu {FLOAT} ms\\)")
-GPU_PROFILE_RE = re.compile(r"\\[gpu-profile\\] (.+)")
+DYNRES_RE = re.compile(rf"\[dynres\] {FLOAT} -> {FLOAT} \(frame {FLOAT} ms, gpu {FLOAT} ms\)")
+GPU_PROFILE_RE = re.compile(r"\[gpu-profile\] (.+)")
 GPU_RE = re.compile(
     r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
     r"(\d+) frames missed in all, (\d+) beats"
