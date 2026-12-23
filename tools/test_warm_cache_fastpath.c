@@ -41,6 +41,19 @@ int main(void) {
     assert(vk_pipe_cache_ctrl_want(VK_DRIVER_ID_MESA_TURNIP, "Turnip", true, "1", false) == true);
     assert(vk_pipe_cache_ctrl_want(VK_DRIVER_ID_QUALCOMM_PROPRIETARY, "", false, "1", false) == true);
 
+    // Adreno 7xx Turnip pipeline builds stay off the render thread under the finite wait ceiling.
+    assert(vk_inline_builds_on_render_thread(false, false, true, true, false, false) == false);
+    // With no ceiling, preserve the explicit legacy inline behavior.
+    assert(vk_inline_builds_on_render_thread(false, false, false, true, false, false) == true);
+    // Other non-ARM drivers remain inline when a finite ceiling is active.
+    assert(vk_inline_builds_on_render_thread(false, false, true, false, false, false) == true);
+    // Proprietary ARM drivers use helpers; PanVK is the explicit ARM exception.
+    assert(vk_inline_builds_on_render_thread(false, false, true, false, true, false) == false);
+    assert(vk_inline_builds_on_render_thread(false, false, true, false, true, true) == true);
+    // Explicit environment overrides always win.
+    assert(vk_inline_builds_on_render_thread(true, true, true, true, false, false) == true);
+    assert(vk_inline_builds_on_render_thread(true, false, false, false, false, false) == false);
+
     // FPS-scaled default budget tiers: <=30 -> 4000 us, 31..45 -> 3000 us, >45 or 0 -> 2000 us.
     assert(vk_warm_inline_default_us(20) == 4000);
     assert(vk_warm_inline_default_us(30) == 4000);
