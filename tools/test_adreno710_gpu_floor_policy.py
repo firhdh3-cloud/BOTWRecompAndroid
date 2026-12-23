@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Regression guard: Auto GPU clock floor must not boost on CPU-bound misses."""
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+source = (root / "runtime/nvn/vulkan/gpu_floor.c").read_text(encoding="utf-8")
+checks = {
+    "GPU timing is read from the completed Vulkan frame": "extern double vk_frame_gpu_ms(void);" in source
+        and "double gpu_ms = vk_frame_gpu_ms();" in source,
+    "unknown or invalid GPU timing cannot request an automatic boost":
+        "isfinite(gpu_ms)" in source and "gpu_ms >= (double)period * 0.65 / 1e6" in source,
+    "Auto requires both a missed deadline and GPU-bound work":
+        "dt > period + period / 8 && dt < 250000000ull && gpu_bound" in source,
+    "manual On mode remains available":
+        "bool want = mode == 1 || (mode == 2 && boost);" in source,
+    "Auto still uses a bounded 20-frame miss window":
+        "if (win_n == 20)" in source and "win_miss >= 6" in source,
+    "boost remains temporary and releases after its hold window":
+        "if (boost && frame >= hold_until) boost = 0" in source,
+}
+failed = [name for name, ok in checks.items() if not ok]
+for name, ok in checks.items():
+    print(("PASS" if ok else "FAIL") + ": " + name)
+print(f"{len(checks) - len(failed)}/{len(checks)} GPU-floor policy checks passed")
+raise SystemExit(bool(failed))
