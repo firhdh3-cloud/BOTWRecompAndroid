@@ -8,6 +8,8 @@ checks = {
     "SM6450 defaults to guarded Auto while saved settings can override it":
         "if (floor900_detect()) {" in (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
         and "g_settings.gpu_floor = 2;  // Auto" in (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8"),
+    "SM6450 defaults to 720-line output while saved settings can override it":
+        "g_settings.out_lines = 720;" in (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8"),
     "GPU timing is read from the completed Vulkan frame": "extern double vk_frame_gpu_ms(void);" in source
         and "double gpu_ms = vk_frame_gpu_ms();" in source,
     "unknown or invalid GPU timing cannot request an automatic boost":
