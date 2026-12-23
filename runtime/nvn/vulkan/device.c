@@ -2951,6 +2951,15 @@ static bool SDLCALL background_watch(void *user, SDL_Event *e) {
 }
 #endif
 
+static int adreno_number(const char *model) {
+    const char *p = model ? strstr(model, "Adreno") : NULL;
+    if (!p) return 0;
+    p += strlen("Adreno");
+    while (*p && !isdigit((unsigned char)*p)) p++;
+    if (!isdigit((unsigned char)*p)) return 0;
+    return (int)strtol(p, NULL, 10);
+}
+
 void ui_window_init(void) {
     if (window) return;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
