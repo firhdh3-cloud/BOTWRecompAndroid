@@ -81,10 +81,10 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_parses_dynamic_resolution_and_gpu_effect_profile(self):
         log = (
-            "[dynres] 1.00 -> 0.90 (frame 72.0 ms, gpu 31.0 ms)\\n"
-            "[dynres] 0.90 -> 0.85 (frame 68.0 ms, gpu 29.0 ms)\\n"
-            "[gpu-profile] sustained GPU pressure: optional effects temporarily skipped (GPU 29.0 ms / 33.3 ms budget)\\n"
-            "[gpu-profile] GPU headroom recovered: optional effects restored (GPU 18.0 ms / 33.3 ms budget)\\n"
+            "[dynres] 1.00 -> 0.90 (frame 72.0 ms, gpu 31.0 ms)\n"
+            "[dynres] 0.90 -> 0.85 (frame 68.0 ms, gpu 29.0 ms)\n"
+            "[gpu-profile] sustained GPU pressure: optional effects temporarily skipped (GPU 29.0 ms / 33.3 ms budget)\n"
+            "[gpu-profile] GPU headroom recovered: optional effects restored (GPU 18.0 ms / 33.3 ms budget)\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Dynamic-resolution changes: 2; latest scale 0.85, range 0.85-1.00", result)
