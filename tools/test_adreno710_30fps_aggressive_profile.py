@@ -36,7 +36,7 @@ for key, value in required.items():
     assert pairs.get(key) == value, f"{key} must be {value}, got {pairs.get(key)!r}"
 
 for key in pairs:
-    assert re.search(rf'!strcmp\\(key, "{re.escape(key)}"\\)', settings), (
+    assert re.search(rf'!strcmp\(key, "{re.escape(key)}"\)', settings), (
         f"Profile key {key!r} is not recognized by runtime/settings.c"
     )
 
