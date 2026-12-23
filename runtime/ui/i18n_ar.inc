@@ -63,7 +63,7 @@
 {"Files", "الملفات"},
 {"Frame rate", "معدل الإطارات"},
 {"High performance mode", "وضع الأداء العالي"},
-{"Requests a more aggressive Android performance target and, with Turnip on Adreno, holds the GPU clock floor at its maximum while the phone is cool. Uses more power and may raise temperature. Android thermal protection remains active; the forced GPU floor is released when thermal pressure is detected. Cooling may help sustain performance but cannot override device limits. Applies at once.", "يطلب من Android هدف أداء أكثر تشدداً، وعلى معالجات Adreno مع Turnip يثبت الحد الأدنى لتردد GPU عند أعلى مستوى ما دام الهاتف غير ساخن. يستهلك طاقة أكثر وقد يرفع الحرارة. تبقى حماية Android الحرارية فعالة، ويُحرر تثبيت GPU عند اكتشاف ضغط حراري. قد يساعد التبريد على استمرار الأداء لكنه لا يتجاوز حدود الجهاز. يُطبق فوراً."},
+{"Requests a more aggressive Android performance target and, with Turnip on Adreno, holds the GPU clock floor at its maximum while the phone is cool. Uses more power and may raise temperature. Android thermal protection remains active; the forced GPU floor is released when thermal pressure is detected. Cooling may help sustain performance but cannot override device limits. Applies at once.", "يطلب من النظام في أندرويد تخصيص موارد أداء أعلى، وعلى معالجات أدرينو مع تيرنيب يثبت الحد الأدنى لتردد معالج الرسوميات عند أعلى مستوى ما دام الهاتف غير ساخن. يستهلك طاقة أكثر وقد يرفع الحرارة. تبقى حماية النظام من الحرارة فعالة، ويُحرر تثبيت تردد الرسوميات عند اكتشاف ضغط حراري. قد يساعد التبريد على استمرار الأداء، لكنه لا يتجاوز حدود الجهاز. يُطبق فوراً."},
 {"French", "الفرنسية"},
 {"Full", "كامل"},
 {"Game data missing", "بيانات اللعبة غير موجودة"},
