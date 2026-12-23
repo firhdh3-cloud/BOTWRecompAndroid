@@ -1622,6 +1622,24 @@ static int swap_lines(int screen_h) {
     int lines = g_settings.out_lines == OUT_AUTO ? (vk_low_ram() ? 720 : 1080) : g_settings.out_lines;
     return lines > 0 && lines < screen_h ? lines : 0;
 }
+// Scale factor from the Android window's full pixel size to the actual Vulkan swapchain.
+// In Display mode the compositor enlarges this reduced buffer to the panel; ImGui must lay out
+// and receive pointer coordinates in the reduced buffer's coordinate space.
+float vk_ui_scale_factor(void) {
+#ifdef __ANDROID__
+    int w = 0, h = 0;
+    SDL_GetWindowSizeInPixels(window, &w, &h);
+    if (w > 0 && h > 0 && g_vk.swapchain != VK_NULL_HANDLE &&
+        g_vk.sc_extent.width > 0 && g_vk.sc_extent.height > 0) {
+        double sx = (double)g_vk.sc_extent.width / (double)w;
+        double sy = (double)g_vk.sc_extent.height / (double)h;
+        double s = sx < sy ? sx : sy;
+        if (s > 0.0 && s <= 1.0) return (float)s;
+    }
+#endif
+    return 1.0f;
+}
+
 static void swap_size(int *w, int *h) {
     int th = swap_lines(*h);
     if (th <= 0 || th >= *h || !swap_b_now()) return;
