@@ -55,6 +55,26 @@ is a configured target, not a measured guarantee.
 8. Repeat only one changed setting at a time. Restore the baseline before
    testing another variable.
 
+### CPU core-turn A/B check
+
+The 2026-12-23 target-device log had `LARECOMP_CORE_LOCKS=7` (Switch-style
+core turns on guest cores 0-2). Its core-0 telemetry included 0.38-4.18 s of
+cumulative waiting per 30-second window, with occasional long individual
+waits, while the job-queue's separate wait totals were much smaller. This is
+a credible CPU scheduling contention candidate, not proof that core turns
+caused every missed frame.
+
+For one controlled A/B run, keep the same save, scene, driver, frame-rate and
+graphics settings, then turn **Settings > Switch-style core turns
+(experimental)** off and restart the game. Confirm the startup log no longer
+reports mask 0x7 (the normal core-0-only behavior is mask 0x1). Compare FPS,
+1% low, frame-time spikes, and stability over the same three 60-second
+samples. If disabling it causes freezes or other game-state problems, restore
+the setting; the option exists to preserve Switch-like per-core scheduling for
+games that depend on it. Do not disable core 0 scheduling or alter thread
+affinity as a shortcut.
+
+
 ## Reading the measurements
 
 - At 30 FPS, the frame budget is about 33.3 ms. A stable result should keep
