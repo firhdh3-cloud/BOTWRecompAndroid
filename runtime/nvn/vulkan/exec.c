@@ -2314,7 +2314,13 @@ static void wait_built_job(_Atomic int *state, _Atomic int *urgent_flag, void *s
     // Parse strictly: malformed values must not accidentally disable the safety ceiling.
     static int64_t max_ns = -1;
     if (max_ns < 0) {
+        // With waited-on Adreno 710 pipelines queued to a worker, cap a cold
+        // draw wait at 500 ms; the worker keeps compiling and later frames retry.
+        // Other GPUs retain the generic 10 second ceiling.
         uint64_t ms = 10000;
+#ifdef __ANDROID__
+        if (vk_backend_adreno_number(g_vk.props.deviceName) == 710) ms = 500;
+#endif
         uint64_t configured_ms = 0;
         if (getenv("LARECOMP_BUILD_WAIT_MAX_MS")) {
             if (env_u64("LARECOMP_BUILD_WAIT_MAX_MS", &configured_ms, true) &&
