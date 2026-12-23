@@ -1339,7 +1339,7 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
         if (getenv("LARECOMP_NO_ADPF")) { loaded = -2; return; }
         loaded = -1;
         void *lib = dlopen("libandroid.so", RTLD_NOW);
-        if (!lib) return;
+        if (!lib) { LOG("[android] performance hints unavailable: libandroid.so could not be loaded\n"); return; }
         get_manager = (APerformanceHintManager * (*)(void)) dlsym(lib, "APerformanceHint_getManager");
         create = (APerformanceHintSession * (*)(APerformanceHintManager *, const int32_t *, size_t, int64_t))
             dlsym(lib, "APerformanceHint_createSession");
@@ -1347,7 +1347,10 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
         retarget = (int (*)(APerformanceHintSession *, int64_t))dlsym(lib, "APerformanceHint_updateTargetWorkDuration");
         set_threads = (int (*)(APerformanceHintSession *, const int32_t *, size_t))dlsym(lib, "APerformanceHint_setThreads");
         close_session = (void (*)(APerformanceHintSession *))dlsym(lib, "APerformanceHint_closeSession");
-        if (!get_manager || !create || !report || !retarget) return;
+        if (!get_manager || !create || !report || !retarget) {
+            LOG("[android] performance hints unavailable: required ADPF symbols are missing\n");
+            return;
+        }
         wd_create = (AWorkDuration * (*)(void)) dlsym(lib, "AWorkDuration_create");
         wd_start = (void (*)(AWorkDuration *, int64_t))dlsym(lib, "AWorkDuration_setWorkPeriodStartTimestampNanos");
         wd_total = (void (*)(AWorkDuration *, int64_t))dlsym(lib, "AWorkDuration_setActualTotalDurationNanos");
@@ -1398,7 +1401,11 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
     if (!s_split && slot != 0) return;
 
     APerformanceHintManager *m = get_manager();
-    if (!m) return;
+    if (!m) {
+        static bool manager_missing_logged;
+        if (!manager_missing_logged) { manager_missing_logged = true; LOG("[android] performance hints unavailable: Android returned no ADPF manager\n"); }
+        return;
+    }
 
     // A session the system won't create isn't asked for again each frame: every try is a Binder call, and Android 12
     // closed the app for "Too many Binders sent to SYSTEM" after 3-4 minutes - 4625 createHintSession calls in its bug
@@ -1424,9 +1431,9 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
                     LOG("[android] performance hint single session (%d thread%s): on\n", ntids, ntids > 1 ? "s" : "");
                 } else {
                     s_errors++;
-                    s_last_error = errno;
+                    s_last_error = 0;  // createSession returns a pointer; errno is not a documented failure code.
                     create_retry_ns = plat_now_ns() + 10000000000ull;
-                    LOG("[android] performance hint session not created (error %d)%s\n", errno,
+                    LOG("[android] performance hint session not created (Android returned null; no API failure code)%s\n",
                         ++create_fails >= 3 ? ": not asked for again" : ": again in 10 s");
                 }
             }
@@ -1448,7 +1455,7 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
                     LOG("[android] performance hint session recreated with 2 threads: on\n");
                 } else {  // (the old one closed: the branch above asks again, with its waits)
                     s_errors++;
-                    s_last_error = errno;
+                    s_last_error = 0;  // createSession returns a pointer; errno is not a documented failure code.
                     create_retry_ns = plat_now_ns() + 10000000000ull;
                     ++create_fails;
                 }
@@ -1495,7 +1502,7 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
             session[slot] = create(m, &tid, 1, (int64_t)target_ns);
             LOG("[android] performance hint session (%s thread): %s\n", slot ? "render" : "presenting",
                 session[slot] ? "on" : "not available");
-            if (!session[slot]) { s_errors++; s_last_error = errno; return; }
+            if (!session[slot]) { s_errors++; s_last_error = 0; return; }
             target[slot] = target_ns;
             state[slot] = 1;
             s_session_threads = (session[0] ? 1 : 0) + (session[1] ? 1 : 0);
