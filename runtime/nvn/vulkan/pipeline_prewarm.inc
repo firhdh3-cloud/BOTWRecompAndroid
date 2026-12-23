@@ -442,9 +442,13 @@ static void pw_lane_build_job(void *arg) {
 static void prewarm_report(const char *where) {
     unsigned lane = atomic_load(&pw_lane_built), pool = atomic_load(&pw_pool_built);
     if (!pw_count && !lane && !pool) return;
-    LOG("[vk] pipeline prewarm (%s): %u recorded (%u of them from menus and loading screens), queued %u on the loading screens + %u on the lane; made %u by the workers in %.0f ms + %u on the lane in %.0f ms; %u memory stops; %u list saves\n",
+    // Report the exact memory gate alongside the stop count. Android's availMem
+    // can differ from /proc/meminfo MemAvailable, which is what gates prewarming.
+    uint32_t mem_available_mb = warm_mem_avail_mb();
+    uint32_t mem_floor_mb = warm_mem_floor_mb();
+    LOG("[vk] pipeline prewarm (%s): %u recorded (%u of them from menus and loading screens), queued %u on the loading screens + %u on the lane; made %u by the workers in %.0f ms + %u on the lane in %.0f ms; %u memory stops (MemAvailable %u MB / floor %u MB); %u list saves\n",
         where ? where : "?", pw_count, pw_learned_play, pw_queued_load, pw_queued_lane, pool, atomic_load(&pw_pool_ns) / 1e6, lane,
-        atomic_load(&pw_lane_ns) / 1e6, pw_mem_stops, pw_saves);
+        atomic_load(&pw_lane_ns) / 1e6, pw_mem_stops, mem_available_mb, mem_floor_mb, pw_saves);
 }
 
 static void prewarm_tick(void) {
