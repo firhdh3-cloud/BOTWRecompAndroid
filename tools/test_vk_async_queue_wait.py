@@ -13,7 +13,7 @@ checks = {
     "queue wait is measured with the benchmark-only counter":
         "BP_QUEUE_WAIT_NS" in perf and "render_queue_wait_ns" in trace,
     "queue wait has a distinct long-frame cause":
-        '"render_queue_wait"' in trace and "return best == 6 ? 8 : best;" in trace,
+        '"render_queue_wait"' in trace and "best == 6 ? 8 : best == 7 ? 10 : best" in trace,
     "measurement remains zero-cost of clock reads when benchmark is off":
         "return g_benchmark ? plat_now_ns() : 0;" in perf,
 }
