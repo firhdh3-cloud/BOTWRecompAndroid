@@ -1377,9 +1377,9 @@ static void adpf_work_locked(int slot, uint64_t work_ns, uint64_t target_ns, uin
     }
     if (margin_override_pct == -2)
         margin_override_pct = adpf_env_int("LARECOMP_ADPF_MARGIN", -1, -1, 100);
-    // High performance asks Android to ramp earlier (35% margin instead of 20%). An explicit
+    // High performance asks Android to ramp substantially earlier (45% margin instead of 20%). An explicit
     // diagnostic override always wins; no CPU affinity, busy loop, or direct CPU clock write.
-    int margin_pct = margin_override_pct >= 0 ? margin_override_pct : (g_settings.high_performance ? 35 : 20);
+    int margin_pct = margin_override_pct >= 0 ? margin_override_pct : (g_settings.high_performance ? 45 : 20);
     if (target_override_us > 0) target_ns = (uint64_t)target_override_us * 1000ull;
     else if (margin_pct > 0 && margin_pct < 100) target_ns = target_ns * (100 - margin_pct) / 100;
 
