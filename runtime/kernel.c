@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <errno.h>
 #include <stdlib.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -1406,7 +1407,7 @@ static void test_crash(void) {
     static _Atomic int n;
     pthread_once(&test_crash_once, test_crash_init);
     uint64_t at = test_crash_at;
-    if (!at || plat_now_ns() < at || __atomic_fetch_add(&n, 1, __ATOMIC_SEQ_CST) >= 2) return;
+    if (!at || plat_now_ns() < at || atomic_fetch_add_explicit(&n, 1, memory_order_seq_cst) >= 2) return;
     LOG("[kernel] LARECOMP_TEST_CRASH: a write to address 0 on t%llu\n", (unsigned long long)(t_cur ? t_cur->id : 0));
     *(volatile uint32_t *)(uintptr_t)0 = 0;
 }
@@ -1749,7 +1750,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
             pthread_once(&getinfo_env_once, getinfo_env_init);
             v = getinfo_total_mem;
             static _Atomic int nlog;
-            if (__atomic_fetch_add(&nlog, 1, __ATOMIC_RELAXED) < 8)
+            if (atomic_fetch_add_explicit(&nlog, 1, memory_order_relaxed) < 8)
                 LOG("[kernel] GetInfo total memory -> %#llx\n", (unsigned long long)v);
             break;
         }
@@ -1757,7 +1758,7 @@ static void svc_impl(Cpu *c, uint32_t imm, uint64_t pc) {
             pthread_once(&getinfo_env_once, getinfo_env_init);
             v = heap_size + getinfo_used_extra;
             static _Atomic int nlog;
-            if (__atomic_fetch_add(&nlog, 1, __ATOMIC_RELAXED) < 8)
+            if (atomic_fetch_add_explicit(&nlog, 1, memory_order_relaxed) < 8)
                 LOG("[kernel] GetInfo used memory -> %#llx (heap %#llx)\n", (unsigned long long)v, (unsigned long long)heap_size);
             break;
         }
