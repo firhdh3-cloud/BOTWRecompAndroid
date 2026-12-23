@@ -826,7 +826,7 @@ static void tab_display(void) {
             settings_save();
         }
         if (opt_button("Apply Adreno 710 ultra-performance preset",
-                       "Maximum GPU-load reduction for Snapdragon 6 Gen 1 / Adreno 710: 540p output, 75% scene scale (about 405p), SGSR1, 30 fps, all optional shadows/effects/grass off, GPU floor On and High performance On. This is visibly softer than 720p and trades image detail for more GPU headroom. It can draw substantially more power; a cooling fan may help sustain clocks, while Android thermal protection stays active. Switch-style core turns and frame generation are disabled. You can restore or edit every setting below.",
+                       "Maximum GPU-load reduction for Snapdragon 6 Gen 1 / Adreno 710: 540p output, 75 percent scene scale (about 405p), SGSR1, 30 fps, all optional shadows/effects/grass off, GPU floor On and High performance On. This is visibly softer than 720p and trades image detail for more GPU headroom. It can draw substantially more power; a cooling fan may help sustain clocks, while Android thermal protection stays active. Switch-style core turns and frame generation are disabled. You can restore or edit every setting below.",
                        "Apply")) {
             g_settings.fps_mode = 1;
             g_settings.thermal_cap = true;
