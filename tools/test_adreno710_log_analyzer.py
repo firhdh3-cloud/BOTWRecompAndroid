@@ -95,8 +95,8 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_reports_vulkan_memory_copy_and_lrz_policy_without_claiming_fps_cause(self):
         log = (
-            "[vk] no heap import: shader global memory through CPU copies\\n"
-            "[vk] Turnip LRZ off (automatic: Adreno710v1), TU_DEBUG=nolrz\\n"
+            "[vk] no heap import: shader global memory through CPU copies\n"
+            "[vk] Turnip LRZ off (automatic: Adreno710v1), TU_DEBUG=nolrz\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Vulkan guest-memory transport: CPU-copy path active", result)
