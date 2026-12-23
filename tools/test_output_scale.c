@@ -114,20 +114,21 @@ int main(void) {
     double after_stall = output_scale_dynamic_factor();
     assert(after_stall < cpu_bound && after_stall >= 0.5);
 
-    // 900-line floor (on by itself on SM6450): a GPU-bound Dynamic scene stops at 900 lines, and a smaller Output
-    // resolution, the player's choice, is kept.
+    // SM6450's Dynamic floor is now 720 scene lines: it preserves the 900-line output/HUD target while allowing
+    // a GPU-bound 3D scene to fall to 720. Explicit 900/720 output choices remain respected.
     OutScale floor = {0};
     g_settings.out_lines = 1080;
     for (int i = 1; i <= 600; i++)
         output_scale(2400, 1080, false, 30.0 + i * 0.05, 45.0, &floor);
-    assert(lround(floor.scene_sy * 900) == 900);
+    assert(lround(floor.scene_sy * 900) == 720);
+    assert(lround(floor.sy * 1080) == 1080);
     g_settings.out_lines = 900;
     output_scale(2400, 1080, false, 61.0, 45.0, &floor);
-    assert(lround(floor.scene_sy * 900) == 900 && lround(floor.sy * 1080) == 900);
+    assert(lround(floor.scene_sy * 900) == 720 && lround(floor.sy * 1080) == 900);
     g_settings.out_lines = 720;
     for (int i = 1; i <= 600; i++)
         output_scale(2400, 1080, false, 65.0 + i * 0.05, 45.0, &floor);
-    assert(lround(floor.scene_sy * 900) < 720);
+    assert(lround(floor.scene_sy * 900) == 720 && lround(floor.sy * 1080) == 720);
 
     puts("output scale and dynamic-resolution checks PASS");
     return 0;
