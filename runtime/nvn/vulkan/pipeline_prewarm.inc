@@ -541,8 +541,19 @@ static void prewarm_tick(void) {
         if (live + PW_HEADROOM >= (size_t)keep || pipe_cache.count + PW_HEADROOM >= (size_t)keep) return;
     }
     if (lane_phase ? warm_lane_busy() : !prewarm_workers_idle()) return;
-    if (warm_mem_avail_mb() < warm_mem_floor_mb()) {  // (the phone is short of memory: nothing more made ahead for now)
+    uint32_t mem_avail_mb = warm_mem_avail_mb();
+    uint32_t mem_floor_mb = warm_mem_floor_mb();
+    if (mem_avail_mb < mem_floor_mb) {  // (the phone is short of memory: nothing more made ahead for now)
         pw_mem_stops++;
+        // The runtime log previously exposed only the cumulative stop count. Report the actual
+        // MemAvailable/floor pair periodically so device captures can distinguish memory pressure
+        // from an idle worker, pipeline-cache cap, or a missing loading-screen phase.
+        static uint64_t pw_mem_stop_report_ns;
+        if (!pw_mem_stop_report_ns || now - pw_mem_stop_report_ns >= 30000000000ull) {
+            pw_mem_stop_report_ns = now;
+            LOG("[vk] pipeline prewarm paused: MemAvailable %u MB below %u MB floor (%u stops)\\n",
+                mem_avail_mb, mem_floor_mb, pw_mem_stops);
+        }
         return;
     }
 
