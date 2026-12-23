@@ -33,6 +33,8 @@ jobs:
         run: python3 tools/test_cbwin_adreno_policy.py
       - name: Test texture hash benchmark instrumentation
         run: python3 tools/test_texture_hash_instrumentation.py
+      - name: Test shader build stage benchmark instrumentation
+        run: python3 tools/test_shader_build_timing.py
       - name: Test Adreno 710 shadow cadence policy
         run: python3 tools/test_adreno710_shadow_cadence.py
       - name: Test Adreno 710 runtime log analyzer
