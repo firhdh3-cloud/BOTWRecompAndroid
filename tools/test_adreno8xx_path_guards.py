@@ -37,6 +37,8 @@ checks = {
         "vk_driver_is_turnip() && vk_turnip_path_on(ir_set)" in exec_c,
     "Turnip LRZ automatic policy checks 8xx model":
         "if (lrz < 0) lrz = !model[0] || vk_adreno_8xx(model);" in device,
+    "Adreno 840+ shader workaround is restricted to 840-899 and respects user override":
+        "if (n >= 840 && n < 900 && !getenv(\"IR3_SHADER_DEBUG\"))" in device,
 }
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
