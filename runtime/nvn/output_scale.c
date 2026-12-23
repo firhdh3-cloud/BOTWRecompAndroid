@@ -59,7 +59,12 @@ static bool floor900_on(void) {
 // That device's default Output resolution is 900 lines (else 720 leaves the scene under 900). Runs when the library
 // loads, before settings_load keeps the defaults and reads the file: the player's saved choice still wins.
 __attribute__((constructor)) void output_scale_device_defaults(void) {
-    if (floor900_detect()) g_settings.out_lines = 900;
+    if (floor900_detect()) {
+        g_settings.out_lines = 900;
+        // Enable the bounded GPU-bound-only clock policy on SM6450 by default.
+        // settings_load() runs later, so an explicit saved user choice still wins.
+        g_settings.gpu_floor = 2;  // Auto
+    }
 }
 
 // min_share: the lowest factor allowed, 0.5 .. 1
