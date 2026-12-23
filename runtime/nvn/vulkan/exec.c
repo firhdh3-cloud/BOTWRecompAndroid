@@ -1904,7 +1904,10 @@ static bool urgent_shaders_on(void) {
     if (v < 0) {
         const char *e = getenv("LARECOMP_URGENT_SHADERS");
 #ifdef __ANDROID__
-        v = e ? atoi(e) != 0 : 1;
+        // On Adreno 710, compile waited-on pipelines on the shader worker instead
+        // of entering Turnip's pipeline compiler on the frame-critical render thread.
+        // wait_built_job applies the Adreno-specific ceiling while the worker continues.
+        v = e ? atoi(e) != 0 : vk_backend_adreno_number(g_vk.props.deviceName) != 710;
 #else
         v = e ? atoi(e) != 0 : 0;
 #endif
