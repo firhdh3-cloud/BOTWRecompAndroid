@@ -59,7 +59,7 @@ int main(void) {
     char path[256]; snprintf(path, sizeof path, "%s/frames.csv", dir);
     FILE *csv = fopen(path, "r"); assert(csv);
     char header[2048], row[2048];
-    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns,cbwin_hits,cbwin_patch_bytes,cbwin_snapshot_bytes\n"));
+    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns,cbwin_hits,cbwin_patch_bytes,cbwin_snapshot_bytes,present_enqueued_ns,render_present_start_ns,"));
     const char *stages[] = {",,,,,,,,,,\n", ",205,210,215,220,225,230,235,240,245,250\n", ",,,,,,,,,,\n", ",,425,0,0,0,0,0,0,0,490\n"};
     for (int i = 0; i < 4; i++) assert(fgets(row, sizeof row, csv) && strstr(row, stages[i]) && columns(row) == columns(header));
     assert(!fgets(row, sizeof row, csv));
@@ -88,7 +88,7 @@ int main(void) {
     char off[] = "/tmp/bench-trace-XXXXXX"; assert(mkdtemp(off));
     bench_trace_finish(off, "off", 0, &s);
     snprintf(path, sizeof path, "%s/frames.csv", off); csv = fopen(path, "r"); assert(csv);
-    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns,cbwin_hits,cbwin_patch_bytes,cbwin_snapshot_bytes\\n"));
+    assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted,render_queue_wait_ns,cbwin_hits,cbwin_patch_bytes,cbwin_snapshot_bytes\n"));
     assert(fgets(row, sizeof row, csv) && columns(row) == columns(header));
     fclose(csv); unlink(path); rmdir(off);
     // Synchronous rendering can deliver feedback before the game records its frame.
