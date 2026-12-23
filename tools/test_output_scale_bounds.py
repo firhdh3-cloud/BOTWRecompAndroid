@@ -14,6 +14,7 @@ checks = {
     "invalid timestamps are ignored": "if (!isfinite(now) || now < 0) return;" in source,
     "non-monotonic timestamps reset the sample window": "if (g_dyn_have_time && now <= g_last_t)" in source,
     "dynamic downscale requires GPU evidence": "g_dyn_gpu_n * 4 >= g_dyn_n * 3" in source and "bool slow = avg_gpu >= 0 &&" in source,
+    "GPU timing outliers are excluded relative to frame and target budgets": "double gpu_sample_limit = fmax(dt * 2.0, want * 2.0);" in source and "gpu_ms <= gpu_sample_limit" in source,
 }
 for name, ok in checks.items():
     if not ok:
