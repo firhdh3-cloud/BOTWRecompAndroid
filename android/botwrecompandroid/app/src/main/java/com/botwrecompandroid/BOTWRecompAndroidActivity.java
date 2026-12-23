@@ -60,6 +60,10 @@ import java.util.zip.ZipInputStream;
 
 public class BOTWRecompAndroidActivity extends SDLActivity {
     private static final String TAG = "BOTWRecompAndroid";
+    private static final Object GEN_LOCK = new Object();
+    private static volatile boolean genReady;
+    private static volatile String genError;
+    private static Thread genThread;
     private static String bootState;
     private static native void nativeMemoryPressure(int level, long available, long total, long threshold, boolean low, int pss);
 
@@ -253,8 +257,8 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             setenv("LARECOMP_LAST_EXIT", lastExit());
             setenv("LARECOMP_BOOT_STATE", bootState());
             File gen = new File(getFilesDir(), "gen");
-            unpackGen(gen);
             setenv("LARECOMP_GEN_DIR", gen.getAbsolutePath());
+            startGenUnpack(gen);
             if (getIntent() != null && SYSTEM_DRIVER.equals(getIntent().getAction())) dropCustomDriver();
             File driver = customDriver();
             setenv("LARECOMP_VK_DRIVER", driver != null ? driver.getAbsolutePath() : "");
@@ -390,6 +394,50 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             nativeDeviceStats(temp, pct, watts, thermal, Float.isNaN(headroom) ? -1 : headroom, plugged);
         } catch (Throwable t) {  // (also before libmain is loaded: UnsatisfiedLinkError)
             Log.w(TAG, "device stats: " + t);
+        }
+    }
+
+    // The bundled compiler/generator can be hundreds of MB. Unpack it off the Activity's startup path:
+    // a current prebuilt botwgame.so does not need these tools, while a rebuild waits through ensureGenReady().
+    private void startGenUnpack(File dir) {
+        synchronized (GEN_LOCK) {
+            if (genThread != null && genThread.isAlive()) return;
+            genReady = false;
+            genError = null;
+            genThread = new Thread(() -> {
+                long t0 = System.nanoTime();
+                try {
+                    unpackGen(dir);
+                    genReady = true;
+                } catch (IOException e) {
+                    genError = e.toString();
+                    Log.e(TAG, "game builder unpack", e);
+                } finally {
+                    Log.i(TAG, "game builder assets " + (genReady ? "ready" : "unavailable") +
+                            " in " + ((System.nanoTime() - t0) / 1_000_000L) + " ms");
+                    synchronized (GEN_LOCK) {
+                        genThread = null;
+                        GEN_LOCK.notifyAll();
+                    }
+                }
+            }, "game-builder-unpack");
+            genThread.start();
+        }
+    }
+
+    // Called from the import/build worker through JNI, never from the UI thread.
+    public static boolean ensureGenReady() {
+        synchronized (GEN_LOCK) {
+            while (genThread != null && genThread.isAlive()) {
+                try {
+                    GEN_LOCK.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            if (!genReady) Log.e(TAG, "game builder tools unavailable: " + genError);
+            return genReady;
         }
     }
 
