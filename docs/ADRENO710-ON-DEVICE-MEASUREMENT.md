@@ -30,6 +30,7 @@ experimental overrides:
 - Sync lag: disabled.
 - GPU clock floor: Auto on Turnip; it may boost only after repeated missed frames with GPU time at least 70% of the frame budget. It does not activate on non-Turnip drivers.
 - Frame generation: disabled for baseline measurements.
+- High performance mode: Off for the baseline; test it separately as described below.
 - Keep the same graphics options and driver for every run.
 
 The 1080-line output and 85% floor are intended to keep the internal scene
@@ -54,6 +55,24 @@ is a configured target, not a measured guarantee.
    60-second sample.
 8. Repeat only one changed setting at a time. Restore the baseline before
    testing another variable.
+
+### High-performance and cooling A/B check
+
+The new **Video > High performance mode** is opt-in. It requests an earlier
+Android ADPF performance target and, on Turnip/Adreno, the highest supported
+GPU clock floor while Android reports the device as thermally cool. It can
+increase power draw and temperature. The runtime releases its forced GPU
+floor when thermal pressure is detected; Android's own thermal governor and
+device limits remain in control. A cooling fan may help the phone sustain
+higher clocks, but cannot guarantee a higher frame rate.
+
+After the baseline, repeat the same three 60-second samples with only High
+performance mode enabled. If an external cooler is used, keep its placement
+and operating setting unchanged across all three runs and record that it was
+used. Compare average FPS, 1% low, frame-time spikes, temperature/headroom,
+and battery/power observations when available. If the device becomes hotter
+and frame times worsen, turn the mode off. Do not disable Android thermal
+protection or use CPU/GPU overclocking or voltage modifications.
 
 ### CPU core-turn A/B check
 
