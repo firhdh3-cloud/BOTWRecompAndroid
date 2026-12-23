@@ -20,10 +20,10 @@ int main(void) {
     CHECK(memcmp(out, "AAAAA", 5) == 0);
 
     // Offset greater than match length is also safe for memcpy.
-    const uint8_t separated[] = {0x40, 'w', 'x', 'y', 'z', 0x08, 0x00};
+    const uint8_t separated[] = {0x50, 'w', 'x', 'y', 'z', 'v', 0x05, 0x00};
     memset(out, 0, sizeof out);
-    CHECK(nso_lz4_decompress(separated, sizeof separated, out, sizeof out) == 8);
-    CHECK(memcmp(out, "wxyzwxyz", 8) == 0);
+    CHECK(nso_lz4_decompress(separated, sizeof separated, out, sizeof out) == 9);
+    CHECK(memcmp(out, "wxyzvwxyz", 9) == 0);
 
     puts("NSO LZ4 fast-path: non-overlap and overlap cases passed");
     return 0;
