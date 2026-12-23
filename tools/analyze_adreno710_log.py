@@ -27,6 +27,10 @@ POWER_RE = re.compile(
 )
 DYNRES_RE = re.compile(rf"\[dynres\] {FLOAT} -> {FLOAT} \(frame {FLOAT} ms, gpu {FLOAT} ms\)")
 GPU_PROFILE_RE = re.compile(r"\x5Bgpu-profile\x5D (.+)")
+GCOPY_TRACE_RE = re.compile(
+    rf"\\[gcopy-trace\\] window {FLOAT}s calls (\\d+) load (\\d+) store (\\d+) "
+    rf"bytes {FLOAT} MiB cpu {FLOAT} ms max {FLOAT} ms avg {FLOAT} ms"
+)
 VK_HEAP_COPY_RE = re.compile(r"\x5Bvk\x5D no heap import: (.+)")
 VK_LRZ_OFF_RE = re.compile(r"\x5Bvk\x5D Turnip LRZ off \x28([^\x29]*)\x29(?:, (.*))?")
 GPU_RE = re.compile(
