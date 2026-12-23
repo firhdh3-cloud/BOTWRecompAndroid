@@ -104,9 +104,13 @@ checks = {
         and 'getenv("LARECOMP_JOBQ_WAIT")' in jobq,
     "Android game workers use a shorter bounded initial spin with an A/B override":
         "long selected = 750;" in jobq
-        and "if (d < rt_jobq_spin_ns()) continue;" in jobq
+        and "uint64_t spin_ns = framepace_thermal_hot() ? 0 : rt_jobq_spin_ns();" in jobq
+        and "if (d < spin_ns) continue;" in jobq
         and 'getenv("LARECOMP_JOBQ_SPIN_US")' in jobq
         and "parsed < 0 || parsed > 5000" in jobq,
+    "Android worker busy-spin is skipped during thermal pressure":
+        '#include "../framepace.h"' in jobq
+        and "framepace_thermal_hot() ? 0 : rt_jobq_spin_ns()" in jobq,
 }
 
 failed = [name for name, ok in checks.items() if not ok]
