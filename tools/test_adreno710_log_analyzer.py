@@ -101,7 +101,7 @@ class AnalyzerTests(unittest.TestCase):
         result = ANALYZER.analyze(log)
         self.assertIn("Vulkan guest-memory transport: CPU-copy path active", result)
         self.assertIn("does not prove it is the FPS bottleneck", result)
-        self.assertIn("Turnip LRZ: disabled (automatic: Adreno710v1), TU_DEBUG=nolrz", result)
+        self.assertIn("Turnip LRZ: disabled (automatic: Adreno710v1, TU_DEBUG=nolrz)", result)
         self.assertIn("controlled device A/B test", result)
 
     def test_parses_power_and_gpu_floor(self):
