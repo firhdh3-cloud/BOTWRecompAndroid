@@ -115,7 +115,9 @@ for token in (
 # inside the render thread; cap the first-use wait and use helper builds.
 assert "build_wait_max_ns" in vk and "inline_builds_ok" in vk
 assert "vk_adreno_7xx(g_vk.props.deviceName) ? 500 : 10000" in vk
-assert "(!adreno_7xx &&" in vk
+warm_policy = (root / "runtime/nvn/vulkan/warm_cache_fastpath.h").read_text(encoding="utf-8")
+assert "vk_inline_builds_on_render_thread" in vk
+assert "return !has_wait_ceiling || (!adreno_7xx && (!arm_vendor || panvk));" in warm_policy
 assert "stuck_shader(pr->code[1])" in (root / "runtime/nvn/vulkan/pipeline_prewarm.inc").read_text(encoding="utf-8")
 
 # Arabic launcher strings must exist for the 0.9.0 UI features.
