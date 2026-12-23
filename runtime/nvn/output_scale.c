@@ -74,7 +74,17 @@ static void dyn_update(double now, double gpu_ms) {
 #endif
     g_dyn_dt_sum += dt;
     g_dyn_n++;
-    if (isfinite(gpu_ms) && gpu_ms >= 0 && gpu_ms <= 250) { g_dyn_gpu_sum += gpu_ms; g_dyn_gpu_n++; }
+    // A timestamp can include stale GPU work left over from loading or a driver queue backlog.
+    // If it is far beyond both this frame's elapsed time and the target budget, it is not a
+    // representative steady-state sample: counting one 178 ms startup spike in a 30-frame
+    // window can needlessly soften the image, then trigger a resolution-reallocation hitch.
+    // Exclude the outlier from GPU coverage as well as the average; insufficient coverage
+    // already takes the conservative path and will not downscale on CPU-only evidence.
+    double gpu_sample_limit = fmax(dt * 2.0, want * 2.0);
+    if (isfinite(gpu_ms) && gpu_ms >= 0 && gpu_ms <= 250 && gpu_ms <= gpu_sample_limit) {
+        g_dyn_gpu_sum += gpu_ms;
+        g_dyn_gpu_n++;
+    }
     if (g_dyn_n < 30) return;  // decide every ~half second
     double avg_dt = g_dyn_dt_sum / g_dyn_n;
     // A few successful timestamp reads are not representative of the whole decision window.
