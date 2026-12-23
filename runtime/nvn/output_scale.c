@@ -62,9 +62,11 @@ static bool floor900_on(void) {
 __attribute__((constructor)) void output_scale_device_defaults(void) {
     if (floor900_detect()) {
         g_settings.out_lines = 720;
+#ifdef __ANDROID__
         // Enable the bounded GPU-bound-only clock policy on SM6450 by default.
         // settings_load() runs later, so an explicit saved user choice still wins.
         g_settings.gpu_floor = 2;  // Auto
+#endif
     }
 }
 
