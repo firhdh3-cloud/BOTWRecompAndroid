@@ -63,7 +63,8 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []\n    dynres, gpu_profiles = [], []
+    pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []
+    dynres, gpu_profiles = [], []
     jobq_spin, jobq_stats = [], []
     for line in text.splitlines():
         m = JOBQ_SPIN_RE.search(line)
