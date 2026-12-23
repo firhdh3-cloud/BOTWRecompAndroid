@@ -49,7 +49,7 @@ int main(void) {
     assert(trace[3].actual == 1100000000 && !frame_stages[3].enqueued && frame_stages[3].stages.returned == 490);
     // A reused ring slot must not keep the stages of an earlier presentation.
     bench_present_queue(270, 900); assert(!queued_stages[14].render);
-    char dir[] = "/data/local/tmp/bench-trace-XXXXXX"; assert(mkdtemp(dir));
+    char dir[] = "/tmp/bench-trace-XXXXXX"; assert(mkdtemp(dir));
     BenchStats s; bench_trace_finish(dir, "test", 0, &s);
     assert(s.long_frames == 3 && s.causes[6] == 1 && s.causes[7] == 2);
     assert(s.totals[BP_BUILDS] == 2 && s.totals[BP_FILE_BYTES] == 0);
@@ -70,7 +70,7 @@ int main(void) {
     bench_present_actual(11, 1200000000); assert(!trace[0].actual);
     // Without the option: no stage storage and the original columns.
     assert(!bench_present_stages_on() && !frame_stages);
-    char off[] = "/data/local/tmp/bench-trace-XXXXXX"; assert(mkdtemp(off));
+    char off[] = "/tmp/bench-trace-XXXXXX"; assert(mkdtemp(off));
     bench_trace_finish(off, "off", 0, &s);
     snprintf(path, sizeof path, "%s/frames.csv", off); csv = fopen(path, "r"); assert(csv);
     assert(fgets(header, sizeof header, csv) && strstr(header, ",pipelines_evicted\n"));
@@ -95,7 +95,7 @@ int main(void) {
             bench_present_queue(30 + i, 800 + i);
             bench_present_actual(30 + i, 2000000000ull + i * 10000000ull);
         }
-        char tmp[] = "/data/local/tmp/bench-rate-XXXXXX"; assert(mkdtemp(tmp));
+        char tmp[] = "/tmp/bench-rate-XXXXXX"; assert(mkdtemp(tmp));
         bench_trace_finish(tmp, "rate", 0, &s);
         assert(fabs(s.budget_ms - 1000.0 / fps) < 1e-9);
         assert(s.long_frames == (fps == 120 ? 2 : 0));
