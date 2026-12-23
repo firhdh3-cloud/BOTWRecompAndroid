@@ -825,6 +825,30 @@ static void tab_display(void) {
             g_settings.upscaler = UPSCALE_SGSR1;
             settings_save();
         }
+        if (opt_button("Apply Adreno 710 ultra-performance preset",
+                       "Maximum GPU-load reduction for Snapdragon 6 Gen 1 / Adreno 710: 540p output, 75% scene scale (about 405p), SGSR1, 30 fps, all optional shadows/effects/grass off, GPU floor On and High performance On. This is visibly softer than 720p and trades image detail for more GPU headroom. It can draw substantially more power; a cooling fan may help sustain clocks, while Android thermal protection stays active. Switch-style core turns and frame generation are disabled. You can restore or edit every setting below.",
+                       "Apply")) {
+            g_settings.fps_mode = 1;
+            g_settings.thermal_cap = true;
+            g_settings.high_performance = true;
+            g_settings.gpu_floor = 1;
+            g_settings.core_turns = false;
+            g_settings.lsfg = false;
+            g_settings.shadows = false;
+            g_settings.bloom = false;
+            g_settings.depth_of_field = false;
+            g_settings.ambient_occlusion = false;
+            g_settings.local_lights = false;
+            g_settings.light_shafts = false;
+            g_settings.grass = false;
+            g_settings.antialias = AA_OFF;
+            g_settings.res_mode = RES_Q75;
+            g_settings.dyn_min = 75;
+            g_settings.out_lines = 540;
+            g_settings.out_display = true;
+            g_settings.upscaler = UPSCALE_SGSR1;
+            settings_save();
+        }
         if (sixty)
             opt_toggle("Cutscenes at 60 fps (experimental)", &g_settings.event_fps_unlock, false,
                        "In-game cutscenes and talks run at the chosen frame rate instead of 30. Some of them count frames "
