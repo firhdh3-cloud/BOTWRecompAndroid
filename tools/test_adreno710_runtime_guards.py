@@ -15,6 +15,8 @@ textures = source("runtime/nvn/vulkan/textures.c")
 gpu_floor = source("runtime/nvn/vulkan/gpu_floor.c")
 jobq = source("runtime/hle/jobq.c")
 platform = source("runtime/platform/android.c")
+overlay = source("runtime/ui/perf_overlay.mm")
+menu = source("runtime/ui/menu.mm")
 
 checks = {
     # Vulkan translation and game/render-thread handoff.
@@ -97,6 +99,16 @@ checks = {
     # Android thermal and memory pressure are reported rather than guessed from GPU frame time.
     "Android reports memory pressure and process PSS":
         '"[android] memory pressure level %d:' in platform,
+    "ADPF create failures do not misreport errno as an Android API code":
+        "errno is not a documented failure code" in platform
+        and "Android returned null; no API failure code" in platform,
+    "performance overlay shows whether ADPF actually has a session":
+        "plat_adpf_stats(&adpf);" in overlay
+        and '"ADPF %s (%dT)"' in overlay
+        and '"no session"' in overlay,
+    "higher-power mode explains fan use and retains Android thermal protection":
+        "cooling fan may help sustain higher clocks" in menu
+        and "Android thermal protection and device limits remain in control" in menu,
     "Android device stats keep unknown thermal values explicit":
         "batt_temp_c = -1, .batt_pct = -1, .thermal = -1, .headroom = -1" in platform,
     "game job-queue wait mode remains configurable and bounded":
