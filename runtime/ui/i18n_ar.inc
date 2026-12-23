@@ -735,3 +735,7 @@
 {"App language", "لغة التطبيق"},
 {"Menu language", "لغة القوائم"},
 {"Arabic", "العربية"},
+
+{"Apply Adreno 710 maximum-performance preset", "تطبيق إعداد الأداء الأقصى لـ Adreno 710"},
+{"Applies a strong 30 fps profile for Snapdragon 6 Gen 1 / Adreno 710: 720p output, dynamic 3D resolution from 75%, SGSR1, display scaling, optional effects/shadows/grass off, GPU floor On and High performance On. It trades image detail for GPU headroom and may use substantially more power. A cooling fan may help sustain clocks; Android thermal protection remains active. Switch-style core turns and frame generation are disabled. Core scheduling changes take effect after restarting the game. You can change every setting again below.", "يطبق ملف أداء قوي بمعدل 30 إطارًا حقيقيًا في الثانية لمعالج Snapdragon 6 Gen 1 ورسوميات Adreno 710: إخراج 720p ودقة ثلاثية الأبعاد ديناميكية تبدأ من 75%، مع SGSR1 والتحجيم عبر الشاشة وإيقاف المؤثرات والظلال والعشب، وتفعيل الحد الأعلى لتردد GPU ووضع الأداء العالي. يقلل هذا من تفاصيل الصورة لزيادة هامش أداء GPU وقد يستهلك طاقة أعلى بكثير. قد تساعد مروحة التبريد على استمرار الترددات المرتفعة، مع بقاء حماية Android الحرارية فعالة. يتم إيقاف جدولة Switch-style core turns وتوليد الإطارات. يتطلب تغيير جدولة CPU إعادة تشغيل اللعبة. يمكنك تعديل كل إعداد لاحقًا من الخيارات أدناه."},
+{"Apply", "تطبيق"}
