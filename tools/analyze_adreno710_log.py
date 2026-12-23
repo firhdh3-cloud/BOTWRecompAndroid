@@ -27,8 +27,8 @@ POWER_RE = re.compile(
 )
 DYNRES_RE = re.compile(rf"\[dynres\] {FLOAT} -> {FLOAT} \(frame {FLOAT} ms, gpu {FLOAT} ms\)")
 GPU_PROFILE_RE = re.compile(r"\\[gpu-profile\\] (.+)")
-VK_HEAP_COPY_RE = re.compile(r"\\[vk\\] no heap import: (.+)")
-VK_LRZ_OFF_RE = re.compile(r"\\[vk\\] Turnip LRZ off \\(([^)]*)\\)(?:, (.*))?")
+VK_HEAP_COPY_RE = re.compile(r"\[vk\] no heap import: (.+)")
+VK_LRZ_OFF_RE = re.compile(r"\[vk\] Turnip LRZ off \(([^)]*)\)(?:, (.*))?")
 GPU_RE = re.compile(
     r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
     r"(\d+) frames missed in all, (\d+) beats"
@@ -66,7 +66,8 @@ def fmt(value, suffix=""):
 
 def analyze(text: str) -> str:
     pace, pace_trace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], [], []
-    dynres, gpu_profiles = [], []\n    vk_heap_copy, vk_lrz_off = [], []
+    dynres, gpu_profiles = [], []
+    vk_heap_copy, vk_lrz_off = [], []
     jobq_spin, jobq_stats = [], []
     for line in text.splitlines():
         m = JOBQ_SPIN_RE.search(line)
