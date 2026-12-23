@@ -248,12 +248,17 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
 
     @Override
     protected void onCreate(Bundle state) {
+        long setupT0 = System.nanoTime();
         try {
             File res = new File(getFilesDir(), "res");
+            long phaseT0 = System.nanoTime();
             copyAssets("res", res);
+            Log.i(TAG, "[startup] app resources copied in " + ((System.nanoTime() - phaseT0) / 1_000_000L) + " ms");
             File games = new File(getExternalFilesDir(null), "extracted");
+            phaseT0 = System.nanoTime();
             copyIfChanged(new File(games, "botwgame.so"), new File(res, "botwgame.so"));
             copyIfChanged(new File(games, "botwgame.so.id"), new File(res, "botwgame.so.id"));
+            Log.i(TAG, "[startup] game library sync checked in " + ((System.nanoTime() - phaseT0) / 1_000_000L) + " ms");
             setenv("LARECOMP_NATIVE_LIB_DIR", getApplicationInfo().nativeLibraryDir);
             setenv("LARECOMP_APP", appLine());
             setenv("LARECOMP_LAST_EXIT", lastExit());
@@ -294,6 +299,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             Log.e(TAG, "setup: " + e);
         }
         self = this;
+        Log.i(TAG, "[startup] Java setup before SDL completed in " + ((System.nanoTime() - setupT0) / 1_000_000L) + " ms");
         setShowWhenLocked(true);
         setTurnScreenOn(true);
         super.onCreate(state);
