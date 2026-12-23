@@ -88,7 +88,7 @@ typedef struct {
     uint32_t flat_mask;           // fragment inputs using constant (flat) interpolation
     uint32_t noperspective_mask;  // fragment inputs using pass (linear) interpolation
     uint32_t omap_target, omap_depth;
-    int tex_slot[8192];           // texture index -> Metal slot + 1
+    uint8_t tex_slot[8192];       // texture index -> slot + 1 (1..31; zero means unused)
     bool tex_weak[64];            // slot type only guessed (from a size query): the next sample decides
     bool fail;
     bool branchy;  // program uses the pc state machine
