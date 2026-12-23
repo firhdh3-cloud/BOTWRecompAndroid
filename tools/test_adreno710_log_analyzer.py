@@ -79,6 +79,20 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("bc-cpu: 4 levels, 8.00 MiB source, 16.00 MiB staging, 6.50 ms CPU decode", result)
         self.assertIn("native: 2 levels", result)
 
+    def test_parses_dynamic_resolution_and_gpu_effect_profile(self):
+        log = (
+            "[dynres] 1.00 -> 0.90 (frame 72.0 ms, gpu 31.0 ms)\\n"
+            "[dynres] 0.90 -> 0.85 (frame 68.0 ms, gpu 29.0 ms)\\n"
+            "[gpu-profile] sustained GPU pressure: optional effects temporarily skipped (GPU 29.0 ms / 33.3 ms budget)\\n"
+            "[gpu-profile] GPU headroom recovered: optional effects restored (GPU 18.0 ms / 33.3 ms budget)\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Dynamic-resolution changes: 2; latest scale 0.85, range 0.85-1.00", result)
+        self.assertIn("average frame/GPU at change 70.00/30.00 ms", result)
+        self.assertIn("GPU optional-effects profile events: 2", result)
+        self.assertIn("optional effects temporarily skipped", result)
+        self.assertIn("optional effects restored", result)
+
     def test_parses_power_and_gpu_floor(self):
         log = (
             "[power] 2.10 W battery 41.0 C soc 57.0 C cpu 82% mhz 1800/2200 "
