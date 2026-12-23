@@ -47,6 +47,8 @@ CMD_TOTAL_RE = re.compile(
     rf"\({FLOAT} KB of it copied data, header (\d+) bytes\)"
 )
 JOBQ_SPIN_RE = re.compile(r"\[jobq\] initial worker spin: (\d+) us")
+CORE_TURNS_RE = re.compile(r"\[kernel\] threads take turns on cores \(mask\) (0x[0-9a-fA-F]+) \(LARECOMP_CORE_LOCKS\)")
+CORE_TURN_PRIO_RE = re.compile(r"\[kernel\] core turns by priority:")
 JOBQ_STAT_RE = re.compile(
     r"\[jobq\] last (\d+(?:\.\d+)?) s \(([^)]*)\): "
     r"(\d+) waits for core 0's item, (\d+) empty passes, "
@@ -74,7 +76,13 @@ def analyze(text: str) -> str:
     vk_heap_copy, vk_lrz_off = [], []
     gcopy_trace = []
     jobq_spin, jobq_stats = [], []
+    core_turn_masks, core_turn_priority = [], False
     for line in text.splitlines():
+        m = CORE_TURNS_RE.search(line)
+        if m:
+            core_turn_masks.append(int(m.group(1), 16))
+        if CORE_TURN_PRIO_RE.search(line):
+            core_turn_priority = True
         m = JOBQ_SPIN_RE.search(line)
         if m:
             jobq_spin.append(int(m.group(1)))
@@ -186,6 +194,16 @@ def analyze(text: str) -> str:
     else:
         out.append("Frame pacing trace: none ([pace-trace] lines absent).")
 
+    if core_turn_masks:
+        masks = ", ".join(f"0x{mask:x}" for mask in core_turn_masks)
+        out.append(f"CPU core-turn scheduling: enabled in {len(core_turn_masks)} startup record(s), mask(s) {masks}.")
+        if any(mask & 0x6 for mask in core_turn_masks):
+            out.append("  signal: core turns also serialize guest threads on cores 1-2; compare the same scene with Settings > Switch-style core turns off. This is a scheduling candidate, not proof of the frame-time cause.")
+        if core_turn_priority:
+            out.append("  priority handoff is enabled for core turns.")
+    else:
+        out.append("CPU core-turn scheduling: no non-default mask record found (core 0-only is the normal default).")
+
     if jobq_spin or jobq_stats:
         if jobq_spin:
             out.append("Worker queue initial spin windows: " +
@@ -285,7 +303,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or dynres or gpu_profiles or vk_heap_copy or vk_lrz_off or gcopy_trace):
+    if not (pace or pace_trace or texture or power or gpu or hitches or cmdhist or jobq_spin or jobq_stats or core_turn_masks or dynres or gpu_profiles or vk_heap_copy or vk_lrz_off or gcopy_trace):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
