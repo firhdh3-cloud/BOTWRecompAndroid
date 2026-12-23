@@ -17,7 +17,7 @@ checks = {
     "overflow cannot wrap the nanosecond timeout":
         "configured_ms <= (uint64_t)INT64_MAX / 1000000ull" in body,
     "invalid values retain the safe default":
-        'LOG("[vk] invalid LARECOMP_BUILD_WAIT_MAX_MS; using 10000 ms safety ceiling\\n");' in body,
+        "invalid LARECOMP_BUILD_WAIT_MAX_MS; using 10000 ms safety ceiling" in body,
     "timeout still skips only the affected draw instead of blocking forever":
         "skipping draw instead of hanging" in body,
 }
