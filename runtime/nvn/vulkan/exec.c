@@ -2158,6 +2158,14 @@ static void start_workers(void) {
 #ifdef __ANDROID__
     n = cores / 2;
     if (n > 4) n = 4;  // leave CPU capacity for the game and Vulkan translation
+    // Snapdragon 6 Gen 1 / Adreno 710 has limited CPU headroom while the
+    // guest, Maxwell translator and Vulkan render thread are active. Serialize
+    // background pipeline creation by default to avoid compiler bursts
+    // competing with frame-critical work. Keep the explicit override for A/B.
+    extern bool vk_adreno_7xx(const char *name);
+    int adreno_model = vk_backend_adreno_number(g_vk.props.deviceName);
+    if (adreno_model == 710 && n > 1) n = 1;
+    else if ((vk_low_ram() || vk_adreno_7xx(g_vk.props.deviceName)) && n > 2) n = 2;
 #endif
     n = env_int_cached(&shader_workers_env, "LARECOMP_SHADER_WORKERS", n);
     if (n < 1) n = 1;
