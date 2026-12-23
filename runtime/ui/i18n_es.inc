@@ -257,7 +257,6 @@
  "Importar una carpeta de mod"},
 {"Import a mod archive or PCHTXT file",
  "Importar un archivo de mod o un archivo PCHTXT"},
- "Importar un mod comprimido en formato ZIP"},
 {"ZIP, 7z, RAR, TAR or TAR.GZ mods: choose an archive containing a Switch romfs/ or exefs/ folder. The app safely extracts it and imports the compatible game files.",
  "Elige un archivo ZIP que contenga una carpeta romfs/ o exefs/ de Switch."},
 {"Import cancelled.",
