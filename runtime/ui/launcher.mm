@@ -53,6 +53,23 @@ extern "C" {
 #include "gamelib.h"
 #include "romfs_build.h"
 #include "settings.h"
+// Keep launcher UI at its normal physical size when Android's display compositor upscales
+// a reduced-resolution swapchain (Video > Scaling to the screen: Display).
+#ifdef __ANDROID__
+static float launcher_ui_scale(float drawable_h) {
+    float scale = drawable_h / 1080.0f;
+    if (g_settings.out_display) {
+        int lines = g_settings.out_lines == OUT_AUTO ? (vk_low_ram() ? 720 : 1080) : g_settings.out_lines;
+        if (lines > 0 && lines < 1080 && drawable_h <= (float)lines + 2.0f)
+            scale = drawable_h / (float)lines;
+    }
+    return scale < 0.45f ? 0.45f : scale;
+}
+#endif
+
+#ifdef __ANDROID__
+extern bool vk_low_ram(void);
+#endif
 #include "input_bind.h"
 int game_version_of_build(const uint8_t id[8]);  // runtime/loader.c: 100, 160, 182; 0 another one
 void controls_bindings_draw(float scale);  // ui/controls_ui.mm
@@ -3127,7 +3144,7 @@ extern "C" void launcher_run(const char *root) {
             } else if (page == SETTINGS) {
                 // the in-game menu's tabs (runtime/ui/menu.mm); tabs that need a loaded game say so. menu_tabs_draw draws
                 // the whole v2 frame (art, header, tabs, content, Back), so the child takes the whole display
-                float sc = ds.y / 1080.0f;
+                float sc = launcher_ui_scale(ds.y);
                 ImVec2 wp = ImGui::GetWindowPos();
                 ImGui::SetCursorScreenPos(wp);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
@@ -3162,7 +3179,7 @@ extern "C" void launcher_run(const char *root) {
                 // SETUP: the game files, full screen like Settings (option rows: runtime/ui/option_rows.h) - choose the
                 // folder with the game files, set up; once set up, delete. Each row's explanation under its name.
                 float sc = ds.y / 1080.0f;
-                ui::frame_begin(ds.y);
+                ui::frame_begin(launcher_ui_scale(ds.y) * 1080.0f);
                 ImVec2 wp = ImGui::GetWindowPos();
                 ImGui::SetCursorScreenPos(wp);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
