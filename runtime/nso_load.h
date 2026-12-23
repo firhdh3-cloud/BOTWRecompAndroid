@@ -83,7 +83,12 @@ static inline size_t nso_lz4_decompress(const uint8_t *src, size_t srclen, uint8
         ml += 4;
         if (!off || off > (size_t)(d - dst) || ml > (size_t)(de - d)) break;
         const uint8_t *m = d - off;
-        while (ml--) *d++ = *m++;
+        if (off >= ml) {  // (no overlap: use the platform's optimized memcpy instead of copying byte by byte)
+            memcpy(d, m, ml);
+            d += ml;
+        } else {
+            while (ml--) *d++ = *m++;  // (overlap: LZ4 repeats bytes produced by this same match)
+        }
     }
     return (size_t)(d - dst);
 }
