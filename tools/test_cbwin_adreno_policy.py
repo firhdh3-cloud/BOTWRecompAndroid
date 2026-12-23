@@ -35,6 +35,12 @@ checks = {
         "if (!use_snap && !placed_ok) return false;" in bind,
     "submission snapshot path is used":
         "cbwin_base_copy(addr, size, first, first + n * 16)" in bind,
+    "CB-window hit count is benchmarked":
+        "bench_add(BP_CBWIN_HITS, 1)" in bind,
+    "16-byte row patch volume is benchmarked":
+        "bench_add(BP_CBWIN_PATCH_BYTES, n * 16)" in bind,
+    "submission snapshot copy volume is benchmarked":
+        "bench_add(BP_CBWIN_SNAPSHOT_BYTES, size)" in source,
 }
 for name, ok in checks.items():
     print(("PASS" if ok else "FAIL") + ": " + name)
