@@ -46,6 +46,21 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("weighted period/blocked/game/render: 20.00 ms/3.00 ms/7.00 ms/8.00 ms", result)
         self.assertIn("more single-step frames were late despite low measured work", result)
 
+    def test_parses_cpu_core_turn_mask(self):
+        log = (
+            "[kernel] threads take turns on cores (mask) 0x7 (LARECOMP_CORE_LOCKS)\\n"
+            "[kernel] core turns by priority: a waiter of higher priority takes the turn\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("CPU core-turn scheduling: enabled in 1 startup record(s), mask(s) 0x7", result)
+        self.assertIn("serialize guest threads on cores 1-2", result)
+        self.assertIn("priority handoff is enabled", result)
+
+    def test_core_zero_only_default_is_not_flagged_as_extra_serialization(self):
+        result = ANALYZER.analyze("[kernel] startup complete\\n")
+        self.assertIn("core 0-only is the normal default", result)
+        self.assertNotIn("serialize guest threads on cores 1-2", result)
+
     def test_parses_worker_queue_spin_and_wait_windows(self):
         log = (
             "[jobq] initial worker spin: 750 us\n"
