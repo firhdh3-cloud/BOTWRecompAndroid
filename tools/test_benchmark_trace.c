@@ -64,6 +64,21 @@ int main(void) {
     for (int i = 0; i < 4; i++) assert(fgets(row, sizeof row, csv) && strstr(row, stages[i]) && columns(row) == columns(header));
     assert(!fgets(row, sizeof row, csv));
     fclose(csv); unlink(path); rmdir(dir);
+    // Thermal state is joined to each frame from the latest sample at or before that frame.
+    bench_trace_begin(30);
+    bench_thermal_sample(36.0f, 70.0f, 3, 0.9f);
+    bench_handoff(550); bench_trace_frame("window", true, 50, 10, 10, 8, 25);
+    assert(trace[0].thermal_status == 3 && fabs(trace[0].thermal_headroom - 0.9) < 1e-6);
+    assert(trace[0].cause == 9);
+    char thermal_dir[] = "/tmp/bench-thermal-XXXXXX"; assert(mkdtemp(thermal_dir));
+    bench_trace_finish(thermal_dir, "thermal", 0, &s);
+    assert(s.long_frames == 1 && s.causes[9] == 1);
+    snprintf(path, sizeof path, "%s/frames.csv", thermal_dir);
+    csv = fopen(path, "r"); assert(csv);
+    assert(fgets(header, sizeof header, csv) && strstr(header, "thermal_status,thermal_headroom"));
+    assert(fgets(row, sizeof row, csv) && strstr(row, ",3,0.900"));
+    fclose(csv); unlink(path);
+    snprintf(path, sizeof path, "%s/thermal.csv", thermal_dir); unlink(path); rmdir(thermal_dir);
     unsetenv("LARECOMP_BENCHMARK_PRESENT_STAGES");
     // A new boot must discard previous presentation IDs and never reuse stale actual timestamps.
     bench_trace_begin(30); bench_handoff(500); bench_trace_frame("window", true, 40, 10, 10, 8, 25);
