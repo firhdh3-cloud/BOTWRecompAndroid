@@ -33,6 +33,8 @@ int main(void) {
     f.c[BP_EVICT_NS] = 10000000; assert(cause(&f, 0) == 5);
     f = (TraceFrame){.ms = {50}, .c = {[BP_QUEUE_WAIT_NS] = 15000000}};
     assert(cause(&f, 0) == 8);  // render queue backpressure is distinct from pipeline activity
+    f = (TraceFrame){.ms = {50}, .c = {[BP_TEX_SAMPLE_HASH_NS] = 8000000, [BP_TEX_FULL_HASH_NS] = 7000000}};
+    assert(cause(&f, 0) == 10);  // texture hashing is distinct from texture upload/decode
     f.ms[0] = 1000.0/30; assert(cause(&f, 0) == -1);
     bench_trace_begin(30);
     bench_handoff(100); bench_add(BP_FILE_BYTES, 999); bench_trace_frame("warmup", false, 50, 10, 10, 8, 25);
