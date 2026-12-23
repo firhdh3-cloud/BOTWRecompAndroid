@@ -15,6 +15,7 @@
 #include "hle.h"
 #include "kernel.h"
 #include "benchmark_perf.h"
+#include "platform.h"
 
 const char *g_romfs_dir;
 const char *g_romfs_link;
@@ -37,8 +38,13 @@ static void module_init(Cpu *c, Module *m) {
     else run_array(c, m->init_array, m->init_array_sz);
 }
 
-static void rtld_init_sdk(Cpu *c) { module_init(c, &g_modules[1]); }
+static void rtld_init_sdk(Cpu *c) {
+    uint64_t t0 = plat_now_ns();
+    module_init(c, &g_modules[1]);
+    LOG("[boot-time] SDK module initialization %.1f ms\n", (plat_now_ns() - t0) / 1e6);
+}
 static void rtld_init_main(Cpu *c) {
+    uint64_t t0 = plat_now_ns();
     // (code mods' modules first, as the Switch's rtld runs the modules after main before it: runtime/codemods.h)
     // (written down while they start: one that never returns has its mod's code turned off next time - #656)
     codemods_init_begin();
@@ -46,6 +52,7 @@ static void rtld_init_main(Cpu *c) {
         if (g_modules[i].init || g_modules[i].init_array_sz) module_init(c, &g_modules[i]);
     codemods_init_end();
     module_init(c, &g_modules[0]);
+    LOG("[boot-time] main module initialization %.1f ms\n", (plat_now_ns() - t0) / 1e6);
 }
 
 // Newer SDKs (BOTW 1.8.2's) also take x4, called if nnMain returns, before nninitFinalizeSdkModule and nnosQuickExit:
@@ -188,6 +195,8 @@ static void teardown(void) {
 }
 
 static void boot(const char *root) {
+    uint64_t boot_t0 = plat_now_ns();
+    LOG("[boot-time] boot begin\n");
     char exefs[1024], romfs[1024], npdm_path[1024];
     snprintf(exefs, sizeof exefs, "%s/exefs", root);
     snprintf(romfs, sizeof romfs, "%s/romfs", root);
@@ -210,15 +219,23 @@ static void boot(const char *root) {
     if (!g_romfs_dir) g_romfs_dir = strdup(romfs);
 
     char why[512];
+    uint64_t phase_t0 = plat_now_ns();
     native_begin_boot();  // (Native game code: the game's own code runs, no botwgame.so - runtime/native.c)
+    LOG("[boot-time] native setup %.1f ms\n", (plat_now_ns() - phase_t0) / 1e6);
+    phase_t0 = plat_now_ns();
     if (!native_on() && !gamelib_load(root, why, sizeof why)) FATAL("%s\n", why);
+    LOG("[boot-time] game library load %.1f ms\n", (plat_now_ns() - phase_t0) / 1e6);
+    phase_t0 = plat_now_ns();
     loader_load(exefs);
+    LOG("[boot-time] module load and relocation %.1f ms\n", (plat_now_ns() - phase_t0) / 1e6);
+    phase_t0 = plat_now_ns();
     { extern void settings_load(void); settings_load(); }
     { extern void benchmark_boot(void); benchmark_boot(); }
-    { extern void coop_session_boot(void); coop_session_boot(); }  // (which save the game mounts: coop_session.c)
+    { extern void coop_session_boot(void); coop_session_boot(); }
     kernel_init();
     if (!native_on()) dispatch_init();
     native_prepare();
+    LOG("[boot-time] host runtime preparation %.1f ms\n", (plat_now_ns() - phase_t0) / 1e6);
 
     uint32_t stack_size = 0x100000;
     int prio = 44;
@@ -249,6 +266,7 @@ static void boot(const char *root) {
     uint64_t fini_main = has_fini ? hle_register("<rtld_fini_main>", rtld_fini_main) : 0;
     LOG("nn::init::Start at %llx (%s)\n", (unsigned long long)start, has_fini ? "init, init, fini" : "init, init");
     kernel_run_main(t, t->handle, 0, init_fn, fini_fn, fini_main);
+    LOG("[boot-time] guest main thread scheduled %.1f ms after boot start\n", (plat_now_ns() - boot_t0) / 1e6);
 }
 
 int main(int argc, char **argv) {
