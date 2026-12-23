@@ -359,7 +359,7 @@ void vk_gpu_floor_frame(uint64_t frame) {
     if (mode != cur_mode || want != (bool)atomic_load(&beat_wanted)) {
         if (log_on() || mode != cur_mode)
             LOG("[gpufloor] mode %s, floor %s%s (frame %llu)\n", mode == 0 ? "off" : mode == 1 ? "on" : "auto", want ? "on" : "off",
-                mode == 2 && boost ? " (frames missing their deadline)" : "", (unsigned long long)frame);
+                mode == 2 && boost ? " (GPU-bound frame misses)" : "", (unsigned long long)frame);
         cur_mode = mode;
     }
     atomic_store_explicit(&beat_wanted, want, memory_order_relaxed);
