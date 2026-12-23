@@ -33,6 +33,7 @@
 #include "../paths.h"
 #include "../platform.h"
 #include "../rt.h"
+#include "../benchmark_perf.h"
 #include "../../android/common/guest_window.h"
 
 uint64_t g_guest_lo;  // the window's start (rt.h GUEST_LO), set by plat_reserve_guest before main()
@@ -1018,6 +1019,8 @@ JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nati
     input_raw_pad_axes(dev, lx, ly, rx, ry, lt, rt, hx, hy);
 }
 
+static float plat_soc_temp_c(void);
+
 JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nativeDeviceStats(JNIEnv *env, jclass cls, jfloat batt_temp_c,
                                                                             jfloat batt_pct, jfloat watts, jint thermal,
                                                                             jfloat headroom, jint plugged) {
@@ -1032,6 +1035,8 @@ JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nati
     pthread_mutex_unlock(&g_ds_lock);
     extern void framepace_thermal_sample(int thermal, float headroom);  // (hle/framepace.c: 30 fps while too hot)
     framepace_thermal_sample(thermal, headroom);
+    // Sample a lightweight SoC thermal zone only during benchmark runs.
+    if (bench_on()) bench_thermal_sample(batt_temp_c, plat_soc_temp_c(), thermal, headroom);
     // LARECOMP_LOG_POWER=1 (a test, on battery only: on the charger the current is the charger's): the power draw each
     // second with the CPU clusters' clocks, this process's CPU share and the A/B side (LARECOMP_AB)
     static int log_power = -1;
@@ -1097,6 +1102,11 @@ static void find_sources(void) {
     fprintf(stderr, "[perf] %d CPU clusters, temperature from %s\n", g_npolicy, g_tzone[0] ? g_tzone : "(none readable)");
 }
 
+static float plat_soc_temp_c(void) {
+    find_sources();
+    return g_tzone[0] ? (float)read_u64(g_tzone) / 1000.0f : -1.0f;
+}
+
 void plat_device_stats(PlatDeviceStats *out) {
     find_sources();
     pthread_mutex_lock(&g_ds_lock);
@@ -1104,7 +1114,7 @@ void plat_device_stats(PlatDeviceStats *out) {
     pthread_mutex_unlock(&g_ds_lock);
     out->ncluster = g_npolicy;
     for (int i = 0; i < g_npolicy; i++) out->cluster_mhz[i] = (uint32_t)(read_u64(g_policy[i]) / 1000);
-    out->soc_temp_c = g_tzone[0] ? (float)read_u64(g_tzone) / 1000.0f : -1;
+    out->soc_temp_c = plat_soc_temp_c();
     // this process's CPU time since the last call, as a share of every core
     static uint64_t last_ticks, last_ns;
     char buf[1024] = {0};

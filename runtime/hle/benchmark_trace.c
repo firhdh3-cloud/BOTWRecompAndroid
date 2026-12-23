@@ -31,6 +31,10 @@ static uint64_t enqueued;
 static BenchPresentStages queued_stages[256];
 static StageFrame *frame_stages;
 static int stage_capacity;
+typedef struct { uint64_t elapsed_ns; float battery_c, soc_c, headroom; int thermal; } ThermalSample;
+static ThermalSample *thermal_samples;
+static int thermal_count, thermal_capacity;
+static uint64_t thermal_start_ns;
 
 bool bench_present_stages_on(void) {
     return atomic_load_explicit(&capture_stages, memory_order_relaxed);
@@ -43,6 +47,8 @@ void bench_trace_begin(int target_fps) {
     pthread_mutex_lock(&lock);
     budget_ms = 1000.0 / target_fps;
     count = 0;
+    thermal_count = 0;
+    thermal_start_ns = plat_now_ns();
     handoff = 0;
     enqueued = 0;
     memset(pending, 0, sizeof pending);
@@ -92,6 +98,19 @@ void bench_present_actual(uint32_t id, uint64_t actual) {
     int lo = 0, hi = count;
     while (lo < hi) { int m = (lo + hi) / 2; if (trace[m].asked < asked) lo = m + 1; else hi = m; }
     if (asked && lo < count && trace[lo].asked == asked) match_present(lo, id % 256);
+    pthread_mutex_unlock(&lock);
+}
+void bench_thermal_sample(float battery_c, float soc_c, int thermal, float headroom) {
+    uint64_t now = plat_now_ns();
+    pthread_mutex_lock(&lock);
+    if (!thermal_start_ns) { pthread_mutex_unlock(&lock); return; }
+    if (thermal_count == thermal_capacity) {
+        int cap = thermal_capacity ? thermal_capacity * 2 : 64;
+        ThermalSample *p = realloc(thermal_samples, sizeof *p * (size_t)cap);
+        if (!p) { pthread_mutex_unlock(&lock); return; } // diagnostics must never stop gameplay
+        thermal_samples = p; thermal_capacity = cap;
+    }
+    thermal_samples[thermal_count++] = (ThermalSample){now - thermal_start_ns, battery_c, soc_c, headroom, thermal};
     pthread_mutex_unlock(&lock);
 }
 void bench_trace_frame(const char *phase, bool window, double period, double cpu, double game, double render, double gpu) {
@@ -216,6 +235,22 @@ void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchSta
         fputc('\n', out);
     }
     if (fclose(out)) FATAL("benchmark: frames.csv write failed\n");
+    char thermal_path[1200]; snprintf(thermal_path, sizeof thermal_path, "%s/thermal.csv", dir);
+    bool thermal_fresh = access(thermal_path, F_OK) != 0;
+    FILE *thermal_out = fopen(thermal_path, "a");
+    if (!thermal_out) FATAL("benchmark: cannot write thermal.csv\\n");
+    if (thermal_fresh) fputs("scene,repeat,elapsed_s,battery_c,soc_c,thermal_status,thermal_headroom\\n", thermal_out);
+    for (int i = 0; i < thermal_count; i++) {
+        ThermalSample *s = &thermal_samples[i];
+        fprintf(thermal_out, "%s,%d,%.3f,", scene, repeat, s->elapsed_ns / 1e9);
+        if (isfinite(s->battery_c) && s->battery_c >= 0) fprintf(thermal_out, "%.2f", s->battery_c);
+        fputc(',', thermal_out);
+        if (isfinite(s->soc_c) && s->soc_c >= 0) fprintf(thermal_out, "%.2f", s->soc_c);
+        fprintf(thermal_out, ",%d,", s->thermal);
+        if (isfinite(s->headroom) && s->headroom >= 0) fprintf(thermal_out, "%.3f", s->headroom);
+        fputc('\\n', thermal_out);
+    }
+    if (fclose(thermal_out)) FATAL("benchmark: thermal.csv write failed\\n");
     pthread_mutex_unlock(&lock);
 }
 static void number(FILE *f, double x) { if (isfinite(x)) fprintf(f, "%.6f", x); else fputs("null", f); }
