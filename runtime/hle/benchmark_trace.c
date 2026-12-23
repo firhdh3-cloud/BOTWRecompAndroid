@@ -14,7 +14,8 @@ static double budget_ms = 1000.0 / 30;
 typedef struct {
     uint64_t asked, actual, c[BP_COUNT];
     uint32_t present_id;
-    double ms[5], headroom, display;
+    double ms[5], headroom, display, thermal_headroom;
+    int thermal_status;
     const char *phase;
     bool window;
     int cause;
@@ -40,7 +41,7 @@ bool bench_present_stages_on(void) {
     return atomic_load_explicit(&capture_stages, memory_order_relaxed);
 }
 
-static const char *reasons[BENCH_REASONS] = {"pipeline_wait", "gpu_wait", "texture_decode", "texture_upload", "file_read", "pipeline_evict", "pipeline_activity", "unknown", "render_queue_wait"};
+static const char *reasons[BENCH_REASONS] = {"pipeline_wait", "gpu_wait", "texture_decode", "texture_upload", "file_read", "pipeline_evict", "pipeline_activity", "unknown", "render_queue_wait", "thermal_pressure"};
 static const char *counters[BP_COUNT] = {"builds", "build_ns", "build_wait_ns", "gpu_wait_ns", "texture_upload_ns", "texture_bytes", "bc_decode_ns", "astc_decode_ns", "file_reads", "file_bytes", "file_ns", "pipeline_rebuilds", "pipeline_evict_ns", "pipelines_evicted", "render_queue_wait_ns"};
 
 void bench_trace_begin(int target_fps) {
@@ -130,7 +131,16 @@ void bench_trace_frame(const char *phase, bool window, double period, double cpu
     if (frame_stages) frame_stages[count] = (StageFrame){.enqueued = enqueued};
     TraceFrame *f = &trace[count++];
     *f = (TraceFrame){.asked = handoff, .phase = phase, .window = window, .ms = {period, cpu, game, render, gpu},
-                      .headroom = cpu >= 0 && gpu >= 0 ? budget_ms - fmax(cpu, gpu) : NAN, .display = NAN, .cause = -1};
+                      .headroom = cpu >= 0 && gpu >= 0 ? budget_ms - fmax(cpu, gpu) : NAN,
+                      .display = NAN, .thermal_headroom = NAN, .thermal_status = -1, .cause = -1};
+    if (thermal_start_ns && thermal_count) {
+        uint64_t elapsed = plat_now_ns() - thermal_start_ns;
+        for (int i = thermal_count - 1; i >= 0; i--) if (thermal_samples[i].elapsed_ns <= elapsed) {
+            f->thermal_status = thermal_samples[i].thermal;
+            f->thermal_headroom = thermal_samples[i].headroom;
+            break;
+        }
+    }
     for (int i = 0; i < 256; i++) if (handoff && pending[i].asked == handoff && pending[i].actual) {
         match_present(count - 1, i); break;
     }
@@ -164,6 +174,7 @@ static int cause(const TraceFrame *f, double baseline_wait) {
     for (int k = 1; k < (int)(sizeof stalls / sizeof stalls[0]); k++) if (stalls[k] > stalls[best]) best = k;
     // An absolute budget (not SW's 2x median). Ignore sub-ms jitter when selecting a likely cause.
     if (stalls[best] >= fmax(0.1, (f->ms[0] - budget_ms) * .25)) return best == 6 ? 8 : best;
+    if (f->thermal_status >= 3 || (isfinite(f->thermal_headroom) && f->thermal_headroom >= 0.8)) return 9;
     return f->c[BP_BUILDS] ? 6 : 7; // background activity is correlation, not a measured stall
 }
 void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchStats *stats) {
@@ -204,7 +215,7 @@ void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchSta
     FILE *out = fopen(path, "a");
     if (!out) FATAL("benchmark: cannot write frames.csv\n");
     if (fresh) {
-        fprintf(out, "scene,repeat,frame,phase,window,handoff_ns,period_ms,cpu_ms,game_ms,render_ms,gpu_ms,headroom_ms,display_present_id,actual_present_ns,display_period_ms,over_budget,likely_cause");
+        fprintf(out, "scene,repeat,frame,phase,window,handoff_ns,period_ms,cpu_ms,game_ms,render_ms,gpu_ms,headroom_ms,display_present_id,actual_present_ns,display_period_ms,over_budget,likely_cause,thermal_status,thermal_headroom");
         for (int k = 0; k < BP_COUNT; k++) fprintf(out, ",%s", counters[k]);
         if (bench_present_stages_on())
             fputs(",present_enqueued_ns,render_present_start_ns,slot_wait_start_ns,slot_wait_end_ns,acquire_start_ns,acquire_end_ns,"
@@ -218,7 +229,8 @@ void bench_trace_finish(const char *dir, const char *scene, int repeat, BenchSta
         if (isfinite(f->headroom)) fprintf(out, "%.6f", f->headroom);
         fprintf(out, ",%u,%llu,", f->present_id, (unsigned long long)f->actual);
         if (isfinite(f->display)) fprintf(out, "%.6f", f->display);
-        fprintf(out, ",%d,%s", f->cause >= 0, f->cause >= 0 ? reasons[f->cause] : "");
+        fprintf(out, ",%d,%s,%d,", f->cause >= 0, f->cause >= 0 ? reasons[f->cause] : "", f->thermal_status);
+        if (isfinite(f->thermal_headroom)) fprintf(out, "%.3f", f->thermal_headroom);
         for (int k = 0; k < BP_COUNT; k++) fprintf(out, ",%llu", (unsigned long long)f->c[k]);
         if (frame_stages) {
             const BenchPresentStages *s = &frame_stages[i].stages;
