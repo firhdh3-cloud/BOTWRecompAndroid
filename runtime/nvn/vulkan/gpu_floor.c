@@ -30,7 +30,7 @@
 //
 // LARECOMP_GPU_FLOOR=0 / 1 / auto (over the setting; a number 2-100: On, as that % of the highest clock where the
 //   kernel takes it - GMU DCVS - else the highest).
-// LARECOMP_GPU_FLOOR_BEAT=0: no beat (the constraint alone, as TOTK's); LARECOMP_GPU_FLOOR_BEAT_MS=<n>: its period (16).
+// LARECOMP_GPU_FLOOR_BEAT=0: no beat (the constraint alone, as TOTK's); LARECOMP_GPU_FLOOR_BEAT_MS=<n>: its period (50).
 // LARECOMP_AB=<n>:gpufloor: on (the mode above, On if it is off) on side 1, off on side 0, every n frames.
 // LARECOMP_LOG_GPU_FLOOR=1: each change, and the GPU clock every 2 s (every 10 s while the floor is on, whatever the
 //   variable). A line "[gpufloor] clock N MHz ... floor 0/1" is what the phone A/B reads.
@@ -154,11 +154,11 @@ static bool log_on(void) {
 // or effectively disable the heartbeat through unsigned conversion.
 static int beat_interval_ms(void) {
     const char *e = getenv("LARECOMP_GPU_FLOOR_BEAT_MS");
-    if (!e || !*e) return 16;
+    if (!e || !*e) return 50;
     errno = 0;
     char *end = NULL;
     long value = strtol(e, &end, 10);
-    if (errno || end == e || *end) return 16;
+    if (errno || end == e || *end) return 50;
     if (value < 4) return 4;
     if (value > 1000) return 1000;
     return (int)value;
