@@ -78,6 +78,8 @@ jobs:
         run: python3 tools/test_framepace_thermal_sync.py
       - name: Test frame-pacing guest pointer bounds
         run: python3 tools/test_framepace_guest_pointer_bounds.py
+      - name: Test learned global-memory draw-pass merge regression
+        run: python3 tools/test_gres_draw_merge_guard.py
       - name: Test placed-heap GFast window and compute UBO copies
         run: |
           clang -std=c11 -O2 -Wall -Wextra -Werror -Iruntime tools/test_gfast_win.c -o /tmp/test_gfast_win
