@@ -56,12 +56,12 @@ static bool floor900_on(void) {
     return on != 0;
 }
 
-// Adreno 710 default: cap the final image at 720 lines to reduce post-processing and composition cost.
+// Adreno 710 default: preserve the requested 900-line output; Dynamic resolution may lower only the 3D scene.
 // The HUD and output remain at a separate, clean target before the final upscale. Runs before settings_load(), so
 // an explicit saved player choice still wins.
 __attribute__((constructor)) void output_scale_device_defaults(void) {
     if (floor900_detect()) {
-        g_settings.out_lines = 720;
+        g_settings.out_lines = 900;
 #ifdef __ANDROID__
         // Enable the bounded GPU-bound-only clock policy on SM6450 by default.
         // settings_load() runs later, so an explicit saved user choice still wins.
