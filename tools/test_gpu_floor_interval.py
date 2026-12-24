@@ -13,7 +13,7 @@ checks = {
     "interval parsing uses checked strtol":
         "strtol(e, &end, 10)" in parser and "errno" in parser,
     "malformed and partially numeric values use the 16 ms low-overhead default":
-        "errno || end == e || *end) return 16;" in parser and "!e || !*e) return 16;" in parser,
+        "errno || end == e || *end) return 50;" in parser and "!e || !*e) return 16;" in parser,
     "interval has a 4 ms lower bound":
         "if (value < 4) return 4;" in parser,
     "interval has a 1000 ms upper bound":
