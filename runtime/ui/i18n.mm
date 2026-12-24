@@ -227,6 +227,7 @@ static std::vector<bool> g_gl_have(0x10000);  // in the set: the table's letters
 static bool g_gl_cjk, g_gl_cyr;              // g_gl_extra has Chinese / Japanese / Korean, Cyrillic
 static int g_gl_gen;                         // g_gl_extra's changes (the set built for g_gl_built)
 static int g_gl_built = -1;
+static std::string g_gl_ranges_code;      // the cached ranges also depend on the selected language
 static ImVector<ImWchar> *g_gl_ranges;
 
 static bool cp_cjk(unsigned c) {
@@ -244,7 +245,8 @@ static const char *utf8_next(const char *s, unsigned *out) {
 
 // The set for the menu language's table and the letters seen; with g_gl_lock
 static const ImWchar *ranges_now(const Table *t) {
-    if (g_gl_built == g_gl_gen && g_gl_ranges) return g_gl_ranges->Data;
+    const char *code = t ? t->code : "en";
+    if (g_gl_built == g_gl_gen && g_gl_ranges && g_gl_ranges_code == code) return g_gl_ranges->Data;
     ImFontGlyphRangesBuilder b;
     if (t)
         for (size_t i = 0; i < t->n; i++) b.AddText(t->rows[i][1]);
@@ -260,6 +262,7 @@ static const ImWchar *ranges_now(const Table *t) {
     for (int i = 0; i + 1 < g_gl_ranges->Size && (*g_gl_ranges)[i]; i += 2)
         for (unsigned c = (*g_gl_ranges)[i]; c <= (*g_gl_ranges)[i + 1] && c < 0x10000; c++) g_gl_have[c] = true;
     g_gl_built = g_gl_gen;
+    g_gl_ranges_code = code;
     return g_gl_ranges->Data;
 }
 #endif
@@ -300,8 +303,13 @@ enum { SCRIPT_CJK, SCRIPT_CYR };
 static bool script_font(int script, const char *code, const char **path, int *fno) {
     static int chosen[2] = {-2, -2};
     static const char *chosen_path[2];
-    if (chosen[script] == -2) {
+    static std::string chosen_code[2];
+    // The CJK collection face depends on the selected language (Japanese vs Korean vs Chinese).
+    // Reusing the first face after a language switch can leave valid code points without glyphs.
+    if (chosen[script] == -2 || chosen_code[script] != code) {
         chosen[script] = -1;
+        chosen_path[script] = NULL;
+        chosen_code[script] = code;
         bool cjk = script == SCRIPT_CJK;
         // Candidates, the language's own first: Xiaomi's MiSans (HyperOS), then Google's NotoSansCJK collection
         // (Japanese, Korean, Simplified, Traditional Chinese faces in that order: Android's fonts.xml). A menu in
