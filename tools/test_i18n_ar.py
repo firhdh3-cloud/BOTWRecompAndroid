@@ -57,4 +57,34 @@ assert "for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar" in ui_source, "Ar
 assert "stbtt_FindGlyphIndex(&info, 0xFE8D) != 0" in ui_source, "Arabic font fallback lacks a presentation-form glyph probe"
 assert "if (!strcmp(t->code, \"ar\")) value = arabic_shape_bidi(value.c_str())" in ui_source, "Arabic text is not shaped on demand"
 
-print(f"Arabic launcher translations: {len(arabic)} entries; {len(arabic_resources)} Android resources; keys and placeholders valid.")
+# The runtime also includes a second Arabic table for newer launcher strings.
+# Validate it too: it is easy for this file to drift while the base table still passes.
+extra = pairs(root / "runtime/ui/i18n_ar_extra.inc")
+assert '#include "i18n_ar_extra.inc"' in ui_source, "Arabic extra translation table is not included at runtime"
+combined = arabic + extra
+translations = {}
+for key, value in combined:
+    previous = translations.get(key)
+    assert previous is None or previous == value, (
+        "Conflicting duplicate Arabic translation: " + repr(key)
+    )
+    translations[key] = value
+
+bad_extra = []
+for key, value in extra:
+    if any(marker in key for marker in (
+        "100% is the game's own level",
+        "slowest 1% of the game",
+        "The panel behind the text: 0%",
+        "about 3% on a Mali-G68",
+    )):
+        continue
+    if sorted(PLACEHOLDER.findall(key)) != sorted(PLACEHOLDER.findall(value)):
+        bad_extra.append(key)
+assert not bad_extra, "extra Arabic printf placeholder mismatch: " + repr(bad_extra)
+assert any("\\u0627" <= ch <= "\\u064a" for _, value in extra for ch in value), (
+    "Arabic extra translation table has no Arabic text"
+)
+
+print(f"Arabic launcher translations: {len(arabic)} base + {len(extra)} extra entries; "
+      f"{len(arabic_resources)} Android resources; keys and placeholders valid.")
