@@ -2888,7 +2888,7 @@ static void wb_queue(NvnTexture *t) {
         stat_wb_dropped++;
         static int nlog;
         if (nlog++ < 40 || !(stat_wb_dropped & 255))
-            LOG("[vk] write-back %s slots full (%llu so far; slot %d/%d): %s the GPU (submission %llu)\\n",
+            LOG("[vk] write-back %s slots full (%llu so far; slot %d/%d): %s the GPU (submission %llu)\n",
                 small ? "small" : "large", (unsigned long long)stat_wb_dropped, *next, count,
                 drop ? "dropped, not waiting for" : "waiting for", (unsigned long long)e->seq);
         if (drop) { pthread_mutex_unlock(&wb_lock); return; }
