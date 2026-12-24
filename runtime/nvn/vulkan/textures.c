@@ -1349,9 +1349,9 @@ static bool tex_memory_pressure(void) {
 static bool tex_memory_pressure(void) { return false; }
 #endif
 
-// Low RAM (exec.c vk_low_ram): the periodic full hash of textures the page write tracking saw unwritten is left out
-// (LARECOMP_TEX_PERIODIC=1 / 0); on a 4 GB tablet the game's memory is mostly in swap, and the safety net read every
-// texture back in.
+// Low RAM (exec.c vk_low_ram), or sustained pressure on a 4-8 GB Adreno 7xx: the periodic full hash of textures the
+// page write tracking saw unwritten is left out (LARECOMP_TEX_PERIODIC=1 / 0); on a 4 GB tablet the game's memory is
+// mostly in swap, and the safety net read every texture back in.
 static bool tex_periodic(void) {
     static int on = -1;
     int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
@@ -1376,8 +1376,8 @@ static bool tex_periodic(void) {
     return value != 0;
 }
 
-// Low RAM (exec.c vk_low_ram; LARECOMP_TEX_DISCARD=1 / 0): a sampled texture's guest bytes go back to the OS once
-// uploaded - the guest copy of every texture otherwise sat in RAM next to its image. On a Galaxy Tab A9+ (3.4 GB)
+// Low RAM (exec.c vk_low_ram), or sustained pressure on a 4-8 GB Adreno 7xx (LARECOMP_TEX_DISCARD=1 / 0): a sampled
+// texture's guest bytes go back to the OS once uploaded - the guest copy of every texture otherwise sat in RAM next to its image. On a Galaxy Tab A9+ (3.4 GB)
 // ~190 MB, and ~14.5 fps after 9 minutes instead of ~10 (2026-11-13). Only where the page write tracking watches it,
 // so a CPU write (new contents) is still seen.
 // Given back with MADV_PAGEOUT: the pages go to swap (zram) with their contents kept. MADV_DONTNEED (=2: as before)
