@@ -332,6 +332,8 @@ static void stick_update(int s) {  // (t_lock held)
 static float drag_dx, drag_dy, drag_vx, drag_vy;
 static uint64_t drag_last_ns;
 static bool mouse_camera_drag;  // (physical mouse: right-button drag drives the virtual right stick)
+static SDL_MouseID mouse_camera_id;
+static Uint32 mouse_camera_window_id;
 // A physical mouse takes over the pointer UI: hide touch buttons on movement, restore them on the next real touch.
 static std::atomic<bool> hide_mouse_controls{false};
 
@@ -743,14 +745,18 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) {
         if (!menu_input_captured() && !editing) {
             mouse_camera_drag = true;
+            mouse_camera_id = e->button.which;
+            mouse_camera_window_id = e->button.windowID;
             SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), true);
             return true;
         }
     }
-    if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT) {
-        bool was_dragging = mouse_camera_drag;
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT &&
+        mouse_camera_drag && e->button.which == mouse_camera_id) {
         mouse_camera_drag = false;
-        if (was_dragging) {
+        mouse_camera_id = 0;
+        mouse_camera_window_id = 0;
+        {
             SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), false);
             pthread_mutex_lock(&t_lock);
             drag_dx = drag_dy = drag_vx = drag_vy = 0;
@@ -779,7 +785,13 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         if (mouse_camera_drag) {
             mouse_camera_drag = false;
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->window.windowID), false);
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
+            mouse_camera_id = 0;
+            mouse_camera_window_id = 0;
+            pthread_mutex_lock(&t_lock);
+            drag_dx = drag_dy = drag_vx = drag_vy = 0;
+            g_touch_rx = g_touch_ry = 0;
+            pthread_mutex_unlock(&t_lock);
         }
         release_all();
         return false;
@@ -794,6 +806,19 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         release_all();
         return false;
     case SDL_EVENT_MOUSE_REMOVED:
+        // If the active camera mouse disappears while held, release relative mode and
+        // clear its virtual-stick state. Otherwise the camera can remain latched.
+        if (mouse_camera_drag && e->mdevice.which == mouse_camera_id) {
+            mouse_camera_drag = false;
+            if (SDL_Window *window = SDL_GetWindowFromID(mouse_camera_window_id))
+                SDL_SetWindowRelativeMouseMode(window, false);
+            mouse_camera_id = 0;
+            mouse_camera_window_id = 0;
+            pthread_mutex_lock(&t_lock);
+            drag_dx = drag_dy = drag_vx = drag_vy = 0;
+            g_touch_rx = g_touch_ry = 0;
+            pthread_mutex_unlock(&t_lock);
+        }
         hide_mouse_controls.store(false, std::memory_order_relaxed);
         return false;
     case SDL_EVENT_KEY_DOWN:
