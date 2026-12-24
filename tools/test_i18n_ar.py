@@ -53,8 +53,12 @@ settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
 assert 'strcmp(loc[0]->language, "ar")' in settings_source, "Arabic app locale override is missing"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
-assert "for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar" in ui_source, "Arabic presentation-form glyphs are not included in the font atlas"
-assert "stbtt_FindGlyphIndex(&info, 0xFE8D) != 0" in ui_source, "Arabic font fallback lacks a presentation-form glyph probe"
+assert "std::string shaped = arabic_shape_bidi(all.c_str())" in ui_source, "Arabic contextual glyphs are not collected from launcher translations"
+assert "b.AddText(shaped.c_str())" in ui_source, "Arabic contextual glyphs are not added to the font atlas"
+assert "static bool arabic_font(const char **path, const ImWchar *ranges)" in ui_source, "Arabic font selection does not receive required glyph ranges"
+assert "stbtt_FindGlyphIndex(&info, cp) != 0" in ui_source, "Arabic font fallback does not check required glyph coverage"
+assert "covered > best_covered" in ui_source, "Arabic font fallback does not choose the best-coverage font"
+assert "NotoSansArabicUI-Regular.ttf" in ui_source and "DroidSansFallbackFull.ttf" in ui_source, "Arabic font fallback candidates are incomplete"
 assert "if (!strcmp(t->code, \"ar\")) value = arabic_shape_bidi(value.c_str())" in ui_source, "Arabic text is not shaped on demand"
 
 # The runtime also includes a second Arabic table for newer launcher strings.

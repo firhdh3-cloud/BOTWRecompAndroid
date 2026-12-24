@@ -251,9 +251,14 @@ static const ImWchar *ranges_now(const Table *t) {
     if (t)
         for (size_t i = 0; i < t->n; i++) b.AddText(t->rows[i][1]);
     if (t && !strcmp(t->code, "ar")) {
-        // ArabicShaping maps base letters into these contextual presentation forms. Add their glyph range once,
-        // instead of running ICU over every translation while the font atlas is being built.
-        for (unsigned c = 0xFB50; c <= 0xFEFF; c++) b.AddChar((ImWchar)c);
+        // Add only contextual forms actually produced by Android ICU for launcher strings.
+        std::string all;
+        for (size_t i = 0; i < t->n; i++) {
+            all += t->rows[i][1];
+            all.push_back('\n');
+        }
+        std::string shaped = arabic_shape_bidi(all.c_str());
+        b.AddText(shaped.c_str());
     }
     b.AddText("0123456789 %.,:;!?()[]/-+x");
     b.AddText(g_gl_extra.c_str());
@@ -381,14 +386,24 @@ static bool script_font(int script, const char *code, const char **path, int *fn
 #endif
 
 #ifdef __ANDROID__
-static bool arabic_font(const char **path) {
-    static int chosen = -1;
+static bool arabic_font(const char **path, const ImWchar *ranges) {
+    static bool tried = false, available = false;
+    static const ImWchar *chosen_ranges = NULL;
     static const char *chosen_path = NULL;
-    if (chosen == -1) {
+    // The required glyph set can change when the locale or visible menu strings change.
+    if (!tried || chosen_ranges != ranges) {
+        tried = true;
+        chosen_ranges = ranges;
+        available = false;
+        chosen_path = NULL;
+        size_t best_covered = 0, best_total = 0;
         static const char *const candidates[] = {
             "/system/fonts/NotoNaskhArabicUI-Regular.ttf",
             "/system/fonts/NotoNaskhArabic-Regular.ttf",
+            "/system/fonts/NotoSansArabicUI-Regular.ttf",
             "/system/fonts/NotoSansArabic-Regular.ttf",
+            "/system/fonts/NotoSansArabic-VF.ttf",
+            "/system/fonts/DroidSansFallbackFull.ttf",
             "/system/fonts/DroidSansFallback.ttf"
         };
         for (const char *candidate : candidates) {
@@ -402,20 +417,31 @@ static bool arabic_font(const char **path) {
             fclose(f);
             stbtt_fontinfo info;
             int off = read ? stbtt_GetFontOffsetForIndex(data.data(), 0) : -1;
-            // The renderer receives ArabicShaping presentation forms, not only base Arabic letters.
-            // Verify both before selecting a font; otherwise shaped text silently becomes tofu.
-            if (off >= 0 && stbtt_InitFont(&info, data.data(), off) &&
-                stbtt_FindGlyphIndex(&info, 0x0627) != 0 && stbtt_FindGlyphIndex(&info, 0xFE8D) != 0) {
-                chosen = 1;
-                chosen_path = candidate;
-                break;
+            if (off < 0 || !stbtt_InitFont(&info, data.data(), off)) continue;
+
+            size_t covered = 0, total = 0;
+            for (const ImWchar *r = ranges; r && r[0]; r += 2) {
+                for (unsigned cp = r[0]; cp <= r[1]; cp++) {
+                    if (!cp_ar(cp)) continue;
+                    total++;
+                    if (stbtt_FindGlyphIndex(&info, cp) != 0) covered++;
+                }
             }
+            // Choose the candidate covering the actual Arabic and contextual forms used by the launcher.
+            if (total && covered > best_covered) {
+                best_covered = covered;
+                best_total = total;
+                chosen_path = candidate;
+            }
+            if (total && covered == total) break;
         }
-        if (!chosen) fprintf(stderr, "[ui] Arabic menus: no readable system Arabic font found\n");
-        else fprintf(stderr, "[ui] Arabic menus: glyphs from %s\n", chosen_path);
+        available = best_covered != 0;
+        if (!available) fprintf(stderr, "[ui] Arabic menus: no readable system Arabic font found\\n");
+        else fprintf(stderr, "[ui] Arabic menus: %s covers %zu/%zu required glyphs\\n",
+                     chosen_path, best_covered, best_total);
     }
     *path = chosen_path;
-    return chosen == 1;
+    return available;
 }
 #endif
 
@@ -433,7 +459,7 @@ void i18n_merge_fonts(ImFontAtlas *atlas, float size_px) {
     pthread_mutex_unlock(&g_gl_lock);
     if (lang_ar) {
         const char *path = NULL;
-        if (arabic_font(&path)) {
+        if (arabic_font(&path, ranges)) {
             ImFontConfig cfg;
             cfg.MergeMode = true;
             cfg.OversampleH = 1;
