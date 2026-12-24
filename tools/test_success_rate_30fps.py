@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+import unittest
+
+from success_rate_30fps import summarize
+
+
+class SuccessRateTests(unittest.TestCase):
+    def test_jitter_passes_and_slow_frames_fail(self):
+        log = "".join(f"[pace] period {p} blocked 1\n" for p in (33.30, 33.40, 40.0, 50.0))
+        result = summarize(log)
+        self.assertEqual((result["passed"], result["samples"]), (2, 4))
+        self.assertEqual(result["p99"], 50.0)
+
+    def test_no_samples(self):
+        self.assertIsNone(summarize("startup only\n"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""30 FPS success rate from the [pace] lines of a BOTWRecompAndroid log.
+
+A sample passes when its period is at most 33.33 ms plus a small tolerance, so
+normal timer jitter around a 30 FPS cap is not counted as a miss. The result
+describes the logged samples: if a [pace] line averages several frames, short
+stutters are hidden and the rate is optimistic.
+"""
+import argparse
+import math
+import re
+from pathlib import Path
+
+PERIOD_RE = re.compile(r"\[pace\] period (\d+(?:\.\d+)?)")
+BUDGET_MS = 1000.0 / 30.0
+
+
+def summarize(text, tolerance_ms=1.0):
+    periods = sorted(float(v) for v in PERIOD_RE.findall(text))
+    if not periods:
+        return None
+    total = len(periods)
+    passed = sum(p <= BUDGET_MS + tolerance_ms for p in periods)
+
+    def pct(q):
+        return periods[max(0, math.ceil(total * q) - 1)]
+
+    return {"samples": total, "passed": passed, "rate": 100.0 * passed / total,
+            "p95": pct(0.95), "p99": pct(0.99)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path)
+    parser.add_argument("--tolerance", type=float, default=1.0, help="ms (default 1.0)")
+    args = parser.parse_args()
+    result = summarize(args.log.read_text(encoding="utf-8", errors="replace"), args.tolerance)
+    if result is None:
+        print("No [pace] samples found: no success rate can be reported.")
+        return 1
+    print("30 FPS success rate: {rate:.1f}% ({passed}/{samples} samples), "
+          "p95 {p95:.2f} ms, p99 {p99:.2f} ms".format(**result))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
