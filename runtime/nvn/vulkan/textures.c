@@ -1357,7 +1357,7 @@ static bool tex_periodic(void) {
         static atomic_bool logged;
         bool expected = false;
         if (atomic_compare_exchange_strong(&logged, &expected, true))
-            LOG("[vk] textures: no periodic full hash of unwritten ones (memory pressure / low RAM)\\n");
+            LOG("[vk] textures: no periodic full hash of unwritten ones (memory pressure / low RAM)\n");
     }
     return value != 0;
 }
@@ -1391,7 +1391,7 @@ static int tex_discard_mode(void) {  // 0 off, 1 contents kept (pageout / cold),
         static atomic_bool logged;
         bool expected = false;
         if (atomic_compare_exchange_strong(&logged, &expected, true))
-            LOG("[vk] textures: guest bytes given back after upload (memory pressure / low RAM; %s)\\n",
+            LOG("[vk] textures: guest bytes given back after upload (memory pressure / low RAM; %s)\n",
                 value == 2 ? "zero pages, LARECOMP_TEX_DISCARD=2" : "to swap, contents kept");
     }
     return value;
