@@ -16,8 +16,9 @@ checks = {
         "isfinite(gpu_ms)" in source and "gpu_ms >= (double)period * 0.65 / 1e6" in source,
     "Auto requires both a missed deadline and GPU-bound work":
         "dt > period + period / 8 && dt < 250000000ull && gpu_bound" in source,
-    "manual On mode remains available":
-        "bool want = mode == 1 || (mode == 2 && boost);" in source,
+    "manual On mode remains available but yields to thermal protection":
+        "bool want = !thermal_hot && (mode == 1 || (mode == 2 && boost));" in source
+        and "bool thermal_hot = framepace_thermal_hot();" in source,
     "Auto still uses a bounded 20-frame miss window":
         "if (win_n == 20)" in source and "win_miss >= 6" in source,
     "boost remains temporary and releases after its hold window":
