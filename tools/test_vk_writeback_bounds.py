@@ -19,6 +19,9 @@ checks = {
     "padded byte count uses checked multiplication": 'wb_size_mul(wb_size_mul(ql.wb, ql.hb, "padded image"), qbpb, "padded image")' in queue,
     "both byte counts are bounded by the largest slot": "if (need > WB_SLOT || padded > WB_SLOT)" in queue,
     "slot selection happens only after the bounds check": queue.index("if (need > WB_SLOT") < queue.index("bool small ="),
+    "large-ring base uses the effective small-ring count": "base = small ? 0 : small_count" in queue,
+    "large-ring offset follows the effective small-ring allocation": "(uint64_t)WB_MAX * small_count" in queue,
+    "small and large pools use the same computed count": "int small_count = wb_small_count();" in queue,
     "queued entry reuses the validated format and layout": "const FormatInfo *fi = qfi;" in queue and "LevelLayout l = ql;" in queue,
 }
 failed = [name for name, ok in checks.items() if not ok]
