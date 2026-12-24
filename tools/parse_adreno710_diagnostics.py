@@ -66,7 +66,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(log_text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure = [], [], [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure = [], [], [], [], [], [], [], [], [], []
     for line in log_text.splitlines():
         m = PACE_RE.search(line)
         if m:
