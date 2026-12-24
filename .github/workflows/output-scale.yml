@@ -85,6 +85,10 @@ jobs:
         run: python3 tools/test_adreno710_adpf_period.py
       - name: Test Adreno 710 GPU-bound automatic clock floor
         run: python3 tools/test_adreno710_gpu_floor_policy.py
+      - name: Test Adreno 710 900p high-performance mode
+        run: python3 tools/test_adreno710_900p_high_performance.py
+      - name: Test malformed Android settings are rejected safely
+        run: python3 tools/test_android_settings_malformed_lists.py
       - name: Test Vulkan async queue wait instrumentation
         run: python3 tools/test_vk_async_queue_wait.py
       - name: Test Vulkan async queue cache-line layout
