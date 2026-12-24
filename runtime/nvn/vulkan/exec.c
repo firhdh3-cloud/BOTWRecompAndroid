@@ -2793,12 +2793,12 @@ static uint64_t wb_size_mul(uint64_t a, uint64_t b, const char *what) {
 // it read zeros, and leaf patches came and went on any ground around Link (#168, 2026-11-03).
 #define WB_LINEAR_MAX (1024u * 1024)
 #define WB_SLOT (WB_MAX > WB_LINEAR_MAX ? WB_MAX : WB_LINEAR_MAX)
-// Two pools of slots: WB_SMALL of WB_MAX bytes for the small targets, WB_BIG of WB_SLOT for the linear ones (the terrain
-// heights). A 1.9.0 frame queues ~30 small write-backs (1x1 to 24x24: exposure, depth bounds, the feet's 1x1 targets).
-// Eight frames of small ones fit now; the large terrain pool stays at 32 x 1 MiB to avoid adding substantial RAM use.
-#define WB_SMALL 256
+// Two pools of slots: up to 256 small targets and 32 larger linear targets. Keep the whole buffer at or below
+// 160 MiB even when LARECOMP_WRITEBACK_MAX is raised to 1 MiB: use 128 small slots above 512 KiB, otherwise 256.
+#define WB_SMALL_MAX 256
 #define WB_BIG 32
-#define WB_SLOTS (WB_SMALL + WB_BIG)
+#define WB_SLOTS (WB_SMALL_MAX + WB_BIG)
+static int wb_small_count(void) { return WB_MAX > 512u * 1024u ? WB_SMALL_MAX / 2 : WB_SMALL_MAX; }
 typedef struct { uint64_t seq, addr, pitch, off, order; uint32_t wb, hb, bpb, bh, fmt, size; bool busy; } WbEntry;  // (pitch: linear rows, 0: block-linear; off, size: its slot in wb_buf; order: when queued)
 static WbEntry wb_ent[WB_SLOTS];
 static int wb_next_small, wb_next_big;
@@ -2854,7 +2854,7 @@ static void wb_queue(NvnTexture *t) {
     pthread_mutex_lock(&wb_lock);
     if (!wb_buf) {
         VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-                                 .size = (VkDeviceSize)WB_MAX * WB_SMALL + (VkDeviceSize)WB_SLOT * WB_BIG,
+                                 .size = (VkDeviceSize)WB_MAX * wb_small_count() + (VkDeviceSize)WB_SLOT * WB_BIG,
                                  .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
                                       .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT};
@@ -2875,7 +2875,7 @@ static void wb_queue(NvnTexture *t) {
               (unsigned long long)need, (unsigned long long)padded, (unsigned long long)WB_SLOT);
     bool small = (need > padded ? need : padded) <= WB_MAX;
     int *next = small ? &wb_next_small : &wb_next_big;
-    int base = small ? 0 : WB_SMALL, count = small ? WB_SMALL : WB_BIG;
+    int small_count = wb_small_count();\n    int base = small ? 0 : small_count, count = small ? small_count : WB_BIG;
     WbEntry *e = &wb_ent[base + *next];
     if (e->busy) {
         // Every slot still waits for the GPU. Dropped, the target's texels never reached memory: a tower's cutscene
@@ -2904,7 +2904,7 @@ static void wb_queue(NvnTexture *t) {
     }
     int slot = *next;
     *next = (*next + 1) % count;
-    uint64_t off = small ? (uint64_t)slot * WB_MAX : (uint64_t)WB_MAX * WB_SMALL + (uint64_t)slot * WB_SLOT;
+    uint64_t off = small ? (uint64_t)slot * WB_MAX : (uint64_t)WB_MAX * small_count + (uint64_t)slot * WB_SLOT;
     const FormatInfo *fi = qfi;
     LevelLayout l = ql;
     extern uint64_t nvn_linear_rt_pitch(uint64_t row_bytes);
