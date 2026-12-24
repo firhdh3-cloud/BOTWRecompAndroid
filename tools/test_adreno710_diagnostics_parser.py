@@ -81,6 +81,17 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("Texture memory pressure transitions: 2; 1 entered, 1 cleared", report)
         self.assertIn("lowest MemAvailable at pressure entry: 742 MB", report)
 
+    def test_renderer_stats_expose_feedback_copy_and_wait_pressure(self):
+        log = (
+            "900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
+            "wait 956ms, compile 3 (waited 120ms), fbcopy 18 (229.0 MPix, read 9, breaks 5), "
+            "upload 64.0MB, binds 22 pipe 12 sets"
+        )
+        report = MODULE.analyze(log)
+        self.assertIn("Renderer-stat windows: 1; average GPU wait 956.0 ms", report)
+        self.assertIn("feedback-copy traffic 229.0 MPix/window", report)
+        self.assertIn("900 draws, 12 passes, 956 ms wait, 18 feedback copies", report)
+
 
 if __name__ == "__main__":
     unittest.main()
