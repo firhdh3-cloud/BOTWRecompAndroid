@@ -436,8 +436,8 @@ static bool arabic_font(const char **path, const ImWchar *ranges) {
             if (total && covered == total) break;
         }
         available = best_covered != 0;
-        if (!available) fprintf(stderr, "[ui] Arabic menus: no readable system Arabic font found\\n");
-        else fprintf(stderr, "[ui] Arabic menus: %s covers %zu/%zu required glyphs\\n",
+        if (!available) fprintf(stderr, "[ui] Arabic menus: no readable system Arabic font found\n");
+        else fprintf(stderr, "[ui] Arabic menus: %s covers %zu/%zu required glyphs\n",
                      chosen_path, best_covered, best_total);
     }
     *path = chosen_path;
