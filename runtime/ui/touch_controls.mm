@@ -330,6 +330,7 @@ static void stick_update(int s) {  // (t_lock held)
 // first 15% (the game's dead zone: slow drags would turn nothing).
 static float drag_dx, drag_dy, drag_vx, drag_vy;
 static uint64_t drag_last_ns;
+static bool mouse_camera_drag;  // (physical mouse: right-button drag drives the virtual right stick)
 
 // (the icon layout: always - no right stick drawn, the camera dragged anywhere on the right half)
 static bool drag_camera(void) { return (g_settings.touch_drag_camera || icons_on) && !editing; }
@@ -374,7 +375,6 @@ static void stick_release(int s) {  // (t_lock held)
 }
 
 static bool aiming;  // (icon layout) a gesture finger tilts the right stick
-static bool mouse_camera_drag;  // (desktop/Android mouse): hold the right button and move to turn the camera
 static bool cam_busy;  // (icon layout) a picker or the rune wheel has the right stick: no finger turns the camera
 
 // The rune wheel in steps: the game's moves one rune a tilt of the right stick, and a tilt that followed the finger
