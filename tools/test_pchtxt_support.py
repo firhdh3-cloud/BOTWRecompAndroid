@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Regression checks for the supported NSOBID/offset_shift pchtxt subset."""
 from pathlib import Path
-import re
 
 SOURCE = Path("runtime/codemods.c").read_text()
 REQUIRED = (
