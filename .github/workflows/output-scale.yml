@@ -16,6 +16,11 @@ on:
 permissions:
   contents: read
 
+# Keep only the newest regression run for this branch; every push otherwise queues a full duplicate suite.
+concurrency:
+  group: adreno710-regression-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   output-scale:
     runs-on: ubuntu-latest
