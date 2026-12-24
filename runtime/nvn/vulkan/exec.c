@@ -2767,8 +2767,8 @@ static void wb_max_init(void) {  // (LARECOMP_WRITEBACK_MAX=<bytes>: a larger li
     char *end = NULL;
     unsigned long long value = strtoull(e, &end, 0);
     while (end && *end && isspace((unsigned char)*end)) end++;
-    // 1 MiB is also the linear-target slot size: bound the whole write-back pool to
-    // 160 MiB (128 small slots + 32 big slots), and never allow zero-sized slots.
+    // 1 MiB is also the linear-target slot size: the pool keeps a 160 MiB ceiling
+    // (the small-ring count halves above 512 KiB), and never allows zero-sized slots.
     if (errno != ERANGE && end != e && end && !*end && value >= 1 && value <= 1024u * 1024u)
         wb_max_value = (uint64_t)value;
     else
@@ -2972,7 +2972,7 @@ void vk_wb_forget(uint64_t lo, uint64_t hi) {
 static void wb_apply(uint64_t done) {
     if (!wb_ptr) return;
     pthread_mutex_lock(&wb_lock);
-    // In the order they were queued, not the slots': once the 128 small slots wrapped, a target written back twice
+    // In the order they were queued, not the slots': once the small ring wrapped, a target written back twice
     // (a frame's and the next one's, both landed) took the older texels last - the water turned white and Link's feet
     // sank, with the sync lag off too (2026-10-27, 0.2.1 / issue #43: the 32-slot ring was full every frame, and its
     // wait kept them in order)
