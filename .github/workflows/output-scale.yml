@@ -26,6 +26,8 @@ jobs:
         run: sh tools/test_output_scale.sh
       - name: Test mod ordering and parser regression
         run: sh tools/test_mods_order.sh
+      - name: Test NSOBID-checked pchtxt import and IPS conversion contract
+        run: python3 tools/test_pchtxt_support.py
       - name: Test Android display-upscaling UI scale
         run: python3 tools/test_android_display_ui_scale.py
       - name: Test Android menu font density under Display scaling
