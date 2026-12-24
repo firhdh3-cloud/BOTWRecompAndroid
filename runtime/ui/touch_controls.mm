@@ -811,7 +811,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         hide_mouse_controls.store(true, std::memory_order_relaxed);
         release_all();
         return false;
-    case SDL_EVENT_MOUSE_REMOVED:
+    case SDL_EVENT_MOUSE_REMOVED: {
         // If the active camera mouse disappears while held, release relative mode and
         // clear its virtual-stick state. Otherwise the camera can remain latched.
         if (mouse_camera_drag.load(std::memory_order_relaxed) && e->mdevice.which == mouse_camera_id) {
@@ -831,6 +831,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         SDL_free(mice);
         hide_mouse_controls.store(mouse_count > 0, std::memory_order_relaxed);
         return false;
+    }
     case SDL_EVENT_KEY_DOWN:
         if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat) {
             if (editing) { edit_end(C_CANCEL); return true; }
