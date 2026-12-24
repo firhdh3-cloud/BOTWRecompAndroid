@@ -5,7 +5,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 source = (root / "runtime/nvn/vulkan/gpu_floor.c").read_text(encoding="utf-8")
 checks = {
-    "SM6450 defaults to guarded Auto while saved settings can override it":
+    "SM6450 defaults to guarded Auto GPU clock policy while saved settings can override it":
         "if (floor900_detect()) {" in (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
         and "g_settings.gpu_floor = 2;  // Auto" in (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8"),
     "SM6450 defaults to 720-line output while saved settings can override it":
