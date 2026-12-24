@@ -2053,7 +2053,7 @@ static bool warm_lane_enqueue(void (*fn)(void *), void *arg) {
     return mw_job_push(&wjobs_lock, &wjobs_cond, &wjobs_head, &wjobs_tail, fn, arg, false);
 }
 // What the phone has available (MemAvailable, MB; read at most once a second), for the things made ahead: they wait while it is
-// under LARECOMP_WARM_MEM_MB (1280) - an 8 GB phone playing is often not far above that, and a killed game learns nothing.
+// under LARECOMP_WARM_MEM_MB (1536 by default on Android) - the Adreno 710 target has an 8 GB RAM budget and a ~3.1 GB guest heap; stop prewarming before system memory becomes critically low.
 static uint32_t warm_mem_avail_mb(void) {
     static _Atomic uint64_t at_ns;
     static _Atomic uint32_t mb = UINT32_MAX;
@@ -2076,7 +2076,7 @@ static uint32_t warm_mem_floor_mb(void) {
     if (floor_mb == UINT32_MAX) {
         uint64_t parsed = 0;
         floor_mb = env_u64("LARECOMP_WARM_MEM_MB", &parsed, true) && parsed <= 65536u
-                       ? (uint32_t)parsed : 1280u;
+                       ? (uint32_t)parsed : 1536u;
     }
     return floor_mb;
 }
