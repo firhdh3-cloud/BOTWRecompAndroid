@@ -561,7 +561,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     static final String SYSTEM_DRIVER = "com.botwrecompandroid.action.SYSTEM_DRIVER";
     // (android/run_ver.sh: the game version a test launch ran, and its own start without the launcher)
     static final List<String> KEEP_FROM_RECENTS = Arrays.asList("LARECOMP_DATA_ROOT", "LARECOMP_GAME_LIB",
-            "LARECOMP_SAVE_SEED", "LARECOMP_NO_LAUNCHER");
+            "LARECOMP_SAVE_SEED", "LARECOMP_NO_LAUNCHER", "LARECOMP_LOG_RENDERER_STATS");
 
     @Override
     protected void onNewIntent(Intent intent) {

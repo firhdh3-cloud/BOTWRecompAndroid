@@ -96,6 +96,8 @@ class DiagnosticParserTests(unittest.TestCase):
         source = (ROOT / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         self.assertIn('getenv("LARECOMP_LOG_RENDERER_STATS")', source)
         self.assertIn('LOG("[vk] renderer: %s\\n", stats_text)', source)
+        activity = (ROOT / "android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java").read_text(encoding="utf-8")
+        self.assertIn('"LARECOMP_LOG_RENDERER_STATS"', activity)
 
 
 if __name__ == "__main__":
