@@ -7,7 +7,7 @@ import tempfile
 import types
 
 # nso.py imports lz4 for NSO decompression; these parser tests don't need it.
- lz4 = types.ModuleType("lz4")
+lz4 = types.ModuleType("lz4")
 lz4.__path__ = []
 lz4_block = types.ModuleType("lz4.block")
 lz4_block.decompress = lambda *a, **k: b""
