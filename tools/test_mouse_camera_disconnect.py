@@ -3,6 +3,10 @@
 from pathlib import Path
 
 source = (Path(__file__).resolve().parents[1] / "runtime/ui/touch_controls.mm").read_text()
+assert "static std::atomic<bool> mouse_camera_drag{false};" in source
+assert "mouse_camera_drag.load(std::memory_order_relaxed)" in source
+assert "mouse_camera_drag.store(true, std::memory_order_relaxed);" in source
+assert "mouse_camera_drag.store(false, std::memory_order_relaxed);" in source
 assert "static SDL_MouseID mouse_camera_id;" in source
 assert "static Uint32 mouse_camera_window_id;" in source
 assert "mouse_camera_id = e->button.which;" in source

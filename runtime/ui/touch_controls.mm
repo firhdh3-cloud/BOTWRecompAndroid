@@ -331,7 +331,7 @@ static void stick_update(int s) {  // (t_lock held)
 // first 15% (the game's dead zone: slow drags would turn nothing).
 static float drag_dx, drag_dy, drag_vx, drag_vy;
 static uint64_t drag_last_ns;
-static bool mouse_camera_drag;  // (physical mouse: right-button drag drives the virtual right stick)
+static std::atomic<bool> mouse_camera_drag{false};  // (physical mouse: right-button drag drives the virtual right stick)
 static SDL_MouseID mouse_camera_id;
 static Uint32 mouse_camera_window_id;
 // A physical mouse takes over the pointer UI: hide touch buttons on movement, restore them on the next real touch.
@@ -346,7 +346,7 @@ static void drag_frame(void) {  // (t_lock held) once a presented frame
     drag_last_ns = now;
     // A physical mouse supplies relative travel directly; it does not create a virtual touch stick.
     // Keep it on the same right-stick path as the touch drag so it works even when Direct camera is off.
-    bool mouse = mouse_camera_drag;
+    bool mouse = mouse_camera_drag.load(std::memory_order_relaxed);
     if ((!drag_camera() && !mouse) || (!stick[1].on && !mouse)) {
         drag_vx = drag_vy = drag_dx = drag_dy = 0;
         return;
@@ -744,7 +744,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     // with relative motion so the pointer can keep turning past the window edges.
     if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) {
         if (!menu_input_captured() && !editing) {
-            mouse_camera_drag = true;
+            mouse_camera_drag.store(true, std::memory_order_relaxed);
             mouse_camera_id = e->button.which;
             mouse_camera_window_id = e->button.windowID;
             SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), true);
@@ -753,7 +753,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     }
     if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT &&
         mouse_camera_drag && e->button.which == mouse_camera_id) {
-        mouse_camera_drag = false;
+        mouse_camera_drag.store(false, std::memory_order_relaxed);
         SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
         mouse_camera_id = 0;
         mouse_camera_window_id = 0;
@@ -763,10 +763,10 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         pthread_mutex_unlock(&t_lock);
         return true;
     }
-    if (e->type == SDL_EVENT_MOUSE_MOTION && mouse_camera_drag &&
+    if (e->type == SDL_EVENT_MOUSE_MOTION && mouse_camera_drag.load(std::memory_order_relaxed) &&
         e->motion.which == mouse_camera_id) {
         if (menu_input_captured() || editing) {
-            mouse_camera_drag = false;
+            mouse_camera_drag.store(false, std::memory_order_relaxed);
             SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
             mouse_camera_id = 0;
             mouse_camera_window_id = 0;
@@ -788,8 +788,8 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     }
     switch (e->type) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
-        if (mouse_camera_drag) {
-            mouse_camera_drag = false;
+        if (mouse_camera_drag.load(std::memory_order_relaxed)) {
+            mouse_camera_drag.store(false, std::memory_order_relaxed);
             if (SDL_Window *window = SDL_GetWindowFromID(mouse_camera_window_id))
                 SDL_SetWindowRelativeMouseMode(window, false);
             mouse_camera_id = 0;
@@ -814,8 +814,8 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     case SDL_EVENT_MOUSE_REMOVED:
         // If the active camera mouse disappears while held, release relative mode and
         // clear its virtual-stick state. Otherwise the camera can remain latched.
-        if (mouse_camera_drag && e->mdevice.which == mouse_camera_id) {
-            mouse_camera_drag = false;
+        if (mouse_camera_drag.load(std::memory_order_relaxed) && e->mdevice.which == mouse_camera_id) {
+            mouse_camera_drag.store(false, std::memory_order_relaxed);
             if (SDL_Window *window = SDL_GetWindowFromID(mouse_camera_window_id))
                 SDL_SetWindowRelativeMouseMode(window, false);
             mouse_camera_id = 0;
