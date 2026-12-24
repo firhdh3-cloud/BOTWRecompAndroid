@@ -66,7 +66,7 @@ def to_ips(text: str, expected_id: str):
 patch = to_ips(FIXTURE, "CD57B23FA4BBAD65803D9788C01821EE")
 assert patch[:5] == b"PATCH" and patch[-3:] == b"EOF"
 assert patch[5:8] == (0x00D7EF58).to_bytes(3, "big")
-assert patch[8:10] == b"\\x00\\x04"
+assert patch[8:10] == bytes((0, 4))
 assert patch[10:14] == bytes.fromhex("29019F1A")
 assert patch[14:17] == (0x00D7EFCC).to_bytes(3, "big")
 assert len(patch) == 5 + (3 + 2 + 4) * 2 + 3
