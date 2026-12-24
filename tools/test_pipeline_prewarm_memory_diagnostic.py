@@ -19,8 +19,8 @@ checks = {
         "now - pw_mem_stop_report_ns >= 30000000000ull" in gate,
     "memory-stop counter remains cumulative":
         "pw_mem_stops++;" in gate,
-    "default memory safety floor remains 1280 MB":
-        ": 1280u;" in exec_source[exec_source.index("static uint32_t warm_mem_floor_mb"):],
+    "default memory safety floor remains 1536 MB":
+        ": 1536u;" in exec_source[exec_source.index("static uint32_t warm_mem_floor_mb"):],
 }
 for name, passed in checks.items():
     print(f"{'PASS' if passed else 'FAIL'}: {name}")
