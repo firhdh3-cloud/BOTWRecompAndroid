@@ -60,6 +60,27 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("No recognized diagnostic records found", report)
         self.assertIn("not proof of a fix", report)
 
+    def test_writeback_pool_waits_are_reported_by_detailed_parser(self):
+        log = "\\n".join([
+            "[vk] write-back small slots full (256 so far; slot 255/256): waiting for the GPU (submission 812)",
+            "[vk] write-back large slots full (32 so far; slot 31/32): waiting for the GPU (submission 813)",
+            "[vk] write-back small slots full (512 so far; slot 255/256): dropped, not waiting for the GPU (submission 814)",
+        ])
+        report = MODULE.analyze(log)
+        self.assertIn("Write-back ring-full events: 3 log records", report)
+        self.assertIn("small: latest 255/256 slots occupied, cumulative full count 512, 1 wait records, 1 drop records", report)
+        self.assertIn("large: latest 31/32 slots occupied, cumulative full count 32, 1 wait records, 0 drop records", report)
+        self.assertIn("compare small vs large pool", report)
+
+    def test_texture_memory_pressure_hysteresis_transitions_are_reported(self):
+        log = "\\n".join([
+            "[vk] texture memory pressure entered (MemAvailable 742 MB); using content-preserving page reclaim",
+            "[vk] texture memory pressure cleared (MemAvailable 1104 MB); using content-preserving page reclaim",
+        ])
+        report = MODULE.analyze(log)
+        self.assertIn("Texture memory pressure transitions: 2; 1 entered, 1 cleared", report)
+        self.assertIn("lowest MemAvailable at pressure entry: 742 MB", report)
+
 
 if __name__ == "__main__":
     unittest.main()
