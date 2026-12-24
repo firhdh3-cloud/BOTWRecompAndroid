@@ -9,6 +9,9 @@ thermal = source[start:end]
 mode_start = source.index("int fps_mode_now(void)")
 mode_end = source.index("\nint fps_mode_fps(void)", mode_start)
 mode = source[mode_start:mode_end]
+hot_start = source.index("bool framepace_thermal_hot(void)")
+hot_end = source.index("\nbool framepace_thermal_capped(void)", hot_start)
+hot = source[hot_start:hot_end]
 cap_start = source.index("bool framepace_thermal_capped(void)")
 cap_end = source.index("\nstatic int env_fps", cap_start)
 cap = source[cap_start:cap_end]
@@ -17,7 +20,8 @@ checks = {
     "thermal producer publishes hot state with release ordering": "atomic_store_explicit(&g_thermal_hot, hot_state, memory_order_release)" in thermal,
     "thermal producer publishes cooled state": "atomic_store_explicit(&g_thermal_hot, 0, memory_order_release)" in thermal,
     "frame-mode reader uses acquire ordering": "atomic_load_explicit(&g_thermal_hot, memory_order_acquire)" in mode,
-    "thermal-cap query uses acquire ordering": "atomic_load_explicit(&g_thermal_hot, memory_order_acquire)" in cap,
+    "thermal-hot helper uses acquire ordering": "atomic_load_explicit(&g_thermal_hot, memory_order_acquire)" in hot,
+    "thermal-cap query delegates to thermal-hot helper": "framepace_thermal_hot()" in cap,
     "120-to-60-to-30 escalation thresholds are preserved": "++still >= 60" in thermal and "hot_state == 1 ? 2 : 1" in mode,
     "cooldown threshold remains 30 samples": "++cool >= 30" in thermal,
     "thermal override uses atomic one-time publication": "static _Atomic int env = -2" in thermal and "atomic_compare_exchange_strong_explicit(&env" in thermal,
