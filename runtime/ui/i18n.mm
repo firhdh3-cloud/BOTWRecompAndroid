@@ -33,6 +33,7 @@ extern "C" {
 typedef const char *const Pair[2];
 static const char *const kAr[][2] = {
 #include "i18n_ar.inc"
+#include "i18n_ar_extra.inc"
 };
 static const char *const kPt[][2] = {
 #include "i18n_pt.inc"
@@ -168,6 +169,9 @@ const char *tr(const char *en) {
         for (size_t i = 0; i < t->n; i++) {
             if (strcmp(t->rows[i][0], en)) continue;
             std::string value = t->rows[i][1];
+            // Neither Baloo 2 nor the Arabic system font has U+2190: it showed as '?'.
+            if (!strcmp(t->code, "ar"))
+                for (size_t at; (at = value.find("\xe2\x86\x90")) != std::string::npos;) value.replace(at, 3, "-");
             if (!strcmp(t->code, "ar")) value = arabic_shape_bidi(value.c_str());
             it = map.emplace(en, std::move(value)).first;
             break;
@@ -403,7 +407,7 @@ void i18n_merge_fonts(ImFontAtlas *atlas, float size_px) {
             cfg.OversampleH = 1;
             cfg.OversampleV = 1;
             cfg.PixelSnapH = true;
-            atlas->AddFontFromFileTTF(path, size_px * 0.68f, &cfg, ranges);
+            atlas->AddFontFromFileTTF(path, size_px * 0.92f, &cfg, ranges);
         }
     }
     for (int script : {SCRIPT_CJK, SCRIPT_CYR}) {  // (a letter in both: the first font's)
