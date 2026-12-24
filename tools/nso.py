@@ -19,25 +19,45 @@ def header(path):
 
 
 def read_ips(path):
-    """An IPS / IPS32 patch (Atmosphere's exefs patches, as emulators take them): [(offset, bytes)], the offsets
-    into the NSO as loaded with its 0x100-byte header in front (so image offset = offset - 0x100)."""
-    d = open(path, 'rb').read()
+    """Read a complete IPS/IPS32 patch; offsets include the 0x100-byte NSO header."""
+    with open(path, 'rb') as f:
+        d = f.read()
+    if len(d) < 8 or d[:5] not in (b'PATCH', b'IPS32'):
+        raise ValueError("%s: invalid IPS/IPS32 header" % path)
     wide = d[:5] == b'IPS32'
-    assert wide or d[:5] == b'PATCH', path
-    p, out, osz = 5, [], 4 if wide else 3
+    osz = 4 if wide else 3
+    eof = b'EEOF' if wide else b'EOF'
+    p, out = 5, []
     while True:
-        if d[p:p + osz] == (b'EEOF' if wide else b'EOF'):
+        if len(d) - p < osz:
+            raise ValueError("%s: missing or truncated EOF marker" % path)
+        if d[p:p + osz] == eof:
+            p += osz
+            tail = len(d) - p
+            # IPS may append a 3-byte truncate size; IPS32 uses 4 bytes.
+            if tail not in (0, osz):
+                raise ValueError("%s: invalid trailing data after EOF" % path)
             return out
+        if len(d) - p < osz + 2:
+            raise ValueError("%s: truncated patch record header" % path)
         off = int.from_bytes(d[p:p + osz], 'big')
         n = int.from_bytes(d[p + osz:p + osz + 2], 'big')
         p += osz + 2
-        if n == 0:  # (run-length: a size and one byte)
+        if n == 0:
+            if len(d) - p < 3:
+                raise ValueError("%s: truncated RLE record" % path)
             rl = int.from_bytes(d[p:p + 2], 'big')
-            out.append((off, bytes([d[p + 2]]) * rl))
+            value = d[p + 2]
             p += 3
+            if rl == 0:
+                raise ValueError("%s: zero-length RLE record" % path)
+            payload = bytes([value]) * rl
         else:
-            out.append((off, d[p:p + n]))
+            if n > len(d) - p:
+                raise ValueError("%s: truncated data record" % path)
+            payload = d[p:p + n]
             p += n
+        out.append((off, payload))
 
 
 class Nso:
