@@ -11,6 +11,9 @@ REQUIRED = (
     '"@stop"',
     "NSOBID mismatch",
     "convert_pchtxts(dir, bid)",
+    "remove(dst);  // Never leave an older converted patch active",
+    "shift = 0;\n    save = NULL;",
+    "address > 0xFFFFFF - shift",
     'strstr(a, "-pchtxt-")',
 )
 for token in REQUIRED:
