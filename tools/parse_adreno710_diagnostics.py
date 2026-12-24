@@ -38,6 +38,14 @@ CMD_OP_RE = re.compile(
     rf"\(data {FLOAT} KB\), largest (\d+) bytes"
 )
 
+RENDER_STATS_RE = re.compile(
+    rf"(\\d+) draws, (\\d+) skipped, (\\d+) passes, (\\d+) dispatches "
+    rf"\\((\\d+) chained\\), (\\d+) flushes, wait {FLOAT}ms, compile (\\d+) "
+    rf"\\(waited {FLOAT}ms\\), fbcopy (\\d+) \\(({FLOAT}) MPix, read (\\d+), breaks (\\d+)\\), "
+    rf"upload {FLOAT}MB, binds (\\d+) pipe (\\d+) sets"
+)
+
+
 WRITEBACK_RE = re.compile(
     r"\[vk\] write-back (small|large) slots full \((\d+) so far; slot (\d+)/(\d+)\): "
     r"(waiting for|dropped, not waiting for) the GPU \(submission (\d+)\)"
@@ -58,7 +66,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(log_text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, writebacks, pressure = [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure = [], [], [], [], [], [], [], [], [], [], []
     for line in log_text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -90,6 +98,12 @@ def analyze(log_text: str) -> str:
         if m:
             cmdops.append((m.group(1), int(m.group(2)), float(m.group(3)),
                            float(m.group(4)), int(m.group(5))))
+        m = RENDER_STATS_RE.search(line)
+        if m:
+            render_stats.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
+                                 int(m.group(5)), int(m.group(6)), float(m.group(7)), int(m.group(8)),
+                                 float(m.group(9)), int(m.group(10)), float(m.group(11)), int(m.group(12)),
+                                 int(m.group(13)), float(m.group(14)), int(m.group(15)), int(m.group(16))))
         m = WRITEBACK_RE.search(line)
         if m:
             writebacks.append((m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4)), m.group(5), int(m.group(6))))
@@ -190,6 +204,16 @@ def analyze(log_text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
+    if render_stats:
+        out.append(f"Renderer-stat windows: {len(render_stats)}; average GPU wait {mean(render_stats, 6):.1f} ms, "
+                   f"shader-build wait {mean(render_stats, 8):.1f} ms, feedback copies {mean(render_stats, 9):.1f}, "
+                   f"feedback-copy traffic {mean(render_stats, 10):.1f} MPix/window")
+        out.append(f"  latest renderer stats: {render_stats[-1][0]} draws, {render_stats[-1][2]} passes, "
+                   f"{render_stats[-1][6]:.0f} ms wait, {render_stats[-1][9]} feedback copies "
+                   f"({render_stats[-1][10]:.1f} MPix), {render_stats[-1][13]:.1f} MB upload")
+    else:
+        out.append("Renderer stats: none (renderer_stats text absent).")
+
     if writebacks:
         out.append(f"Write-back ring-full events: {len(writebacks)} log records")
         for kind in ("small", "large"):
@@ -214,7 +238,7 @@ def analyze(log_text: str) -> str:
     else:
         out.append("Texture memory pressure: no transition records.")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or writebacks or pressure):
+    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
