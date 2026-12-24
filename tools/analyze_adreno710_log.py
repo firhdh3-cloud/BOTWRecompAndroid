@@ -134,7 +134,7 @@ def analyze(text: str) -> str:
         detailed = [row for row in pace if len(row) >= 11]
         if detailed:
             out.append("  average game/render/GPU: " +
-                       "/".join(fmt(mean(pace, i), " ms") for i in (7, 8, 9)))
+                       "/".join(fmt(mean(detailed, i), " ms") for i in (7, 8, 9)))
             avg_period, avg_gpu, avg_game, avg_render, avg_exec = (
                 mean(detailed, 0), mean(detailed, 9), mean(detailed, 7), mean(detailed, 8), mean(detailed, 3)
             )
