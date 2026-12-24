@@ -300,20 +300,22 @@ bool i18n_want_glyphs(const char *text) {
 enum { SCRIPT_CJK, SCRIPT_CYR };
 // The phone font for a script (checked once with ImGui's reader: variable CFF2 fonts it can't read): its path and its
 // face in a collection; false: none
-static bool script_font(int script, const char *code, const char **path, int *fno) {
+static bool script_font(int script, const char *code, const char **path, int *fno, const ImWchar *ranges) {
     static int chosen[2] = {-2, -2};
     static const char *chosen_path[2];
     static std::string chosen_code[2];
+    static size_t chosen_coverage[2], chosen_total[2];
     // The CJK collection face depends on the selected language (Japanese vs Korean vs Chinese).
     // Reusing the first face after a language switch can leave valid code points without glyphs.
     if (chosen[script] == -2 || chosen_code[script] != code) {
         chosen[script] = -1;
         chosen_path[script] = NULL;
+        chosen_coverage[script] = chosen_total[script] = 0;
         chosen_code[script] = code;
         bool cjk = script == SCRIPT_CJK;
         // Candidates, the language's own first: Xiaomi's MiSans (HyperOS), then Google's NotoSansCJK collection
         // (Japanese, Korean, Simplified, Traditional Chinese faces in that order: Android's fonts.xml). A menu in
-        // another language (a cheat file's names): the Simplified Chinese face
+        // another language (a cheat file's names): the Simplified Chinese face.
         int face = !strcmp(code, "ja") ? 0 : !strcmp(code, "ko") ? 1 : !strcmp(code, "zh-Hant") ? 3 : 2;
         static const char *const own[] = {"/system/fonts/MiSansJapaneseVF.ttf", "/system/fonts/MiSansKoreanVF.ttf",
                                           "/system/fonts/MiSansVF.ttf", "/system/fonts/MiSansTCVF.ttf"};
@@ -325,10 +327,9 @@ static bool script_font(int script, const char *code, const char **path, int *fn
                                                 "/system/fonts/NotoSans-Regular.ttf"};
         const char *const *list = cjk ? cjk_fonts : cyr_fonts;
         size_t n = cjk ? sizeof cjk_fonts / sizeof *cjk_fonts : sizeof cyr_fonts / sizeof *cyr_fonts;
-        // a letter of the script the font must have (あ, 한, 中, Я)
-        int probe = !cjk ? 0x042F : !strcmp(code, "ja") ? 0x3042 : !strcmp(code, "ko") ? 0xD55C : 0x4E2D;
-        for (size_t i = 0; i < n && chosen[script] < 0; i++) {
-            FILE *f = fopen(list[i], "rb");  // (a missing file is an assertion in ImGui)
+        const unsigned first = cjk ? 0x2E80 : 0x0400, last = cjk ? 0xFFEF : 0x052F;
+        for (size_t i = 0; i < n; i++) {
+            FILE *f = fopen(list[i], "rb");  // a missing file is not passed to ImGui
             if (!f) continue;
             std::vector<unsigned char> data;
             fseek(f, 0, SEEK_END);
@@ -337,17 +338,37 @@ static bool script_font(int script, const char *code, const char **path, int *fn
             if (size > 0) data.resize((size_t)size);
             bool read = size > 0 && fread(data.data(), 1, data.size(), f) == data.size();
             fclose(f);
-            int fn = strstr(list[i], ".ttc") ? face : 0, off = read ? stbtt_GetFontOffsetForIndex(data.data(), fn) : -1;
+            int fn = strstr(list[i], ".ttc") ? face : 0;
+            int off = read ? stbtt_GetFontOffsetForIndex(data.data(), fn) : -1;
             stbtt_fontinfo info;
-            if (off >= 0 && stbtt_InitFont(&info, data.data(), off) && stbtt_FindGlyphIndex(&info, probe) != 0) {
+            if (off < 0 || !stbtt_InitFont(&info, data.data(), off)) {
+                fprintf(stderr, "[ui] menus in %s: %s can't be parsed\n", code, list[i]);
+                continue;
+            }
+            size_t covered = 0, total = 0;
+            for (const ImWchar *r = ranges; r && r[0]; r += 2) {
+                unsigned lo = r[0] < first ? first : r[0];
+                unsigned hi = r[1] > last ? last : r[1];
+                for (unsigned cp = lo; lo <= hi && cp <= hi; cp++) {
+                    if (!(cjk ? cp_cjk(cp) : cp_cyr(cp))) continue;
+                    total++;
+                    if (stbtt_FindGlyphIndex(&info, cp) != 0) covered++;
+                }
+            }
+            // Pick the candidate covering the largest share of the actual menu strings, not just one probe glyph.
+            // A partial font is retained only if no later candidate covers more of the required script.
+            if (total && covered > chosen_coverage[script]) {
                 chosen[script] = fn;
                 chosen_path[script] = list[i];
-            } else {
-                fprintf(stderr, "[ui] menus in %s: %s can't be used\n", code, list[i]);
+                chosen_coverage[script] = covered;
+                chosen_total[script] = total;
             }
+            if (total && covered == total) break;
         }
-        if (chosen[script] >= 0) fprintf(stderr, "[ui] menus in %s: glyphs from %s\n", code, chosen_path[script]);
-        else fprintf(stderr, "[ui] menus in %s: no system font with its letters\n", code);
+        if (chosen[script] >= 0)
+            fprintf(stderr, "[ui] menus in %s: %s covers %zu/%zu required glyphs\n", code, chosen_path[script],
+                    chosen_coverage[script], chosen_total[script]);
+        else fprintf(stderr, "[ui] menus in %s: no readable system font for its script\n", code);
     }
     *path = chosen_path[script];
     *fno = chosen[script];
@@ -420,7 +441,7 @@ void i18n_merge_fonts(ImFontAtlas *atlas, float size_px) {
     for (int script : {SCRIPT_CJK, SCRIPT_CYR}) {  // (a letter in both: the first font's)
         const char *path;
         int fno;
-        if (!(script == SCRIPT_CJK ? cjk : cyr) || !script_font(script, code, &path, &fno)) continue;
+        if (!(script == SCRIPT_CJK ? cjk : cyr) || !script_font(script, code, &path, &fno, ranges)) continue;
         ImFontConfig cfg;
         cfg.MergeMode = true;
         cfg.FontNo = fno;
