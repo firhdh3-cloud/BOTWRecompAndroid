@@ -224,7 +224,8 @@ static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
         if (!ok) break;
         have_record = true;
     }
-    free(scan);\n    if (!ok || !have_id || !have_record) { free(data); return false; }
+    free(scan);
+    if (!ok || !have_id || !have_record) { free(data); return false; }
 
     char tmp[1500];
     if (snprintf(tmp, sizeof tmp, "%s.tmp", dst) >= (int)sizeof tmp) { free(data); return false; }
