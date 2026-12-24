@@ -1807,7 +1807,9 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     float scale = (float)(th / 1080.0);
 #ifdef __ANDROID__
     if (scale < 0.45f) scale = 0.45f;
-    io.FontGlobalScale = scale;
+    // The 1080p design fonts looked too small on phone-sized Android displays.
+    // Enlarge glyphs without changing the layout's physical-pixel scale.
+    io.FontGlobalScale = scale * 1.15f;
 #endif // __ANDROID__
 
 #ifdef __APPLE__
