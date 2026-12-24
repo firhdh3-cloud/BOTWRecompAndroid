@@ -7,6 +7,7 @@
 #include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef __ANDROID__
@@ -1295,25 +1296,68 @@ static void dump_tex_init(void) {
 }
 static uint64_t full_hash_budget, full_hash_budget_frame;
 
+// The 8-GB Adreno 710 can still exhaust *available* system RAM after the world
+// and guest heap are populated. MemTotal-based low-RAM detection misses this.
+// Sample MemAvailable infrequently, with hysteresis, and reuse the existing
+// content-preserving pageout path instead of discarding texture contents.
+#ifdef __ANDROID__
+static bool tex_memory_pressure(void) {
+    static _Atomic int pressure = -1;
+    static _Atomic uint64_t next_sample_ns;
+    uint64_t now = SDL_GetTicksNS();
+    uint64_t next = atomic_load_explicit(&next_sample_ns, memory_order_relaxed);
+    if (now >= next && atomic_compare_exchange_strong_explicit(
+            &next_sample_ns, &next, now + 5ull * 1000000000ull,
+            memory_order_relaxed, memory_order_relaxed)) {
+        long available_kb = -1;
+        FILE *f = fopen("/proc/meminfo", "r");
+        if (f) {
+            char line[128];
+            while (fgets(line, sizeof line, f))
+                if (sscanf(line, "MemAvailable: %ld kB", &available_kb) == 1) break;
+            fclose(f);
+        }
+        int old = atomic_load_explicit(&pressure, memory_order_relaxed);
+        if (available_kb >= 0) {
+            // Enter below 768 MiB; leave only after recovery above 1 GiB.
+            int active = old == 1 ? available_kb < 1024L * 1024 : available_kb < 768L * 1024;
+            atomic_store_explicit(&pressure, active, memory_order_relaxed);
+            if (active != (old == 1))
+                LOG("[vk] texture memory pressure %s (MemAvailable %ld MB); using content-preserving page reclaim\n",
+                    active ? "entered" : "cleared", available_kb / 1024);
+        } else if (old < 0) {
+            atomic_store_explicit(&pressure, 0, memory_order_relaxed);
+        }
+    }
+    return atomic_load_explicit(&pressure, memory_order_relaxed) == 1;
+}
+#else
+static bool tex_memory_pressure(void) { return false; }
+#endif
+
 // Low RAM (exec.c vk_low_ram): the periodic full hash of textures the page write tracking saw unwritten is left out
 // (LARECOMP_TEX_PERIODIC=1 / 0); on a 4 GB tablet the game's memory is mostly in swap, and the safety net read every
 // texture back in.
 static bool tex_periodic(void) {
     static int on = -1;
     int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
-    if (value < 0) {
+    const char *e = getenv("LARECOMP_TEX_PERIODIC");
+    if (e) {
+        if (value < 0) {
+            int selected = env_int_value(e, 0) != 0;
+            int expected = -1;
+            __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+            value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+        }
+    } else {
         extern bool vk_low_ram(void);
-        const char *e = getenv("LARECOMP_TEX_PERIODIC");
-        int selected = e ? env_int_value(e, 0) != 0 : !vk_low_ram();
-        int expected = -1;
-        __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-        value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+        value = !(vk_low_ram() || tex_memory_pressure());
     }
     if (!value) {
         static atomic_bool logged;
         bool expected = false;
         if (atomic_compare_exchange_strong(&logged, &expected, true))
-            LOG("[vk] textures: no periodic full hash of unwritten ones (low RAM)\n");
+            LOG("[vk] textures: no periodic full hash of unwritten ones (memory pressure / low RAM)\\n");
     }
     return value != 0;
 }
@@ -1330,20 +1374,24 @@ static bool tex_periodic(void) {
 static int tex_discard_mode(void) {  // 0 off, 1 contents kept (pageout / cold), 2 zero pages (DONTNEED)
     static int on = -1;
     int value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
-    if (value < 0) {
+    const char *e = getenv("LARECOMP_TEX_DISCARD");
+    if (e) {
+        if (value < 0) {
+            int selected = env_int_value(e, 0);
+            if (selected < 0 || selected > 2) selected = 1;
+            int expected = -1;
+            __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
+            value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+        }
+    } else {
         extern bool vk_low_ram(void);
-        const char *e = getenv("LARECOMP_TEX_DISCARD");
-        int selected = e ? env_int_value(e, 0) : vk_low_ram() ? 1 : 0;
-        if (selected < 0 || selected > 2) selected = 1;
-        int expected = -1;
-        __atomic_compare_exchange_n(&on, &expected, selected, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE);
-        value = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+        value = (vk_low_ram() || tex_memory_pressure()) ? 1 : 0;
     }
     if (value) {
         static atomic_bool logged;
         bool expected = false;
         if (atomic_compare_exchange_strong(&logged, &expected, true))
-            LOG("[vk] textures: guest bytes given back after upload (low RAM; %s)\n",
+            LOG("[vk] textures: guest bytes given back after upload (memory pressure / low RAM; %s)\\n",
                 value == 2 ? "zero pages, LARECOMP_TEX_DISCARD=2" : "to swap, contents kept");
     }
     return value;
