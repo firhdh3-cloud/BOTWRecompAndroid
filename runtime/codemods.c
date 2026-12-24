@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 #include "hle.h"
 #include "mods.h"
@@ -200,8 +201,11 @@ static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
 
     bool have_id = false, enabled = false, have_record = false, ok = true;
     uint64_t shift = 0;
+    char *scan = malloc(len + 1);
+    if (!scan) { free(data); return false; }
+    memcpy(scan, data, len + 1);
     char *save = NULL;
-    for (char *line = strtok_r((char *)data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+    for (char *line = strtok_r(scan, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r') line++;
         size_t n = strlen(line);
         while (n && (line[n - 1] == ' ' || line[n - 1] == '\t' || line[n - 1] == '\r')) line[--n] = 0;
@@ -241,7 +245,7 @@ static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
         if (!ok) break;
         have_record = true;
     }
-    if (!ok || !have_id || !have_record) { free(data); return false; }
+    free(scan);\n    if (!ok || !have_id || !have_record) { free(data); return false; }
 
     char tmp[1500];
     if (snprintf(tmp, sizeof tmp, "%s.tmp", dst) >= (int)sizeof tmp) { free(data); return false; }
