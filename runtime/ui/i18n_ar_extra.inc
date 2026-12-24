@@ -154,3 +154,6 @@
 {"Cancel", "إلغاء"},
 {"OK", "موافق"},
 {"A  type      B  delete      Start / +  OK      (%d / %d)", "A كتابة      B حذف      Start / + موافق      (%d / %d)"},
+{"High performance", "أداء عالٍ"},
+{"High performance mode", "وضع الأداء العالي"},
+{"High performance: keeps the Adreno GPU clock floor active while the game runs. This can reduce clock-ramp stalls and improve frame consistency, but uses more battery and produces more heat; use active phone cooling and turn it off if temperatures rise or performance starts throttling. Auto: raises the floor only for measured GPU-bound deadline misses. The floor pauses automatically while Android thermal protection reports overheating. Off: leave clocks to the driver. This control is available only with a compatible Turnip driver on Adreno. Applies at once.", "أداء عالٍ: يُبقي تردد المعالج الرسومي Adreno مرفوعاً أثناء اللعب. قد يقلل التقطع ويحسّن ثبات الإطارات، لكنه يستهلك البطارية أكثر ويرفع الحرارة؛ استخدم مروحة تبريد وأوقفه إذا ارتفعت الحرارة أو بدأ الأداء يتراجع. تلقائي: يرفع التردد فقط عندما تتأخر الإطارات بسبب المعالج الرسومي. يتوقف الرفع تلقائياً ما دامت حماية الحرارة في Android تبلغ عن سخونة زائدة. إيقاف: يُترك التردد لبرنامج التشغيل. متاح فقط مع برنامج تشغيل Turnip متوافق على Adreno. يُطبق فوراً."},
