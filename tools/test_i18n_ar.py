@@ -82,7 +82,7 @@ for key, value in extra:
     if sorted(PLACEHOLDER.findall(key)) != sorted(PLACEHOLDER.findall(value)):
         bad_extra.append(key)
 assert not bad_extra, "extra Arabic printf placeholder mismatch: " + repr(bad_extra)
-assert any("\\u0627" <= ch <= "\\u064a" for _, value in extra for ch in value), (
+assert any("\u0627" <= ch <= "\u064a" for _, value in extra for ch in value), (
     "Arabic extra translation table has no Arabic text"
 )
 
