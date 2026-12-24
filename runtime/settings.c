@@ -98,8 +98,7 @@ Settings g_settings = {
     .pipe_prewarm = true,       // (Android: warm recorded Vulkan pipelines during loading screens to reduce first-use shader stutter)
     .core_turns = false,        // (an experiment for #401: kernel.c core0_init)
     .sync_lag = false,          // (low-latency default: avoid reading GPU write-backs a frame late; Sync lag remains opt-in)
-    .out_lines = 720,           // (Android performance default: render the scene + HUD at 720 lines before upscaling;
-                                // reduces scene and post-processing pixel cost on mid-range Adreno GPUs)
+    .out_lines = 900,           // (Adreno 710 target: preserve 900p output; Dynamic resolution adjusts the 3D scene separately)
     .scale_filter = SCALE_FILTER_BILINEAR,  // (the present's bilinear sampling, as it always was)
 #else
     .upscaler = UPSCALE_SHARP,  // (MetalFX on macOS, AMD FSR 1 on Windows)
