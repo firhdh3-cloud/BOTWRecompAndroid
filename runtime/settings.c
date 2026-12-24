@@ -303,6 +303,32 @@ void settings_reset_defaults(void) {
     pthread_mutex_unlock(&g_settings_lock);
 }
 
+#ifdef __ANDROID__
+// Parse persisted float lists without trusting their contents. A malformed token must
+// never leave the cursor unchanged (which used to spin forever in the settings loader).
+static bool settings_parse_float_list(const char *text, float *values, size_t count) {
+    float parsed[TOUCH_NCTL2 * 2];
+    if (!text || !values || count > sizeof parsed / sizeof parsed[0]) return false;
+    memcpy(parsed, values, count * sizeof *parsed);
+    const char *p = text;
+    size_t n = 0;
+    while (*p && n < count) {
+        while (*p == ' ' || *p == '\t' || *p == ',') p++;
+        if (!*p) break;
+        char *end = NULL;
+        float value = strtof(p, &end);
+        if (end == p || !isfinite(value)) return false;
+        parsed[n++] = value;
+        p = end;
+        if (*p && *p != ' ' && *p != '\t' && *p != ',') return false;
+    }
+    while (*p == ' ' || *p == '\t' || *p == ',') p++;
+    if (*p) return false;
+    memcpy(values, parsed, n * sizeof *values);
+    return true;
+}
+#endif
+
 void settings_load(void) {
     static bool loaded;
     if (!g_have_defaults) g_defaults = g_settings, g_have_defaults = true;
@@ -393,11 +419,7 @@ void settings_load(void) {
         else if (!strcmp(key, "touch_sticks_hidden")) g_settings.touch_sticks_hidden = atoi(val) != 0;
         else if (!strcmp(key, "touch_half_areas")) g_settings.touch_half_areas = atoi(val) != 0;
         else if (!strcmp(key, "touch_layout")) {  // x,y per control (a share of the screen; negative: default)
-            char *q = val;
-            for (int i = 0; i < TOUCH_NCTL * 2 && *q; i++) {
-                g_settings.touch_pos[i / 2][i % 2] = strtof(q, &q);
-                while (*q == ',' || *q == ' ') q++;
-            }
+            settings_parse_float_list(val, &g_settings.touch_pos[0][0], TOUCH_NCTL * 2);
         }
         else if (!strcmp(key, "touch_scheme")) g_settings.touch_scheme = atoi(val);
         else if (!strcmp(key, "touch_aim_sens")) g_settings.touch_aim_sens = (float)atof(val);
@@ -407,18 +429,10 @@ void settings_load(void) {
             bool two = key[6] == 'i';
             float *s = two ? g_settings.touch_size2 : g_settings.touch_size;
             int n = two ? TOUCH_NCTL2 : TOUCH_NCTL;
-            char *q = val;
-            for (int i = 0; i < n && *q; i++) {
-                s[i] = strtof(q, &q);
-                while (*q == ',' || *q == ' ') q++;
-            }
+            settings_parse_float_list(val, s, n);
         }
         else if (!strcmp(key, "touch_icons_layout")) {  // (the icon layout's: as touch_layout)
-            char *q = val;
-            for (int i = 0; i < TOUCH_NCTL2 * 2 && *q; i++) {
-                g_settings.touch_pos2[i / 2][i % 2] = strtof(q, &q);
-                while (*q == ',' || *q == ' ') q++;
-            }
+            settings_parse_float_list(val, &g_settings.touch_pos2[0][0], TOUCH_NCTL2 * 2);
         }
 #endif
         else if (!strcmp(key, "resolution")) {
@@ -484,10 +498,32 @@ void settings_load(void) {
     g_settings.color_saturation = CLAMPF(g_settings.color_saturation, 0.5f, 1.5f);
     g_settings.color_contrast = CLAMPF(g_settings.color_contrast, 0.8f, 1.3f);
     g_settings.color_brightness = CLAMPF(g_settings.color_brightness, 0.8f, 1.2f);
+    if (!isfinite(g_settings.volume)) g_settings.volume = 1.0f;
     if (g_settings.volume < 0) g_settings.volume = 0;
     if (g_settings.volume > 2) g_settings.volume = 2;
     g_settings.music_volume = g_settings.music_volume < 0 ? 0 : g_settings.music_volume > 100 ? 100 : g_settings.music_volume;
     g_settings.effects_volume = g_settings.effects_volume < 0 ? 0 : g_settings.effects_volume > 100 ? 100 : g_settings.effects_volume;
+#ifdef __ANDROID__
+    // Keep malformed or non-finite persisted touch values from contaminating input transforms/UI geometry.
+#define FINITE_OR(v, fallback) do { if (!isfinite(v)) (v) = (fallback); } while (0)
+    FINITE_OR(g_settings.touch_scale, 1.0f);
+    FINITE_OR(g_settings.touch_opacity, 1.0f);
+    FINITE_OR(g_settings.touch_drag_sens, 1.0f);
+    FINITE_OR(g_settings.touch_aim_sens, 1.0f);
+    FINITE_OR(g_settings.overlay_pos[0], -1.0f);
+    FINITE_OR(g_settings.overlay_pos[1], -1.0f);
+    for (int i = 0; i < TOUCH_NCTL; i++) {
+        FINITE_OR(g_settings.touch_pos[i][0], -1.0f);
+        FINITE_OR(g_settings.touch_pos[i][1], -1.0f);
+        FINITE_OR(g_settings.touch_size[i], 0.0f);
+    }
+    for (int i = 0; i < TOUCH_NCTL2; i++) {
+        FINITE_OR(g_settings.touch_pos2[i][0], -1.0f);
+        FINITE_OR(g_settings.touch_pos2[i][1], -1.0f);
+        FINITE_OR(g_settings.touch_size2[i], 0.0f);
+    }
+#undef FINITE_OR
+#endif
     LOG("[settings] center_world_map %d after loading (aspect %d)\n", g_settings.center_world_map, g_settings.aspect);
     LOG("[settings] loaded %s\n", SETTINGS_FILE);
 }
