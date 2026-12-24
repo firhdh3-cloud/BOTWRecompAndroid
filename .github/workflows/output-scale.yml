@@ -124,7 +124,7 @@ jobs:
           /tmp/test_device_compat
 
   android-apk:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_apk == true
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_apk == true)
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
