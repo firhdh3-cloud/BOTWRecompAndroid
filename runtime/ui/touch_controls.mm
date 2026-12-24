@@ -825,7 +825,11 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
             g_touch_rx = g_touch_ry = 0;
             pthread_mutex_unlock(&t_lock);
         }
-        hide_mouse_controls.store(false, std::memory_order_relaxed);
+        // Keep the pointer UI hidden if another physical mouse is still connected.
+        int mouse_count = 0;
+        SDL_MouseID *mice = SDL_GetMice(&mouse_count);
+        SDL_free(mice);
+        hide_mouse_controls.store(mouse_count > 0, std::memory_order_relaxed);
         return false;
     case SDL_EVENT_KEY_DOWN:
         if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat) {
