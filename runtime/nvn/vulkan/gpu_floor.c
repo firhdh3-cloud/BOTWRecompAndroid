@@ -52,6 +52,7 @@
 
 #include "vk.h"
 #include "../../platform.h"
+#include "../../framepace.h"
 #include "../../rt.h"
 #include "../../settings.h"
 
