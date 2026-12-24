@@ -95,7 +95,7 @@ class DiagnosticParserTests(unittest.TestCase):
     def test_renderer_stats_are_opt_in_logged_for_logcat_collection(self):
         source = (ROOT / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
         self.assertIn('getenv("LARECOMP_LOG_RENDERER_STATS")', source)
-        self.assertIn('LOG("[vk] renderer: %s\\\\n", stats_text)', source)
+        self.assertIn('LOG("[vk] renderer: %s\\n", stats_text)', source)
 
 
 if __name__ == "__main__":

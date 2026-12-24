@@ -2615,7 +2615,7 @@ const char *renderer_stats(void) {
         static uint64_t last_log_ns;
         uint64_t now = SDL_GetTicksNS();
         if (!last_log_ns || now - last_log_ns >= 2000000000ull) {
-            LOG("[vk] renderer: %s\\n", stats_text);
+            LOG("[vk] renderer: %s\n", stats_text);
             last_log_ns = now;
         }
     }
