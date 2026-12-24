@@ -2237,6 +2237,12 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
         List<Doc> kids = children(tree, dir.id);
         Doc r = named(kids, "romfs"), x = named(kids, "exefs");
         if ((r != null && r.dir) || (x != null && x.dir)) return dir;
+        // A standalone ExeFS patch bundle: .pchtxt / IPS files directly in the selected folder.
+        for (Doc k : kids) {
+            if (k.dir || k.name == null) continue;
+            String n = k.name.toLowerCase(java.util.Locale.ROOT);
+            if (n.endsWith(".pchtxt") || n.endsWith(".ips") || n.endsWith(".ips32")) return dir;
+        }
         if (depth >= 5) return null;
         for (Doc k : kids) {
             if (!k.dir || k.name == null) continue;
@@ -2321,11 +2327,19 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             new File(mods, name + ".link").delete();  // (one noted before: the copy from now on)
             stage = new File(mods, ".import-" + name);
             deleteTree(stage);
-            Doc romfsDoc = named(children(tree, mod.id), "romfs"), exefsDoc = named(children(tree, mod.id), "exefs");
+            List<Doc> modKids = children(tree, mod.id);
+            Doc romfsDoc = named(modKids, "romfs"), exefsDoc = named(modKids, "exefs");
             if (romfsDoc != null && romfsDoc.dir) copyDocs(tree, romfsDoc, new File(stage, "romfs"));
             if (exefsDoc != null && exefsDoc.dir) copyDocs(tree, exefsDoc, new File(stage, "exefs"));  // (code mods)
-            for (Doc k : children(tree, mod.id))  // (its notes: the menu shows one as its description)
-                if (!k.dir && k.name != null && k.name.toLowerCase().endsWith(".txt")) copyDoc(tree, k, new File(stage, k.name));
+            // Standalone patch bundles (including the user's exefs/ folder) are normalized into mod/exefs/.
+            File patchDir = new File(stage, "exefs");
+            for (Doc k : modKids) {
+                if (k.dir || k.name == null) continue;
+                String lower = k.name.toLowerCase(java.util.Locale.ROOT);
+                if (lower.endsWith(".pchtxt") || lower.endsWith(".ips") || lower.endsWith(".ips32"))
+                    copyDoc(tree, k, new File(patchDir, k.name));
+                else if (lower.endsWith(".txt")) copyDoc(tree, k, new File(stage, k.name));
+            }
             File dst = new File(mods, name);
             deleteTree(dst);
             if (!stage.renameTo(dst)) throw new IOException("Could not move the mod into place.");
