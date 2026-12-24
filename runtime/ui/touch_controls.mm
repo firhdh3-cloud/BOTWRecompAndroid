@@ -23,6 +23,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
+#include <atomic>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -331,6 +332,8 @@ static void stick_update(int s) {  // (t_lock held)
 static float drag_dx, drag_dy, drag_vx, drag_vy;
 static uint64_t drag_last_ns;
 static bool mouse_camera_drag;  // (physical mouse: right-button drag drives the virtual right stick)
+// A physical mouse takes over the pointer UI: hide touch buttons on movement, restore them on the next real touch.
+static std::atomic<bool> hide_mouse_controls{false};
 
 // (the icon layout: always - no right stick drawn, the camera dragged anywhere on the right half)
 static bool drag_camera(void) { return (g_settings.touch_drag_camera || icons_on) && !editing; }
@@ -686,7 +689,7 @@ extern "C" bool touch_controls_visible(void) {
         if (pad && !hide_auto) release_all();
         hide_auto = pad;
     }
-    return editing || (!hide_auto && !menu_input_captured() && g_settings.touch_controls);
+    return editing || (!hide_auto && !hide_mouse_controls.load(std::memory_order_relaxed) && !menu_input_captured() && g_settings.touch_controls);
 }
 
 // ---- the performance overlay (ui/perf_overlay.mm), dragged with a finger anywhere on the screen - with or without the
@@ -730,6 +733,11 @@ static bool overlay_drag(const SDL_Event *e, float x, float y) {  // true: the f
 
 // SDL events (the UI thread): true when the event was for the on-screen controls.
 extern "C" bool touch_controls_event(const SDL_Event *e) {
+    // A real finger interaction hands the screen back to touch controls.
+    if (e->type == SDL_EVENT_FINGER_DOWN) hide_mouse_controls.store(false, std::memory_order_relaxed);
+    // Physical mouse movement hands the pointer UI over to the mouse and hides touch buttons.
+    if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which != SDL_TOUCH_MOUSEID)
+        hide_mouse_controls.store(true, std::memory_order_relaxed);
     // A physical mouse has no finger events. Use the conventional right-button drag for the camera,
     // with relative motion so the pointer can keep turning past the window edges.
     if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) {
