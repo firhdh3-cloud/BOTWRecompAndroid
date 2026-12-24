@@ -99,9 +99,9 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_parses_writeback_pool_pressure(self):
         log = (
-            "[vk] write-back small slots full (256 so far; slot 255/256): waiting for the GPU (submission 812)\\n"
-            "[vk] write-back large slots full (32 so far; slot 31/32): waiting for the GPU (submission 813)\\n"
-            "[vk] write-back small slots full (512 so far; slot 255/256): dropped, not waiting for the GPU (submission 814)\\n"
+            "[vk] write-back small slots full (256 so far; slot 255/256): waiting for the GPU (submission 812)\n"
+            "[vk] write-back large slots full (32 so far; slot 31/32): waiting for the GPU (submission 813)\n"
+            "[vk] write-back small slots full (512 so far; slot 255/256): dropped, not waiting for the GPU (submission 814)\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Write-back ring-full events: 3 log records", result)
@@ -111,8 +111,8 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_parses_memory_pressure_transitions(self):
         log = (
-            "[vk] texture memory pressure entered (MemAvailable 742 MB); using content-preserving page reclaim\\n"
-            "[vk] texture memory pressure cleared (MemAvailable 1104 MB); using content-preserving page reclaim\\n"
+            "[vk] texture memory pressure entered (MemAvailable 742 MB); using content-preserving page reclaim\n"
+            "[vk] texture memory pressure cleared (MemAvailable 1104 MB); using content-preserving page reclaim\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Texture memory pressure transitions: 2; 1 entered, 1 cleared", result)
