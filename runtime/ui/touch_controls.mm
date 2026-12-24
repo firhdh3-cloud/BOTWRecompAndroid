@@ -752,7 +752,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         }
     }
     if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT &&
-        mouse_camera_drag && e->button.which == mouse_camera_id) {
+        mouse_camera_drag.load(std::memory_order_relaxed) && e->button.which == mouse_camera_id) {
         mouse_camera_drag.store(false, std::memory_order_relaxed);
         SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
         mouse_camera_id = 0;
