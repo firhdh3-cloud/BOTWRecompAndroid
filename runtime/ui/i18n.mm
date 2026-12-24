@@ -76,13 +76,10 @@ static const Table kTables[] = {TABLE("ar", kAr), TABLE("pt", kPt), TABLE("es", 
                                 TABLE("nl", kNl), TABLE("ru", kRu), TABLE("ja", kJa), TABLE("ko", kKo),
                                 TABLE("zh-Hans", kZhHans), TABLE("zh-Hant", kZhHant)};
 static const Table *menu_table(void) {
-    static const Table *t = [] {
-        const char *code = settings_menu_language();
-        for (const Table &k : kTables)
-            if (!strcmp(k.code, code)) return &k;
-        return (const Table *)NULL;
-    }();
-    return t;
+    const char *code = settings_menu_language();
+    for (const Table &k : kTables)
+        if (!strcmp(k.code, code)) return &k;
+    return NULL;
 }
 #endif
 
@@ -164,7 +161,9 @@ const char *tr(const char *en) {
     static std::unordered_map<std::string, std::string> map;
     static pthread_mutex_t map_lock = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&map_lock);
-    auto it = map.find(en);
+    // Include the language code in the cache key so switching languages cannot reuse stale text.
+    std::string cache_key = std::string(t->code) + "\x1f" + en;
+    auto it = map.find(cache_key);
     if (it == map.end()) {
         for (size_t i = 0; i < t->n; i++) {
             if (strcmp(t->rows[i][0], en)) continue;
@@ -173,7 +172,7 @@ const char *tr(const char *en) {
             if (!strcmp(t->code, "ar"))
                 for (size_t at; (at = value.find("\xe2\x86\x90")) != std::string::npos;) value.replace(at, 3, "-");
             if (!strcmp(t->code, "ar")) value = arabic_shape_bidi(value.c_str());
-            it = map.emplace(en, std::move(value)).first;
+            it = map.emplace(cache_key, std::move(value)).first;
             break;
         }
     }
