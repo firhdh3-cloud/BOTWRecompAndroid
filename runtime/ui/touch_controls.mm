@@ -338,7 +338,13 @@ static void drag_frame(void) {  // (t_lock held) once a presented frame
     uint64_t now = SDL_GetTicksNS();
     double dt = drag_last_ns ? (double)(now - drag_last_ns) / 1e9 : 0;
     drag_last_ns = now;
-    if (!drag_camera() || !stick[1].on) { drag_vx = drag_vy = drag_dx = drag_dy = 0; return; }
+    // A physical mouse supplies relative travel directly; it does not create a virtual touch stick.
+    // Keep it on the same right-stick path as the touch drag so it works even when Direct camera is off.
+    bool mouse = mouse_camera_drag;
+    if ((!drag_camera() && !mouse) || (!stick[1].on && !mouse)) {
+        drag_vx = drag_vy = drag_dx = drag_dy = 0;
+        return;
+    }
     if (dt <= 0 || dt > 0.25) dt = 1.0 / 30;
     float sens = g_settings.touch_drag_sens > 0.1f ? g_settings.touch_drag_sens : 1.0f;
     float full = disp_h * 0.8f / sens;  // (pixels a second for a full tilt)
@@ -738,6 +744,10 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         mouse_camera_drag = false;
         if (was_dragging) {
             SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), false);
+            pthread_mutex_lock(&t_lock);
+            drag_dx = drag_dy = drag_vx = drag_vy = 0;
+            g_touch_rx = g_touch_ry = 0;
+            pthread_mutex_unlock(&t_lock);
             return true;
         }
     }
@@ -749,7 +759,10 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         }
         if (e->motion.xrel != 0.0f || e->motion.yrel != 0.0f) {
             pthread_mutex_lock(&t_lock);
-            cam_drag(e->motion.xrel, e->motion.yrel, false);
+            // Feed physical mouse travel into the virtual right-stick drag. The previous path only
+            // queued direct-camera degrees, which the game ignores when Direct camera is disabled.
+            drag_dx += e->motion.xrel;
+            drag_dy += e->motion.yrel;
             pthread_mutex_unlock(&t_lock);
         }
         return true;
