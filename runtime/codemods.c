@@ -12,6 +12,7 @@
 #include "mods.h"
 #include "paths.h"
 #include "settings.h"
+#include "ips_patch.h"
 
 #ifdef __ANDROID__
 #include <dirent.h>
@@ -110,44 +111,21 @@ uint64_t codemods_module_size(const char *path) {
 
 uint64_t codemods_apply_ips(const char *path, uint8_t *image, uint64_t size) {
     size_t len = 0;
-    uint8_t *d = read_all(path, &len);
-    if (!d) return 0;
-    bool wide = len >= 5 && !memcmp(d, "IPS32", 5);
-    if (!wide && (len < 5 || memcmp(d, "PATCH", 5))) {
-        LOG("[codemods] %s: not an IPS patch\n", path);
-        free(d);
+    uint8_t *data = read_all(path, &len);
+    if (!data) {
+        LOG("[codemods] %s: could not read patch\n", path);
         return 0;
     }
-    size_t p = 5, osz = wide ? 4 : 3;
-    uint64_t far = 0;
-    unsigned nrec = 0, skipped = 0;
-    while (p + osz <= len) {
-        if (!memcmp(d + p, wide ? "EEOF" : "EOF", osz)) break;
-        uint64_t off = 0;
-        for (size_t i = 0; i < osz; i++) off = off << 8 | d[p + i];
-        if (p + osz + 2 > len) break;
-        size_t n = (size_t)d[p + osz] << 8 | d[p + osz + 1];
-        p += osz + 2;
-        const uint8_t *src = d + p;
-        uint8_t fill = 0;
-        bool rle = n == 0;
-        if (rle) {
-            if (p + 3 > len) break;
-            n = (size_t)d[p] << 8 | d[p + 1], fill = d[p + 2], p += 3;
-        } else {
-            if (p + n > len) break;
-            p += n;
-        }
-        if (off < 0x100 || off - 0x100 + n > size) { skipped++; continue; }  // (the NSO header itself, or past the image)
-        uint8_t *dst = image + (off - 0x100);
-        if (rle) memset(dst, fill, n);
-        else memcpy(dst, src, n);
-        if (off - 0x100 + n > far) far = off - 0x100 + n;
-        nrec++;
+    IpsPatchStats stats = {0};
+    if (!ips_patch_apply(data, len, image, size, &stats)) {
+        LOG("[codemods] %s: malformed or truncated IPS patch; no changes applied\n", path);
+        free(data);
+        return 0;
     }
-    free(d);
-    LOG("[codemods] %s: %u changes%s\n", path, nrec, skipped ? " (some outside the module: left out)" : "");
-    return far;
+    free(data);
+    LOG("[codemods] %s: %u records, %u applied, %u outside image/header skipped\n",
+        path, stats.records, stats.applied, stats.skipped);
+    return stats.furthest;
 }
 
 void codemods_id_suffix(const CodeMods *cm, char *out, size_t cap) {
