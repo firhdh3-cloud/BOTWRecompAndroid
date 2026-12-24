@@ -7968,7 +7968,7 @@ static void gres_learn_misses(void) {
                 if (o < 980) o += snprintf(b + o, sizeof b - o, " %x", w[1 + i]);
                 gres_learn(w[1 + i]);
             }
-            if (logit) LOG("[gmiss] frame %llu: %u accesses outside the tables, at:%s\\n", (unsigned long long)last_frame, cnt, b);
+            if (logit) LOG("[gmiss] frame %llu: %u accesses outside the tables, at:%s\n", (unsigned long long)last_frame, cnt, b);
             w[0] = 0;
             ga_wrote((uint64_t)GMISS_WORD * 4, 4);
         }
