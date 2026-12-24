@@ -368,6 +368,7 @@ static void stick_release(int s) {  // (t_lock held)
 }
 
 static bool aiming;  // (icon layout) a gesture finger tilts the right stick
+static bool mouse_camera_drag;  // (desktop/Android mouse): hold the right button and move to turn the camera
 static bool cam_busy;  // (icon layout) a picker or the rune wheel has the right stick: no finger turns the camera
 
 // The rune wheel in steps: the game's moves one rune a tilt of the right stick, and a tilt that followed the finger
@@ -723,8 +724,44 @@ static bool overlay_drag(const SDL_Event *e, float x, float y) {  // true: the f
 
 // SDL events (the UI thread): true when the event was for the on-screen controls.
 extern "C" bool touch_controls_event(const SDL_Event *e) {
+    // A physical mouse has no finger events. Use the conventional right-button drag for the camera,
+    // with relative motion so the pointer can keep turning past the window edges.
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) {
+        if (!menu_input_captured() && !editing) {
+            mouse_camera_drag = true;
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), true);
+            return true;
+        }
+    }
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT) {
+        bool was_dragging = mouse_camera_drag;
+        mouse_camera_drag = false;
+        if (was_dragging) {
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), false);
+            return true;
+        }
+    }
+    if (e->type == SDL_EVENT_MOUSE_MOTION && mouse_camera_drag) {
+        if (menu_input_captured() || editing) {
+            mouse_camera_drag = false;
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->motion.windowID), false);
+            return false;
+        }
+        if (e->motion.xrel != 0.0f || e->motion.yrel != 0.0f) {
+            pthread_mutex_lock(&t_lock);
+            cam_drag(e->motion.xrel, e->motion.yrel, false);
+            pthread_mutex_unlock(&t_lock);
+        }
+        return true;
+    }
     switch (e->type) {
-    case SDL_EVENT_WINDOW_FOCUS_LOST: release_all(); return false;
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        if (mouse_camera_drag) {
+            mouse_camera_drag = false;
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindow(), false);
+        }
+        release_all();
+        return false;
     case SDL_EVENT_GAMEPAD_ADDED:
         if (input_pad_usable(e->gdevice.which)) hide_auto = true, release_all();
         return false;
