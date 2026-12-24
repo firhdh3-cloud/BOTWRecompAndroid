@@ -754,21 +754,26 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT &&
         mouse_camera_drag && e->button.which == mouse_camera_id) {
         mouse_camera_drag = false;
+        SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
         mouse_camera_id = 0;
         mouse_camera_window_id = 0;
-        {
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), false);
+        pthread_mutex_lock(&t_lock);
+        drag_dx = drag_dy = drag_vx = drag_vy = 0;
+        g_touch_rx = g_touch_ry = 0;
+        pthread_mutex_unlock(&t_lock);
+        return true;
+    }
+    if (e->type == SDL_EVENT_MOUSE_MOTION && mouse_camera_drag &&
+        e->motion.which == mouse_camera_id) {
+        if (menu_input_captured() || editing) {
+            mouse_camera_drag = false;
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
+            mouse_camera_id = 0;
+            mouse_camera_window_id = 0;
             pthread_mutex_lock(&t_lock);
             drag_dx = drag_dy = drag_vx = drag_vy = 0;
             g_touch_rx = g_touch_ry = 0;
             pthread_mutex_unlock(&t_lock);
-            return true;
-        }
-    }
-    if (e->type == SDL_EVENT_MOUSE_MOTION && mouse_camera_drag) {
-        if (menu_input_captured() || editing) {
-            mouse_camera_drag = false;
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->motion.windowID), false);
             return false;
         }
         if (e->motion.xrel != 0.0f || e->motion.yrel != 0.0f) {
@@ -785,7 +790,8 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         if (mouse_camera_drag) {
             mouse_camera_drag = false;
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
+            if (SDL_Window *window = SDL_GetWindowFromID(mouse_camera_window_id))
+                SDL_SetWindowRelativeMouseMode(window, false);
             mouse_camera_id = 0;
             mouse_camera_window_id = 0;
             pthread_mutex_lock(&t_lock);
