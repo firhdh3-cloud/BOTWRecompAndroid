@@ -39,11 +39,11 @@ CMD_OP_RE = re.compile(
 )
 
 WRITEBACK_RE = re.compile(
-    r"\\[vk\\] write-back (small|large) slots full \\((\\d+) so far; slot (\\d+)/(\\d+)\\): "
-    r"(waiting for|dropped, not waiting for) the GPU \\(submission (\\d+)\\)"
+    r"\[vk\] write-back (small|large) slots full \((\d+) so far; slot (\d+)/(\d+)\): "
+    r"(waiting for|dropped, not waiting for) the GPU \(submission (\d+)\)"
 )
 MEM_PRESSURE_RE = re.compile(
-    r"\\[vk\\] texture memory pressure (entered|cleared) \\(MemAvailable (\\d+) MB\\)"
+    r"\[vk\] texture memory pressure (entered|cleared) \(MemAvailable (\d+) MB\)"
 )
 
 
