@@ -39,10 +39,10 @@ CMD_OP_RE = re.compile(
 )
 
 RENDER_STATS_RE = re.compile(
-    rf"(\\d+) draws, (\\d+) skipped, (\\d+) passes, (\\d+) dispatches "
-    rf"\\((\\d+) chained\\), (\\d+) flushes, wait {FLOAT}ms, compile (\\d+) "
-    rf"\\(waited {FLOAT}ms\\), fbcopy (\\d+) \\(({FLOAT}) MPix, read (\\d+), breaks (\\d+)\\), "
-    rf"upload {FLOAT}MB, binds (\\d+) pipe (\\d+) sets"
+    rf"(\d+) draws, (\d+) skipped, (\d+) passes, (\d+) dispatches "
+    rf"\((\d+) chained\), (\d+) flushes, wait {FLOAT}ms, compile (\d+) "
+    rf"\(waited {FLOAT}ms\), fbcopy (\d+) \(({FLOAT}) MPix, read (\d+), breaks (\d+)\), "
+    rf"upload {FLOAT}MB, binds (\d+) pipe (\d+) sets"
 )
 
 
