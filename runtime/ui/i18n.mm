@@ -304,11 +304,15 @@ static bool script_font(int script, const char *code, const char **path, int *fn
     static int chosen[2] = {-2, -2};
     static const char *chosen_path[2];
     static std::string chosen_code[2];
+    static const ImWchar *chosen_ranges[2];
     static size_t chosen_coverage[2], chosen_total[2];
     // The CJK collection face depends on the selected language (Japanese vs Korean vs Chinese).
     // Reusing the first face after a language switch can leave valid code points without glyphs.
-    if (chosen[script] == -2 || chosen_code[script] != code) {
+    // New cheat/menu strings can extend the glyph ranges without changing the selected locale.
+    // Re-evaluate the system font whenever the atlas requests a different range set.
+    if (chosen[script] == -2 || chosen_code[script] != code || chosen_ranges[script] != ranges) {
         chosen[script] = -1;
+        chosen_ranges[script] = ranges;
         chosen_path[script] = NULL;
         chosen_coverage[script] = chosen_total[script] = 0;
         chosen_code[script] = code;
