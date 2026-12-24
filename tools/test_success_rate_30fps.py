@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
+import importlib.util
 import unittest
+from pathlib import Path
 
-from success_rate_30fps import summarize
+MODULE = Path(__file__).with_name("success_rate_30fps.py")
+SPEC = importlib.util.spec_from_file_location("success_rate_30fps", MODULE)
+SUCCESS_RATE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(SUCCESS_RATE)
+summarize = SUCCESS_RATE.summarize
 
 
 class SuccessRateTests(unittest.TestCase):
