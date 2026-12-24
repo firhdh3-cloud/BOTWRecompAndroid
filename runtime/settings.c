@@ -127,49 +127,45 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
 // phone's first preferred language, which is the app's own when Android 13+ has one set for it (res/xml/locales_config.xml).
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
-    static const char *lang;
-    if (!lang) {
-        char l[16] = "", country[16] = "";
-        const char *e = getenv("LARECOMP_HOST_LANG");
-        int chosen = g_settings.language;
-        // An explicit menu/game language choice must win over the phone locale. Otherwise an Arabic phone locale
-        // forced the menus to stay Arabic even after the player selected English (or another language).
-        if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
-            static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
-                                                          "zh-Hans", "zh-Hant", "pt", "es", "fr"};  // (g_language_codes' order)
-            return lang = menu[chosen];
-        }
-        // Arabic is an app-menu language only when the language is Auto: it must not change the game's text language.
-        if (!(e && *e)) {
-            int n = 0;
-            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-            bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
-            SDL_free(loc);
-            if (arabic) return lang = "ar";
-        }
-        if (e && *e) {
-            snprintf(l, sizeof l, "%s", e);
-            char *dash = strchr(l, '-');
-            if (dash) snprintf(country, sizeof country, "%s", dash + 1), *dash = 0;
-        } else {  // (the phone's first preferred language, through SDL)
-            int n = 0;
-            SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-            if (loc && n > 0 && loc[0]->language) {
-                snprintf(l, sizeof l, "%s", loc[0]->language);
-                if (loc[0]->country) snprintf(country, sizeof country, "%s", loc[0]->country);
-            }
-            SDL_free(loc);
-        }
-        static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
-        lang = "en";
-        if (!strcmp(l, "ar")) lang = "ar";
-        for (size_t i = 0; i < sizeof own / sizeof *own; i++)
-            if (!strcmp(l, own[i])) lang = own[i];
-        if (!strcmp(l, "zh"))  // (Taiwan, Hong Kong, Macau: traditional characters)
-            lang = !strcmp(country, "TW") || !strcmp(country, "HK") || !strcmp(country, "MO") || !strcmp(country, "Hant")
-                       ? "zh-Hant" : "zh-Hans";
+    char l[16] = "", country[16] = "";
+    const char *e = getenv("LARECOMP_HOST_LANG");
+    int chosen = g_settings.language;
+    // Resolve on every call: the settings menu can change g_settings.language while it is open.
+    // Do not cache this value; i18n's table follows the selected language immediately.
+    if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
+        static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
+                                                      "zh-Hans", "zh-Hant", "pt", "es", "fr"};
+        return menu[chosen];
     }
-    return lang;
+    // Arabic is an app-menu language only when the game language is Auto.
+    if (!(e && *e)) {
+        int n = 0;
+        SDL_Locale **loc = SDL_GetPreferredLocales(&n);
+        bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
+        SDL_free(loc);
+        if (arabic) return "ar";
+    }
+    if (e && *e) {
+        snprintf(l, sizeof l, "%s", e);
+        char *dash = strchr(l, '-');
+        if (dash) snprintf(country, sizeof country, "%s", dash + 1), *dash = 0;
+    } else {
+        int n = 0;
+        SDL_Locale **loc = SDL_GetPreferredLocales(&n);
+        if (loc && n > 0 && loc[0]->language) {
+            snprintf(l, sizeof l, "%s", loc[0]->language);
+            if (loc[0]->country) snprintf(country, sizeof country, "%s", loc[0]->country);
+        }
+        SDL_free(loc);
+    }
+    static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
+    if (!strcmp(l, "ar")) return "ar";
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++)
+        if (!strcmp(l, own[i])) return own[i];
+    if (!strcmp(l, "zh"))
+        return !strcmp(country, "TW") || !strcmp(country, "HK") || !strcmp(country, "MO") || !strcmp(country, "Hant")
+                   ? "zh-Hant" : "zh-Hans";
+    return "en";
 #else
     return "en";
 #endif
