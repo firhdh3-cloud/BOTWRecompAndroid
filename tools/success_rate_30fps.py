@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""30 FPS success rate from the [pace] lines of a BOTWRecompAndroid log.
+"""30 FPS window compliance from the [pace] lines of a BOTWRecompAndroid log.
 
 A sample passes when its period is at most 33.33 ms plus a small tolerance, so
 normal timer jitter around a 30 FPS cap is not counted as a miss. The result
@@ -16,6 +16,8 @@ BUDGET_MS = 1000.0 / 30.0
 
 
 def summarize(text, tolerance_ms=1.0):
+    if not math.isfinite(tolerance_ms) or tolerance_ms < 0:
+        raise ValueError("tolerance must be a finite, non-negative number of milliseconds")
     periods = sorted(float(v) for v in PERIOD_RE.findall(text))
     if not periods:
         return None
@@ -32,14 +34,24 @@ def summarize(text, tolerance_ms=1.0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
-    parser.add_argument("--tolerance", type=float, default=1.0, help="ms (default 1.0)")
+    def nonnegative_finite(value):
+        try:
+            parsed = float(value)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError("must be a number") from exc
+        if not math.isfinite(parsed) or parsed < 0:
+            raise argparse.ArgumentTypeError("must be finite and non-negative")
+        return parsed
+
+    parser.add_argument("--tolerance", type=nonnegative_finite, default=1.0, help="ms (default 1.0)")
     args = parser.parse_args()
     result = summarize(args.log.read_text(encoding="utf-8", errors="replace"), args.tolerance)
     if result is None:
-        print("No [pace] samples found: no success rate can be reported.")
+        print("No [pace] samples found: no 30 FPS window compliance can be reported.")
         return 1
-    print("30 FPS success rate: {rate:.1f}% ({passed}/{samples} samples), "
+    print("30 FPS window compliance: {rate:.1f}% ({passed}/{samples} samples), "
           "p95 {p95:.2f} ms, p99 {p99:.2f} ms".format(**result))
+    print("  Note: each sample is a logged pacing interval, not an individual frame; short stutters inside an averaged interval can be hidden.")
     return 0
 
 

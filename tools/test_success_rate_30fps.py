@@ -14,6 +14,12 @@ class SuccessRateTests(unittest.TestCase):
     def test_no_samples(self):
         self.assertIsNone(summarize("startup only\n"))
 
+    def test_rejects_invalid_tolerance(self):
+        for tolerance in (-0.1, float("nan"), float("inf")):
+            with self.subTest(tolerance=tolerance):
+                with self.assertRaises(ValueError):
+                    summarize("[pace] period 33.0\n", tolerance)
+
 
 if __name__ == "__main__":
     unittest.main()
