@@ -2875,7 +2875,8 @@ static void wb_queue(NvnTexture *t) {
               (unsigned long long)need, (unsigned long long)padded, (unsigned long long)WB_SLOT);
     bool small = (need > padded ? need : padded) <= WB_MAX;
     int *next = small ? &wb_next_small : &wb_next_big;
-    int small_count = wb_small_count();\n    int base = small ? 0 : small_count, count = small ? small_count : WB_BIG;
+    int small_count = wb_small_count();
+    int base = small ? 0 : small_count, count = small ? small_count : WB_BIG;
     WbEntry *e = &wb_ent[base + *next];
     if (e->busy) {
         // Every slot still waits for the GPU. Dropped, the target's texels never reached memory: a tower's cutscene
