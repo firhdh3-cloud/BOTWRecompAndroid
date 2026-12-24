@@ -5,6 +5,8 @@ from pathlib import Path
 source = (Path(__file__).resolve().parents[1] / "runtime/nvn/vulkan/textures.c").read_text(encoding="utf-8")
 checks = {
     "pressure sampling is Android-only": "#ifdef __ANDROID__\nstatic bool tex_memory_pressure(void)" in source,
+    "automatic pressure policy is limited to Adreno 7xx": "vk_adreno_7xx(g_vk.props.deviceName)" in source,
+    "automatic pressure policy is limited to 4-8 GiB devices": "total_mb > 4L * 1024 && total_mb <= 8L * 1024" in source,
     "non-Android builds keep pressure reclaim disabled": "#else\nstatic bool tex_memory_pressure(void) { return false; }\n#endif" in source,
     "available memory is read from proc meminfo": 'fopen("/proc/meminfo", "r")' in source and 'sscanf(line, "MemAvailable: %ld kB", &available_kb)' in source,
     "memory sampling is throttled to five seconds": "now + 5ull * 1000000000ull" in source,
