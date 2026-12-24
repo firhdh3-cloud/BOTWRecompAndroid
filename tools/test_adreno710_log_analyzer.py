@@ -83,9 +83,9 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_mixed_legacy_then_detailed_records_keep_thread_metrics(self):
         log = (
-            "[pace] period 33.0 blocked 1 busy 30 ms exec 20 tex 0.2\\n"
+            "[pace] period 33.0 blocked 1 busy 30 ms exec 20 tex 0.2\n"
             "[pace] period 34.0 blocked 1 busy 30 ms exec 20 tex 0.2 "
-            "interval 1 slow 1 game 8 render 24 gpu 25 ab 0\\n"
+            "interval 1 slow 1 game 8 render 24 gpu 25 ab 0\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", result)

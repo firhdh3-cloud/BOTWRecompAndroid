@@ -18,7 +18,7 @@ class SuccessRateTests(unittest.TestCase):
         self.assertEqual(result["p99"], 50.0)
 
     def test_default_tolerance_matches_diagnostic_analyzers(self):
-        log = "".join(f"[pace] period {p}\\n" for p in (34.00, 34.34))
+        log = "".join(f"[pace] period {p}\n" for p in (34.00, 34.34))
         result = summarize(log)
         self.assertEqual((result["passed"], result["samples"]), (1, 2))
         self.assertEqual(SUCCESS_RATE.DEFAULT_TOLERANCE_MS, 1.0)

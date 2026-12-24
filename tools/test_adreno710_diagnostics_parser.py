@@ -34,7 +34,7 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", report)
 
     def test_timer_tolerance_matches_30fps_compliance_tool(self):
-        log = "\\n".join([
+        log = "\n".join([
             "[pace] period 34.00 blocked 1 busy 30 ms exec 20 tex 0.2",
             "[pace] period 34.34 blocked 1 busy 30 ms exec 20 tex 0.2",
         ])
