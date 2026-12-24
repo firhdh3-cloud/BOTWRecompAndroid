@@ -17,7 +17,7 @@
 // and the clock did not move) the constraint is applied only to commands of a context created with
 // KGSL_CONTEXT_PWR_CONSTRAINT (0x800) or carrying that flag, and Turnip sets neither. So this file opens a descriptor of
 // its own, creates a context with the flag, puts the constraint on it, and submits one CP_NOP there (from the render
-// thread, at most every 8 ms, from the submissions). Each submission applies the constraint device-wide; the kernel
+// thread, at most every 16 ms by default, from the submissions). Each submission applies the constraint device-wide; the kernel
 // holds the clock until the command has retired and its idle interval has passed (~80 ms), so the floor lapses by
 // itself when no frames come.
 //
