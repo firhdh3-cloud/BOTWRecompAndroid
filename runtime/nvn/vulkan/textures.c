@@ -1302,6 +1302,20 @@ static uint64_t full_hash_budget, full_hash_budget_frame;
 // content-preserving pageout path instead of discarding texture contents.
 #ifdef __ANDROID__
 static bool tex_memory_pressure(void) {
+    static _Atomic int supported = -1;
+    int allow = atomic_load_explicit(&supported, memory_order_relaxed);
+    if (allow < 0) {
+        extern bool vk_adreno_7xx(const char *name);
+        extern bool vk_low_ram_auto(long *total_mb);
+        long total_mb = 0;
+        vk_low_ram_auto(&total_mb);
+        int selected = vk_adreno_7xx(g_vk.props.deviceName) && total_mb > 4L * 1024 && total_mb <= 8L * 1024;
+        int expected = -1;
+        atomic_compare_exchange_strong_explicit(&supported, &expected, selected,
+                                                memory_order_relaxed, memory_order_relaxed);
+        allow = atomic_load_explicit(&supported, memory_order_relaxed);
+    }
+    if (!allow) return false;
     static _Atomic int pressure = -1;
     static _Atomic uint64_t next_sample_ns;
     uint64_t now = SDL_GetTicksNS();
