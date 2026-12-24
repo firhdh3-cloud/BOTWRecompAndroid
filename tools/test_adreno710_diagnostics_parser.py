@@ -61,7 +61,7 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("not proof of a fix", report)
 
     def test_writeback_pool_waits_are_reported_by_detailed_parser(self):
-        log = "\\n".join([
+        log = "\n".join([
             "[vk] write-back small slots full (256 so far; slot 255/256): waiting for the GPU (submission 812)",
             "[vk] write-back large slots full (32 so far; slot 31/32): waiting for the GPU (submission 813)",
             "[vk] write-back small slots full (512 so far; slot 255/256): dropped, not waiting for the GPU (submission 814)",
@@ -73,7 +73,7 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("compare small vs large pool", report)
 
     def test_texture_memory_pressure_hysteresis_transitions_are_reported(self):
-        log = "\\n".join([
+        log = "\n".join([
             "[vk] texture memory pressure entered (MemAvailable 742 MB); using content-preserving page reclaim",
             "[vk] texture memory pressure cleared (MemAvailable 1104 MB); using content-preserving page reclaim",
         ])
