@@ -31,7 +31,7 @@ static void test_truncated_is_atomic(void) {
 }
 
 static void test_bounds_and_bad_rle(void) {
-    const uint8_t out_of_range[] = {'P','A','T','C','H', 0,1,0, 0,2, 1,2, 'E','O','F'};
+    const uint8_t out_of_range[] = {'P','A','T','C','H', 0,1,3, 0,2, 1,2, 'E','O','F'};
     const uint8_t zero_rle[] = {'P','A','T','C','H', 0,1,0, 0,0, 0,0, 0x7f, 'E','O','F'};
     uint8_t image[2] = {0};
     IpsPatchStats s;
