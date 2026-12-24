@@ -83,7 +83,7 @@ class DiagnosticParserTests(unittest.TestCase):
 
     def test_renderer_stats_expose_feedback_copy_and_wait_pressure(self):
         log = (
-            "900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
+            "[vk] renderer: 900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
             "wait 956ms, compile 3 (waited 120ms), fbcopy 18 (229.0 MPix, read 9, breaks 5), "
             "upload 64.0MB, binds 22 pipe 12 sets"
         )
@@ -91,6 +91,11 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("Renderer-stat windows: 1; average GPU wait 956.0 ms", report)
         self.assertIn("feedback-copy traffic 229.0 MPix/window", report)
         self.assertIn("900 draws, 12 passes, 956 ms wait, 18 feedback copies", report)
+
+    def test_renderer_stats_are_opt_in_logged_for_logcat_collection(self):
+        source = (ROOT / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
+        self.assertIn('getenv("LARECOMP_LOG_RENDERER_STATS")', source)
+        self.assertIn('LOG("[vk] renderer: %s\\\\n", stats_text)', source)
 
 
 if __name__ == "__main__":
