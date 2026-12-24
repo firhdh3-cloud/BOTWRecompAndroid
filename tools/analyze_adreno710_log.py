@@ -38,6 +38,15 @@ CMD_OP_RE = re.compile(
     rf"\(data {FLOAT} KB\), largest (\d+) bytes"
 )
 
+WRITEBACK_RE = re.compile(
+    r"\\[vk\\] write-back (small|large) slots full \\((\\d+) so far; slot (\\d+)/(\\d+)\\): "
+    r"(waiting for|dropped, not waiting for) the GPU \\(submission (\\d+)\\)"
+)
+MEM_PRESSURE_RE = re.compile(
+    r"\\[vk\\] texture memory pressure (entered|cleared) \\(MemAvailable (\\d+) MB\\)"
+)
+
+
 
 def mean(rows, index):
     values = [row[index] for row in rows]
@@ -49,7 +58,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops = [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, writebacks, pressure = [], [], [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -81,6 +90,12 @@ def analyze(text: str) -> str:
         if m:
             cmdops.append((m.group(1), int(m.group(2)), float(m.group(3)),
                            float(m.group(4)), int(m.group(5))))
+        m = WRITEBACK_RE.search(line)
+        if m:
+            writebacks.append((m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4)), m.group(5), int(m.group(6))))
+        m = MEM_PRESSURE_RE.search(line)
+        if m:
+            pressure.append((m.group(1), int(m.group(2))))
 
     out = ["Adreno 710 runtime diagnostic summary"]
     if pace:
@@ -172,7 +187,31 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist):
+    if writebacks:
+        out.append(f"Write-back ring-full events: {len(writebacks)} log records")
+        for kind in ("small", "large"):
+            rows = [row for row in writebacks if row[0] == kind]
+            if rows:
+                last = rows[-1]
+                waiting = sum(row[4] == "waiting for" for row in rows)
+                dropped = sum(row[4] == "dropped, not waiting for" for row in rows)
+                out.append(f"  {kind}: latest {last[2]}/{last[3]} slots occupied, cumulative full count {last[1]}, "
+                           f"{waiting} wait records, {dropped} drop records")
+        if any(row[4] == "waiting for" for row in writebacks):
+            out.append("  signal: write-back ring exhaustion explicitly waited for GPU completion; compare small vs large pool before resizing either.")
+    else:
+        out.append("Write-back ring: no pool-specific full-slot records.")
+
+    if pressure:
+        entered = [mb for state, mb in pressure if state == "entered"]
+        out.append(f"Texture memory pressure transitions: {len(pressure)}; "
+                   f"{len(entered)} entered, {sum(state == 'cleared' for state, _ in pressure)} cleared")
+        if entered:
+            out.append(f"  lowest MemAvailable at pressure entry: {min(entered)} MB")
+    else:
+        out.append("Texture memory pressure: no transition records.")
+
+    if not (pace or texture or power or gpu or hitches or cmdhist or writebacks or pressure):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
