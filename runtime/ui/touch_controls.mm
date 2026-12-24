@@ -758,7 +758,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         if (mouse_camera_drag) {
             mouse_camera_drag = false;
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindow(), false);
+            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->window.windowID), false);
         }
         release_all();
         return false;
