@@ -2794,11 +2794,9 @@ static uint64_t wb_size_mul(uint64_t a, uint64_t b, const char *what) {
 #define WB_LINEAR_MAX (1024u * 1024)
 #define WB_SLOT (WB_MAX > WB_LINEAR_MAX ? WB_MAX : WB_LINEAR_MAX)
 // Two pools of slots: WB_SMALL of WB_MAX bytes for the small targets, WB_BIG of WB_SLOT for the linear ones (the terrain
-// heights). A 1.9.0 frame queues ~30 write-backs (1x1 to 24x24: exposure, depth bounds, the feet's 1x1 targets) and 32
-// slots of 512 KB each - all of them sized for a terrain tile - were full every frame once its previous one was still
-// on the GPU: the CPU waited for the GPU ~12 times a second, and the game stuttered (2026-10-27, 8,700 waits in 20
-// minutes). Now four frames of small ones fit, in about as much memory as before.
-#define WB_SMALL 128
+// heights). A 1.9.0 frame queues ~30 small write-backs (1x1 to 24x24: exposure, depth bounds, the feet's 1x1 targets).
+// Eight frames of small ones fit now; the large terrain pool stays at 32 x 1 MiB to avoid adding substantial RAM use.
+#define WB_SMALL 256
 #define WB_BIG 32
 #define WB_SLOTS (WB_SMALL + WB_BIG)
 typedef struct { uint64_t seq, addr, pitch, off, order; uint32_t wb, hb, bpb, bh, fmt, size; bool busy; } WbEntry;  // (pitch: linear rows, 0: block-linear; off, size: its slot in wb_buf; order: when queued)
@@ -2890,7 +2888,8 @@ static void wb_queue(NvnTexture *t) {
         stat_wb_dropped++;
         static int nlog;
         if (nlog++ < 40 || !(stat_wb_dropped & 255))
-            LOG("[vk] write-back slots full (%llu so far): %s the GPU (submission %llu)\n", (unsigned long long)stat_wb_dropped,
+            LOG("[vk] write-back %s slots full (%llu so far; slot %d/%d): %s the GPU (submission %llu)\\n",
+                small ? "small" : "large", (unsigned long long)stat_wb_dropped, *next, count,
                 drop ? "dropped, not waiting for" : "waiting for", (unsigned long long)e->seq);
         if (drop) { pthread_mutex_unlock(&wb_lock); return; }
         uint64_t seq = e->seq;
