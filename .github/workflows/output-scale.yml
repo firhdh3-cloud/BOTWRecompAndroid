@@ -30,6 +30,8 @@ jobs:
         run: |
           clang -std=c11 -O2 -Wall -Wextra -Werror -Iruntime runtime/ips_patch.c tools/test_ips_patch.c -o /tmp/test_ips_patch
           /tmp/test_ips_patch
+      - name: Test strict IPS and IPS32 NSO generator reader
+        run: python3 tools/test_nso_ips.py
       - name: Test NSOBID-checked pchtxt import and IPS conversion contract
         run: python3 tools/test_pchtxt_support.py
       - name: Test Android display-upscaling UI scale
