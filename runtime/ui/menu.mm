@@ -1828,8 +1828,13 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
         style_scale = scale;
     }
 #ifdef __ANDROID__
-    // (new letters: the atlas built again and uploaded - the backend waits for the queue, which only this, the render
-    // thread, submits to, before it frees the old texture; once per cheat file with new letters)
+    // Rebuild the font atlas when the selected menu language changes. This makes the new script's glyphs
+    // available immediately (including Arabic) without requiring an app restart.
+    static char active_menu_language[16] = "";
+    const char *menu_language = settings_menu_language();
+    if (active_menu_language[0] && strcmp(active_menu_language, menu_language)) g_fonts_again = true;
+    snprintf(active_menu_language, sizeof active_menu_language, "%s", menu_language);
+    // (new letters or a new language: rebuild and upload on the render thread, before drawing this frame)
     if (g_fonts_again) {
         g_fonts_again = false;
         io.Fonts->Clear();
