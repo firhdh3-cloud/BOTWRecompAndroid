@@ -4,7 +4,7 @@ from pathlib import Path
 s = Path("runtime/hle/framepace.c").read_text(encoding="utf-8")
 start = s.index("static int heap_holds(")
 end = s.index("\nint rt_actor_link_valid", start)
-body = s[start:end]
+body = "\n".join(line.split("//")[0] for line in s[start:end].splitlines())  # code only, not comments
 checks = {
     "rejects unaligned addresses": "(a & 7)" in body,
     "rejects addresses below heap base": "a < HEAP_BASE" in body,

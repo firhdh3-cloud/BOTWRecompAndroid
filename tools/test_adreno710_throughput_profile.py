@@ -10,7 +10,7 @@ checks = {
     "profile keeps dynamic scene resolution": "resolution = dynamic" in profile,
     "profile keeps thermal protection enabled": "thermal_cap = 1" in profile,
     "profile enables only the one-frame sync-lag mode": "sync_lag = 1" in profile and "sync_lag = 2" not in profile and "sync_lag = 3" not in profile,
-    "runtime limits lag to the newest frame's previous fence": "uint64_t target = newest_prev < seq ? newest_prev : seq;" in sync,
+    "runtime limits lag to the newest frame's previous fence": "target = newest_prev < seq ? newest_prev : seq;" in sync,
     "runtime waits for async translation before applying sync lag": "vk_async_wait_id(sync_of(A(0))->lseq);" in sync,
     "runtime includes a settling period before enabling lag": "LAG_SETTLE" in sync and "nvn_sync_lag_settle_frames" in sync,
 }

@@ -44,7 +44,7 @@ for key in pairs:
 assert 'g_settings.out_lines = !strcmp(val, "auto") ? OUT_AUTO : n == 1080 || n == 900 || n == 720 || n == 540 ? n : 0;' in settings
 assert 'else if (!strcmp(key, "output_scaling")) g_settings.out_display = !strcmp(val, "display");' in settings
 assert "static void dyn_update" in output_scale
-assert "SCENE_LINES = 900.0" in output_scale
+assert "#define SCENE_LINES 900.0" in output_scale
 assert "gpu_floor = 2" in profile
 assert "thermal_cap = 1" in profile
 print("Adreno 710 900p-output profile matches the settings parser and keeps Dynamic internal resolution and thermal protection.")
