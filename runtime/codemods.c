@@ -2,6 +2,7 @@
 #include "codemods.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -169,11 +170,141 @@ static uint64_t hash_file(uint64_t h, const char *name, const char *path) {
 
 // "CD57B23FA4BBAD65803D9788C01821EE.ips" for build id cd57b23f...: the hex digits the same, case aside, once the zeros
 // at the end are off (emulators name them with 32 or 64 digits)
+
+static bool hex_value(const char *s, uint64_t *out) {
+    if (!s || !*s) return false;
+    errno = 0;
+    char *end = NULL;
+    unsigned long long v = strtoull(s, &end, 16);
+    if (errno || end == s || *end) return false;
+    *out = (uint64_t)v;
+    return true;
+}
+
+// Convert the supported Atmosphere/exlaunch pchtxt subset into the IPS form already consumed
+// by both tools/nso.py (game-code generation) and codemods_apply_ips (runtime image).
+// Only @enabled address/byte records are accepted; unsupported or malformed records reject
+// the whole patch rather than silently applying a partial code modification.
+static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
+    size_t len = 0;
+    uint8_t *data = read_all(src, &len);
+    if (!data || !len || len > 1024 * 1024) { free(data); return false; }
+    data = realloc(data, len + 1);
+    if (!data) return false;
+    data[len] = 0;
+
+    char expected[65];
+    snprintf(expected, sizeof expected, "%s", bid);
+    for (char *p = expected; *p; p++) *p = (char)toupper((unsigned char)*p);
+    for (size_t n = strlen(expected); n && expected[n - 1] == '0';) expected[--n] = 0;
+
+    bool have_id = false, enabled = false, have_record = false, ok = true;
+    uint64_t shift = 0;
+    char *save = NULL;
+    for (char *line = strtok_r((char *)data, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t' || *line == '\r') line++;
+        size_t n = strlen(line);
+        while (n && (line[n - 1] == ' ' || line[n - 1] == '\t' || line[n - 1] == '\r')) line[--n] = 0;
+        if (!n || line[0] == '#') continue;
+        if (!strncasecmp(line, "@nsobid-", 8)) {
+            char got[65];
+            snprintf(got, sizeof got, "%s", line + 8);
+            for (char *p = got; *p; p++) *p = (char)toupper((unsigned char)*p);
+            for (size_t z = strlen(got); z && got[z - 1] == '0';) got[--z] = 0;
+            if (have_id || strcmp(got, expected)) { ok = false; break; }
+            have_id = true;
+            continue;
+        }
+        if (!strncasecmp(line, "@flag", 5)) {
+            char *v = strstr(line, "offset_shift");
+            if (v) {
+                v += strlen("offset_shift");
+                while (*v == ' ' || *v == '\t') v++;
+                if (*v == '=') v++;
+                while (*v == ' ' || *v == '\t') v++;
+                if (!hex_value(v, &shift) || shift > 0x100000) { ok = false; break; }
+            }
+            continue;
+        }
+        if (!strcasecmp(line, "@enabled")) { enabled = true; continue; }
+        if (!strcasecmp(line, "@stop")) { enabled = false; continue; }
+        if (line[0] == '@') continue; // Other metadata/sections are not executable here.
+        if (!enabled) continue;
+
+        char addr_text[32], bytes_text[131072], extra;
+        if (sscanf(line, "%31s %131071s %c", addr_text, bytes_text, &extra) != 2) { ok = false; break; }
+        uint64_t address = 0;
+        if (!hex_value(addr_text, &address) || address + shift > 0xFFFFFF || !*bytes_text) { ok = false; break; }
+        size_t hexlen = strlen(bytes_text);
+        if ((hexlen & 1) || hexlen / 2 > 0xFFFF) { ok = false; break; }
+        for (size_t i = 0; i < hexlen; i++) if (!isxdigit((unsigned char)bytes_text[i])) { ok = false; break; }
+        if (!ok) break;
+        have_record = true;
+    }
+    if (!ok || !have_id || !have_record) { free(data); return false; }
+
+    char tmp[1500];
+    if (snprintf(tmp, sizeof tmp, "%s.tmp", dst) >= (int)sizeof tmp) { free(data); return false; }
+    FILE *out = fopen(tmp, "wb");
+    if (!out) { free(data); return false; }
+    bool wrote = fwrite("PATCH", 1, 5, out) == 5;
+    enabled = false;
+    save = NULL;
+    for (char *line = strtok_r((char *)data, "\n", &save); line && wrote; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t' || *line == '\r') line++;
+        size_t n = strlen(line);
+        while (n && (line[n - 1] == ' ' || line[n - 1] == '\t' || line[n - 1] == '\r')) line[--n] = 0;
+        if (!strcasecmp(line, "@enabled")) { enabled = true; continue; }
+        if (!strcasecmp(line, "@stop")) { enabled = false; continue; }
+        if (!enabled || !*line || line[0] == '#' || line[0] == '@') continue;
+        char addr_text[32], bytes_text[131072];
+        if (sscanf(line, "%31s %131071s", addr_text, bytes_text) != 2) { wrote = false; break; }
+        uint64_t address = 0;
+        if (!hex_value(addr_text, &address)) { wrote = false; break; }
+        address += shift;
+        size_t hexlen = strlen(bytes_text), count = hexlen / 2;
+        uint8_t off[3] = {(uint8_t)(address >> 16), (uint8_t)(address >> 8), (uint8_t)address};
+        uint8_t size[2] = {(uint8_t)(count >> 8), (uint8_t)count};
+        wrote = fwrite(off, 1, 3, out) == 3 && fwrite(size, 1, 2, out) == 2;
+        for (size_t i = 0; i < count && wrote; i++) {
+            char pair[3] = {bytes_text[i * 2], bytes_text[i * 2 + 1], 0};
+            uint8_t value = (uint8_t)strtoul(pair, NULL, 16);
+            wrote = fwrite(&value, 1, 1, out) == 1;
+        }
+    }
+    wrote = wrote && fwrite("EOF", 1, 3, out) == 3 && fflush(out) == 0;
+    if (fclose(out) != 0) wrote = false;
+    free(data);
+    if (!wrote || rename(tmp, dst) != 0) { remove(tmp); return false; }
+    LOG("[codemods] converted pchtxt %s for NSO %s\n", src, bid);
+    return true;
+}
+
+static void convert_pchtxts(const char *dir, const char *bid) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        size_t n = strlen(e->d_name);
+        if (n < 8 || strcasecmp(e->d_name + n - 7, ".pchtxt")) continue;
+        char src[1400], dst[1400], stem[180];
+        snprintf(src, sizeof src, "%s/%s", dir, e->d_name);
+        snprintf(stem, sizeof stem, "%.*s", (int)(n - 7), e->d_name);
+        for (char *p = stem; *p; p++) if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-') *p = '_';
+        snprintf(dst, sizeof dst, "%s/%s-pchtxt-%s.ips", dir, bid, stem);
+        if (!pchtxt_to_ips(src, dst, bid))
+            LOG("[codemods] %s: pchtxt rejected (invalid syntax or NSOBID mismatch)\n", src);
+    }
+    closedir(d);
+}
+
 static bool ips_for(const char *file, const char *bid) {
     size_t l = strlen(file);
     if (l < 5 || strcasecmp(file + l - 4, ".ips")) return false;
     char a[80] = "", b[80] = "";
     snprintf(a, sizeof a, "%.*s", (int)(l - 4), file);
+    char *suffix = strstr(a, "-pchtxt-");
+    if (suffix) *suffix = 0;  // Generated, NSOBID-qualified pchtxt conversion.
     snprintf(b, sizeof b, "%s", bid);
     for (char *s = a; *s; s++) *s = (char)tolower((unsigned char)*s);
     for (size_t n = strlen(a); n && a[n - 1] == '0';) a[--n] = 0;
@@ -205,6 +336,7 @@ void codemods_find(const char *main_path, CodeMods *out) {
         char base[1024], dir[1100];
         if (!mods_base(m[i].name, base, sizeof base)) continue;
         snprintf(dir, sizeof dir, "%s/exefs", base);
+        convert_pchtxts(dir, bid);
         DIR *d = opendir(dir);
         if (!d) continue;
         char names[64][256];
