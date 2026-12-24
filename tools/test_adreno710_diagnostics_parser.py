@@ -83,7 +83,7 @@ class DiagnosticParserTests(unittest.TestCase):
 
     def test_renderer_stats_expose_feedback_copy_and_wait_pressure(self):
         log = (
-            "[vk] renderer: 900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
+            "[vk] t=123.4 frame 9000 30.0 fps max 66ms level HyruleField (900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
             "wait 956ms, compile 3 (waited 120ms), fbcopy 18 (229.0 MPix, read 9, breaks 5), "
             "upload 64.0MB, binds 22 pipe 12 sets"
         )
@@ -92,12 +92,10 @@ class DiagnosticParserTests(unittest.TestCase):
         self.assertIn("feedback-copy traffic 229.0 MPix/window", report)
         self.assertIn("900 draws, 12 passes, 956 ms wait, 18 feedback copies", report)
 
-    def test_renderer_stats_are_opt_in_logged_for_logcat_collection(self):
-        source = (ROOT / "runtime/nvn/vulkan/exec.c").read_text(encoding="utf-8")
-        self.assertIn('getenv("LARECOMP_LOG_RENDERER_STATS")', source)
-        self.assertIn('LOG("[vk] renderer: %s\\n", stats_text)', source)
-        activity = (ROOT / "android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java").read_text(encoding="utf-8")
-        self.assertIn('"LARECOMP_LOG_RENDERER_STATS"', activity)
+    def test_renderer_stats_use_existing_periodic_vk_log(self):
+        device = (ROOT / "runtime/nvn/vulkan/device.c").read_text(encoding="utf-8")
+        self.assertIn("renderer_stats());", device)
+        self.assertIn('LOG("[vk] t=%.1f frame', device)
 
 
 if __name__ == "__main__":

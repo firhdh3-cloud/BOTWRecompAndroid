@@ -2608,17 +2608,6 @@ const char *renderer_stats(void) {
         extern void vk_texture_trace_tick(void);
         vk_texture_trace_tick();
     }
-    // Optional, rate-limited log mirror for Adreno diagnostics collection.
-    // The overlay consumes stats_text directly; without this opt-in it is not
-    // present in logcat or .botwrecomp-log files.
-    if (getenv("LARECOMP_LOG_RENDERER_STATS")) {
-        static uint64_t last_log_ns;
-        uint64_t now = SDL_GetTicksNS();
-        if (!last_log_ns || now - last_log_ns >= 2000000000ull) {
-            LOG("[vk] renderer: %s\n", stats_text);
-            last_log_ns = now;
-        }
-    }
     return stats_text;
 }
 

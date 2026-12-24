@@ -120,7 +120,7 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_parses_renderer_feedback_copy_and_wait_counters(self):
         log = (
-            "[vk] renderer: 900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
+            "[vk] t=123.4 frame 9000 30.0 fps max 66ms level HyruleField (900 draws, 40 skipped, 12 passes, 4 dispatches (1 chained), 2 flushes, "
             "wait 956ms, compile 3 (waited 120ms), fbcopy 18 (229.0 MPix, read 9, breaks 5), "
             "upload 64.0MB, binds 22 pipe 12 sets"
         )
