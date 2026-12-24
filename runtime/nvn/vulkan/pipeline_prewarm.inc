@@ -10,10 +10,10 @@
 #define PW_MAGIC "BOTWPW01"
 enum {
     PW_VERSION = 1,
-    PW_DEFAULT_CAP = 384,
+    PW_DEFAULT_CAP = 192,  // (Adreno 710 / 8 GB: bound the learned pipeline set and driver-side allocations)
     PW_MAX_CAP = 512,
-    PW_HEADROOM = 256,
-    PW_PLAY_GAP_FRAMES = 6,  // (title and play: frames between two pipelines queued)
+    PW_HEADROOM = 384,  // (keep more room below the pipeline-cache cap on memory-constrained phones)
+    PW_PLAY_GAP_FRAMES = 12,  // (less background pipeline work during gameplay)  // (title and play: frames between two pipelines queued)
     PW_IDX_BUCKETS = 1024,
 };
 #define PW_LOAD_TIMEOUT_NS   30000000000ull
@@ -113,11 +113,11 @@ static unsigned prewarm_cap(void) {
     return pw_cap_val;
 }
 
-// LARECOMP_PIPE_LEARN=0: only the first frames of a scene are recorded and only a loading screen builds, as before.
+// LARECOMP_PIPE_LEARN=0 (Adreno 710 default): record the 3D world only; avoid learning menus/loading screens and avoid a gameplay warm lane. Set to 1 for diagnostics on devices with more memory.
 static bool prewarm_learn(void) {
     if (pw_learn_val < 0) {
         const char *e = getenv("LARECOMP_PIPE_LEARN");
-        pw_learn_val = (e && *e) ? atoi(e) != 0 : 1;
+        pw_learn_val = (e && *e) ? atoi(e) != 0 : 0;
     }
     return pw_learn_val != 0;
 }
