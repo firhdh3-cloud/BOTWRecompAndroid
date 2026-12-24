@@ -149,3 +149,8 @@
 {"connected", "متصل"},
 {"off", "متوقف"},
 {"Open it in game with F1 or Esc, or on a controller with the %s (or %s together).", "افتحها داخل اللعبة بزر F1 أو Esc، أو من يد التحكم بزر %s (أو %s معاً)."},
+{"Space", "مسافة"},
+{"Delete", "حذف"},
+{"Cancel", "إلغاء"},
+{"OK", "موافق"},
+{"A  type      B  delete      Start / +  OK      (%d / %d)", "A كتابة      B حذف      Start / + موافق      (%d / %d)"},
