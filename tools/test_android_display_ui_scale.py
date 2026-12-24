@@ -23,7 +23,7 @@ assert "g_vk.sc_extent.width > 0" in device
 # In-game menu is already rendered to the swapchain target dimensions.
 # Do not multiply its font scale a second time for Display mode.
 assert "io.DisplaySize = ImVec2((float)tw, (float)th);" in menu
-assert "io.FontGlobalScale = scale;" in menu
+assert "io.FontGlobalScale = scale * 1.15f;" in menu
 assert "Display scaling shrinks the swapchain" not in menu
 assert "scale = (float)th / (float)lines;" not in menu
 
