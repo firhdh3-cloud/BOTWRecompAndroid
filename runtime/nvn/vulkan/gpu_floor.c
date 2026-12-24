@@ -354,7 +354,10 @@ void vk_gpu_floor_frame(uint64_t frame) {
     }
     last_ns = now;
     if (mode != 2) boost = 0, win_n = win_miss = 0;
-    bool want = mode == 1 || (mode == 2 && boost);
+    // Do not force GPU clocks while Android's thermal protection is actively responding to heat.
+    // This also covers fixed 30 FPS, where the FPS cap itself is not reported as active.
+    bool thermal_hot = framepace_thermal_hot();
+    bool want = !thermal_hot && (mode == 1 || (mode == 2 && boost));
 
     if (mode != cur_mode || want != (bool)atomic_load(&beat_wanted)) {
         if (log_on() || mode != cur_mode)

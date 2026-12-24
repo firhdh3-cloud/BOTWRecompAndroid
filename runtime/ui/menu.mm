@@ -794,7 +794,7 @@ static void tab_display(void) {
                            "High performance: keeps the Adreno GPU clock floor active while the game runs. This can reduce "
                            "clock-ramp stalls and improve frame consistency, but uses more battery and produces more heat; "
                            "use active phone cooling and turn it off if temperatures rise or performance starts throttling. "
-                           "Auto: raises the floor only for measured GPU-bound deadline misses. Off: leave clocks to the "
+                           "Auto: raises the floor only for measured GPU-bound deadline misses. The floor pauses automatically while Android thermal protection reports overheating. Off: leave clocks to the "
                            "driver. This control is available only with a compatible Turnip driver on Adreno. Applies at once."))
                 g_settings.gpu_floor = fl_mode[gi];
         }

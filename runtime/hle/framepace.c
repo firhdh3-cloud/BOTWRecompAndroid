@@ -307,9 +307,12 @@ int fps_mode_fps(void) {
     int m = fps_mode_now();
     return m == 1 ? 30 : m == 3 ? 20 : m == 4 ? vk_between_fps() : m == 5 ? 120 : 60;
 }
+bool framepace_thermal_hot(void) {
+    return atomic_load_explicit(&g_thermal_hot, memory_order_acquire) && thermal_cap_on();
+}
 bool framepace_thermal_capped(void) {
     int m = g_settings.fps_mode;
-    return atomic_load_explicit(&g_thermal_hot, memory_order_acquire) && thermal_cap_on() && (m == 2 || m == 4 || m == 5);
+    return framepace_thermal_hot() && (m == 2 || m == 4 || m == 5);
 }
 
 static int env_fps(const char *name, int def);

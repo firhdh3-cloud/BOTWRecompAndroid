@@ -7,11 +7,15 @@ profile = (root / "tools/adreno710-900p-high-performance-profile.ini").read_text
 settings = (root / "runtime/settings.c").read_text(encoding="utf-8")
 scale = (root / "runtime/nvn/output_scale.c").read_text(encoding="utf-8")
 menu = (root / "runtime/ui/menu.mm").read_text(encoding="utf-8")
+floor = (root / "runtime/nvn/vulkan/gpu_floor.c").read_text(encoding="utf-8")
+thermal = (root / "runtime/hle/framepace.c").read_text(encoding="utf-8")
 checks = {
     "high-performance profile keeps 900-line output": "output = 900" in profile,
     "high-performance profile uses dynamic scene resolution": "resolution = dynamic" in profile,
     "high-performance profile requests the existing GPU floor On mode": "gpu_floor = 1" in profile,
     "thermal protection remains enabled": "thermal_cap = 1" in profile,
+    "GPU clock floor pauses during active thermal protection": "bool thermal_hot = framepace_thermal_hot();" in floor and "bool want = !thermal_hot &&" in floor,
+    "thermal-hot signal is independent of selected FPS cap": "bool framepace_thermal_hot(void)" in thermal and "return framepace_thermal_hot() && (m == 2 || m == 4 || m == 5);" in thermal,
     "experimental sync lag stays disabled by default": "sync_lag = 0" in profile,
     "Android settings default to 900-line output": ".out_lines = 900," in settings,
     "SM6450 device default is 900-line output": "g_settings.out_lines = 900;" in scale,
