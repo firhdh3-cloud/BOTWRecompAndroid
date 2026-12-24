@@ -168,8 +168,9 @@ static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
     size_t len = 0;
     uint8_t *data = read_all(src, &len);
     if (!data || !len || len > 1024 * 1024) { free(data); return false; }
-    data = realloc(data, len + 1);
-    if (!data) return false;
+    uint8_t *grown = realloc(data, len + 1);
+    if (!grown) { free(data); return false; }
+    data = grown;
     data[len] = 0;
 
     char expected[65];
@@ -216,7 +217,7 @@ static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
         char addr_text[32], bytes_text[131072], extra;
         if (sscanf(line, "%31s %131071s %c", addr_text, bytes_text, &extra) != 2) { ok = false; break; }
         uint64_t address = 0;
-        if (!hex_value(addr_text, &address) || address + shift > 0xFFFFFF || !*bytes_text) { ok = false; break; }
+        if (!hex_value(addr_text, &address) || shift > 0xFFFFFF || address > 0xFFFFFF - shift || !*bytes_text) { ok = false; break; }
         size_t hexlen = strlen(bytes_text);
         if ((hexlen & 1) || hexlen / 2 > 0xFFFF) { ok = false; break; }
         for (size_t i = 0; i < hexlen; i++) if (!isxdigit((unsigned char)bytes_text[i])) { ok = false; break; }
