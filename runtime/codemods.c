@@ -233,18 +233,30 @@ static bool pchtxt_to_ips(const char *src, const char *dst, const char *bid) {
     if (!out) { free(data); return false; }
     bool wrote = fwrite("PATCH", 1, 5, out) == 5;
     enabled = false;
+    shift = 0;
     save = NULL;
     for (char *line = strtok_r((char *)data, "\n", &save); line && wrote; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r') line++;
         size_t n = strlen(line);
         while (n && (line[n - 1] == ' ' || line[n - 1] == '\t' || line[n - 1] == '\r')) line[--n] = 0;
+        if (!strncasecmp(line, "@flag", 5)) {
+            char *v = strstr(line, "offset_shift");
+            if (v) {
+                v += strlen("offset_shift");
+                while (*v == ' ' || *v == '\t') v++;
+                if (*v == '=') v++;
+                while (*v == ' ' || *v == '\t') v++;
+                if (!hex_value(v, &shift) || shift > 0x100000) { wrote = false; break; }
+            }
+            continue;
+        }
         if (!strcasecmp(line, "@enabled")) { enabled = true; continue; }
         if (!strcasecmp(line, "@stop")) { enabled = false; continue; }
         if (!enabled || !*line || line[0] == '#' || line[0] == '@') continue;
         char addr_text[32], bytes_text[131072];
         if (sscanf(line, "%31s %131071s", addr_text, bytes_text) != 2) { wrote = false; break; }
         uint64_t address = 0;
-        if (!hex_value(addr_text, &address)) { wrote = false; break; }
+        if (!hex_value(addr_text, &address) || shift > 0xFFFFFF || address > 0xFFFFFF - shift) { wrote = false; break; }
         address += shift;
         size_t hexlen = strlen(bytes_text), count = hexlen / 2;
         uint8_t off[3] = {(uint8_t)(address >> 16), (uint8_t)(address >> 8), (uint8_t)address};
@@ -276,8 +288,10 @@ static void convert_pchtxts(const char *dir, const char *bid) {
         snprintf(stem, sizeof stem, "%.*s", (int)(n - 7), e->d_name);
         for (char *p = stem; *p; p++) if (!isalnum((unsigned char)*p) && *p != '_' && *p != '-') *p = '_';
         snprintf(dst, sizeof dst, "%s/%s-pchtxt-%s.ips", dir, bid, stem);
-        if (!pchtxt_to_ips(src, dst, bid))
+        if (!pchtxt_to_ips(src, dst, bid)) {
+            remove(dst);  // Never leave an older converted patch active after its source becomes invalid.
             LOG("[codemods] %s: pchtxt rejected (invalid syntax or NSOBID mismatch)\n", src);
+        }
     }
     closedir(d);
 }
