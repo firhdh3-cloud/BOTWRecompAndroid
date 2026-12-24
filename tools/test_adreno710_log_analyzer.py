@@ -81,6 +81,16 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("DRAW_ELEMENTS: 800/frame, 80.0 KB/frame", result)
 
 
+    def test_mixed_legacy_then_detailed_records_keep_thread_metrics(self):
+        log = (
+            "[pace] period 33.0 blocked 1 busy 30 ms exec 20 tex 0.2\\n"
+            "[pace] period 34.0 blocked 1 busy 30 ms exec 20 tex 0.2 "
+            "interval 1 slow 1 game 8 render 24 gpu 25 ab 0\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("average game/render/GPU: 8.00 ms/24.00 ms/25.00 ms", result)
+        self.assertIn("30 FPS pacing: 2/2 intervals (100.0%)", result)
+
     def test_reports_30fps_deadline_compliance_and_tail(self):
         log = chr(10).join([
             "[pace] period 30.00 blocked 1.0 busy 29.0 ms exec 10.0 tex 0.2",

@@ -13,9 +13,10 @@ from pathlib import Path
 
 PERIOD_RE = re.compile(r"\[pace\] period (\d+(?:\.\d+)?)")
 BUDGET_MS = 1000.0 / 30.0
+DEFAULT_TOLERANCE_MS = 1.0
 
 
-def summarize(text, tolerance_ms=1.0):
+def summarize(text, tolerance_ms=DEFAULT_TOLERANCE_MS):
     if not math.isfinite(tolerance_ms) or tolerance_ms < 0:
         raise ValueError("tolerance must be a finite, non-negative number of milliseconds")
     periods = sorted(float(v) for v in PERIOD_RE.findall(text))

@@ -123,17 +123,20 @@ def analyze(text: str) -> str:
         def percentile(values, p):
             return values[max(0, min(len(values) - 1, int((len(values) * p + 0.999999)) - 1))]
         limit_ms = 1000.0 / 30.0
-        within = sum(value <= limit_ms for value in periods)
+        tolerance_ms = 1.0  # absorb timer quantization; shared with success_rate_30fps.py
+        within = sum(value <= limit_ms + tolerance_ms for value in periods)
         out.append(
             f"  30 FPS pacing: {within}/{len(periods)} intervals "
-            f"({within * 100.0 / len(periods):.1f}%) at or below {limit_ms:.2f} ms; "
+            f"({within * 100.0 / len(periods):.1f}%) within {limit_ms + tolerance_ms:.2f} ms "
+            f"(30 FPS deadline + {tolerance_ms:.2f} ms timer tolerance); "
             f"p95/p99 {percentile(periods, 0.95):.2f}/{percentile(periods, 0.99):.2f} ms"
         )
-        if len(pace[0]) >= 11:
+        detailed = [row for row in pace if len(row) >= 11]
+        if detailed:
             out.append("  average game/render/GPU: " +
                        "/".join(fmt(mean(pace, i), " ms") for i in (7, 8, 9)))
             avg_period, avg_gpu, avg_game, avg_render, avg_exec = (
-                mean(pace, 0), mean(pace, 9), mean(pace, 7), mean(pace, 8), mean(pace, 3)
+                mean(detailed, 0), mean(detailed, 9), mean(detailed, 7), mean(detailed, 8), mean(detailed, 3)
             )
             if avg_period and avg_exec is not None and avg_exec >= avg_period * 0.70:
                 out.append("  signal: Vulkan command-list execution/translation is near the frame budget; inspect opcode mix, submits, and render-thread waits.")

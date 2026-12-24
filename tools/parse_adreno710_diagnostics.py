@@ -120,7 +120,8 @@ def analyze(log_text: str) -> str:
         # met the 30 FPS deadline. Include tail latency so averages cannot hide hitches.
         periods = sorted(row[0] for row in pace)
         limit_ms = 1000.0 / 30.0
-        within = sum(value <= limit_ms for value in periods)
+        tolerance_ms = 1.0  # absorb timer quantization; shared with success_rate_30fps.py
+        within = sum(value <= limit_ms + tolerance_ms for value in periods)
 
         def percentile(values, p):
             index = max(0, min(len(values) - 1, int(len(values) * p + 0.999999) - 1))
@@ -128,7 +129,8 @@ def analyze(log_text: str) -> str:
 
         out.append(
             f"  30 FPS pacing: {within}/{len(periods)} intervals "
-            f"({within * 100.0 / len(periods):.1f}%) at or below {limit_ms:.2f} ms; "
+            f"({within * 100.0 / len(periods):.1f}%) within {limit_ms + tolerance_ms:.2f} ms "
+            f"(30 FPS deadline + {tolerance_ms:.2f} ms timer tolerance); "
             f"p95/p99 {percentile(periods, 0.95):.2f}/{percentile(periods, 0.99):.2f} ms"
         )
         detailed = [row for row in pace if len(row) >= 11]
