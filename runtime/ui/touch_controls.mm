@@ -787,6 +787,7 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
         if (input_pad_usable(e->gdevice.which)) hide_auto = true, release_all();
         return false;
     case SDL_EVENT_GAMEPAD_REMOVED: hide_auto = input_pad_present(); return false;
+    case SDL_EVENT_MOUSE_REMOVED: hide_mouse_controls.store(false, std::memory_order_relaxed); return false;
     case SDL_EVENT_KEY_DOWN:
         if (e->key.scancode == SDL_SCANCODE_AC_BACK && !e->key.repeat) {
             if (editing) { edit_end(C_CANCEL); return true; }
