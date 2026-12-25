@@ -38,6 +38,7 @@ CMD_OP_RE = re.compile(
     rf"\(data {FLOAT} KB\), largest (\d+) bytes"
 )
 GPUPROF_RE = re.compile(r"\[gpuprof\]\s+([0-9]+(?:\.[0-9]+)?) ms\s+([0-9]+(?:\.[0-9]+)?)%\s+(.*?)(?:, (\d+) draws)?$")
+ATTACH_RE = re.compile(r"\[gp-attachments\] mark=(\d+) area=(\d+)x(\d+) samples=(\d+) slots=(\d+) dropped=([0-9a-fA-F]+) active=([0-9a-fA-F]+) load=([0-9a-fA-F]+) clear=([0-9a-fA-F]+) store=([0-9a-fA-F]+) folded=(\d+) full=([0-9a-fA-F]+) partial=([0-9a-fA-F]+) formats=(.*)$")
 
 RENDER_STATS_RE = re.compile(
     rf"(\d+) draws, (\d+) skipped, (\d+) passes, (\d+) dispatches "
