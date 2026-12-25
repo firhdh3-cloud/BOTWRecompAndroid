@@ -68,7 +68,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure = [], [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof = [], [], [], [], [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -100,6 +100,10 @@ def analyze(text: str) -> str:
         if m:
             cmdops.append((m.group(1), int(m.group(2)), float(m.group(3)),
                            float(m.group(4)), int(m.group(5))))
+        m = GPUPROF_RE.search(line)
+        if m:
+            gpuprof.append((float(m.group(1)), float(m.group(2)), m.group(3).strip(),
+                            int(m.group(4) or 0)))
         m = RENDER_STATS_RE.search(line)
         if m:
             render_stats.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
@@ -151,6 +155,19 @@ def analyze(text: str) -> str:
                 out.append("  signal: render-thread work is near the frame budget; inspect command translation and waits.")
     else:
         out.append("Frame samples: none ([pace] lines absent).")
+
+    if gpuprof:
+        totals = {}
+        for ms, _pct, label, draws in gpuprof:
+            item = totals.setdefault(label, [0.0, 0])
+            item[0] += ms
+            item[1] += draws
+        out.append(f"GPU pass/draw profile rows: {len(gpuprof)}; summed row time {sum(r[0] for r in gpuprof):.2f} ms")
+        out.append("  most expensive labels (aggregated across repeated rows):")
+        for label, (ms, draws) in sorted(totals.items(), key=lambda item: item[1][0], reverse=True)[:8]:
+            out.append(f"    {ms:.3f} ms, {draws} draws: {label}")
+    else:
+        out.append("GPU pass/draw profile: none ([gpuprof] rows absent).")
 
     if texture:
         out.append(f"Texture trace windows: {len(texture)}")
