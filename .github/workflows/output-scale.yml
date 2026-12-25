@@ -83,6 +83,8 @@ jobs:
         run: python3 tools/test_touch_rune_wheel_multitouch.py
       - name: Test mouse camera disconnect cleanup
         run: python3 tools/test_mouse_camera_disconnect.py
+      - name: Test physical mouse camera drag path
+        run: python3 tools/test_mouse_camera_drag.py
       - name: Test refresh-rate cache synchronization
         run: python3 tools/test_framepace_refresh_cache.py
       - name: Test thermal frame-cap synchronization
