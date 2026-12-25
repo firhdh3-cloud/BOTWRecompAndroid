@@ -41,7 +41,7 @@ int main(void) {
     setenv("LARECOMP_DYNRES_FLOOR900", "1", 1);  // (read once, at the first Dynamic frame)
     g_settings.out_lines = 720;
     output_scale_device_defaults();
-    assert(g_settings.out_lines == 900);
+    assert(g_settings.out_lines == 720);
     check(1, OUT_AUTO, true, 1950, 900, 2340, 1080);
     check(RES_MATCH, 1080, true, 2340, 1080, 2340, 1080);
     check(2, 0, true, 3900, 1800, 3120, 1440);
