@@ -6016,9 +6016,45 @@ static void resolve_feedback(Prog **ppr, uint32_t draw_written) {
         }
     if (pending_n) {
         VkCommandBuffer cb = vk_cmd();
-        // All source render-pass writes and destination initial-layout transitions are now ordered
-        // before this single dependency; the independent image copies can then be queued together.
-        vk_full_barrier(cb);
+        // Synchronize only the images participating in this batch. A global ALL_COMMANDS ->
+        // ALL_COMMANDS memory barrier also stalls unrelated buffers and images before copies.
+        // Keep GENERAL layouts, but make source writes visible to transfer reads and destination
+        // initialization visible to transfer writes.
+        VkImageMemoryBarrier2 barriers[8];
+        uint32_t barrier_n = 0;
+        for (int i = 0; i < pending_n; i++) {
+            TexBackend *src = pending[i].src, *dst = pending[i].dst;
+            VkImageSubresourceRange range = {.aspectMask = src->aspect, .baseMipLevel = 0,
+                                             .levelCount = src->levels, .baseArrayLayer = 0,
+                                             .layerCount = src->layers};
+            barriers[barrier_n++] = (VkImageMemoryBarrier2){
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT,
+                .oldLayout = VK_IMAGE_LAYOUT_GENERAL, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = src->image, .subresourceRange = range};
+            range.aspectMask = dst->aspect;
+            range.levelCount = dst->levels;
+            range.layerCount = dst->layers;
+            barriers[barrier_n++] = (VkImageMemoryBarrier2){
+                .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+                .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                .oldLayout = VK_IMAGE_LAYOUT_GENERAL, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = dst->image, .subresourceRange = range};
+        }
+        VkDependencyInfo feedback_di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO,
+                                        .imageMemoryBarrierCount = barrier_n,
+                                        .pImageMemoryBarriers = barriers};
+        vkCmdPipelineBarrier2(cb, &feedback_di);
         for (int i = 0; i < pending_n; i++) {
             TexBackend *src = pending[i].src, *dst = pending[i].dst;
             gp_mark(cb, "feedback snapshot %ux%u fmt %d", src->width, src->height, src->format);
