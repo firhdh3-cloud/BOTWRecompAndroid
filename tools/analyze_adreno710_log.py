@@ -43,6 +43,7 @@ RENDER_STATS_RE = re.compile(
     rf"\((\d+) chained\), (\d+) flushes, wait {FLOAT}ms, compile (\d+) "
     rf"\(waited {FLOAT}ms\), fbcopy (\d+) \({FLOAT} MPix, read (\d+), breaks (\d+)\), "
     rf"upload {FLOAT}MB, binds (\d+) pipe (\d+) sets"
+    rf"(?:, skipped effects (\d+), shaders (\d+), shader-hash (\d+), pipelines (\d+))?"
 )
 
 
@@ -103,7 +104,8 @@ def analyze(text: str) -> str:
             render_stats.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
                                  int(m.group(5)), int(m.group(6)), float(m.group(7)), int(m.group(8)),
                                  float(m.group(9)), int(m.group(10)), float(m.group(11)), int(m.group(12)),
-                                 int(m.group(13)), float(m.group(14)), int(m.group(15)), int(m.group(16))))
+                                 int(m.group(13)), float(m.group(14)), int(m.group(15)), int(m.group(16)),
+                                 *[int(m.group(i) or 0) for i in range(17, 21)]))
         m = WRITEBACK_RE.search(line)
         if m:
             writebacks.append((m.group(1), int(m.group(2)), int(m.group(3)), int(m.group(4)), m.group(5), int(m.group(6))))
@@ -211,6 +213,11 @@ def analyze(text: str) -> str:
         out.append(f"  latest renderer stats: {render_stats[-1][0]} draws, {render_stats[-1][2]} passes, "
                    f"{render_stats[-1][6]:.0f} ms wait, {render_stats[-1][9]} feedback copies "
                    f"({render_stats[-1][10]:.1f} MPix), {render_stats[-1][13]:.1f} MB upload")
+        if any(row[16] or row[17] or row[18] or row[19] for row in render_stats):
+            latest = render_stats[-1]
+            out.append("  latest skipped draws by cause: "
+                       f"effects {latest[16]}, shader-not-ready {latest[17]}, "
+                       f"shader-hash filter {latest[18]}, pipeline-not-ready {latest[19]}")
     else:
         out.append("Renderer stats: none (renderer_stats text absent).")
 
