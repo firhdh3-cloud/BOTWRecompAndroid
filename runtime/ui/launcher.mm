@@ -729,6 +729,7 @@ static bool android_copy_document(const std::string &uri, const std::string &dst
 // The log file (Driver compatibility; runtime/platform/android.c): written to a folder the player picks
 // (BOTWRecompAndroidActivity pickLogFolder / openLog), where a file manager can open it - Android/data/ is out of its reach
 extern "C" void android_log_file(bool on);
+extern "C" void android_perf_file(bool on);
 extern "C" bool vk_adreno_8xx(const char *name);  // (Driver compatibility's Automatic: runtime/nvn/vulkan/device.c)
 extern "C" bool vk_adreno_7xx(const char *name);  // (the present mode's Automatic, #367)
 extern "C" bool vk_turnip_heap_on(int setting);
@@ -877,6 +878,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidAc
     pthread_mutex_unlock(&g_lock);
     if (t) env->ReleaseStringUTFChars(name, t);
     if (g_settings.log_file) android_log_file(true);  // (the file moves to the folder, with this run's lines so far)
+    if (g_settings.perf_file) android_perf_file(true);  // independent performance CSV
 }
 
 // Saves (Settings > Saves; BOTWRecompAndroidActivity importSave / exportSave): this version's save_0, and the result
@@ -2100,6 +2102,11 @@ static void prelaunch_tab(float sc) {
             g_log_folder_read = true;
             log_folder_read();
         }
+        static bool perf_setting_applied;
+        if (!perf_setting_applied) {
+            perf_setting_applied = true;
+            if (g_settings.perf_file) android_perf_file(true);
+        }
         pthread_mutex_lock(&g_lock);
         std::string folder = g_log_folder;
         pthread_mutex_unlock(&g_lock);
@@ -2110,8 +2117,17 @@ static void prelaunch_tab(float sc) {
                        "bug report. Turn it on and play until the problem shows; after a crash, the run "
                        "before is kept as botwrecomp-log-previous.txt.")) {
             changed = true;
-            if (g_settings.log_file && folder.empty()) android_call("pickLogFolder");  // (then nativeLogFolderPicked)
+            if (g_settings.log_file && folder.empty()) android_call("pickLogFolder");
             else android_log_file(g_settings.log_file);
+        }
+        if (opt_toggle("Save full performance diagnostics", &g_settings.perf_file, false,
+                       "A separate per-second CSV with frame drops, CPU and GPU timings, GPU waits, shader and pipeline "
+                       "build waits, texture and file I/O work, evictions, memory availability and Android thermal state. "
+                       "It records measured evidence and marks uncertain causes as correlations, not proven facts. "
+                       "Writes botwrecomp-performance.csv in the same chosen folder; independent of Save a log file.")) {
+            changed = true;
+            if (g_settings.perf_file && folder.empty()) android_call("pickLogFolder");
+            else android_perf_file(g_settings.perf_file);
         }
         char folder_d[1400];
         if (folder.empty())

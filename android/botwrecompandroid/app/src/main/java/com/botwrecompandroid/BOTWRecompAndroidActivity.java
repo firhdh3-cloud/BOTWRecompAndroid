@@ -216,6 +216,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     private static native void nativeCheatImportDone(String message);
     private static native void nativeLogFolderPicked(String name);
     private static native void nativeLogSync();
+    private static native void nativePerfLogSync();
 
     private static native String nativeSaveDir();  // (this version's save_0, absolute)
     private static native void nativeSaveDone(int result, String detail);
@@ -312,6 +313,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     protected void onPause() {
         try {
             nativeLogSync();  // (the log file closed and opened again: some providers write it out only on close, #634)
+            nativePerfLogSync();
         } catch (Throwable t) {
             Log.w(TAG, "log sync", t);
         }
@@ -670,6 +672,7 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
     // goes to a folder the player picks (Android keeps Android/data/ out of reach of file managers): botwrecomp-log.txt,
     // the run before's kept as botwrecomp-log-previous.txt, both openable on the phone and sendable with a bug report
     private static final String LOG_NAME = "botwrecomp-log.txt", LOG_PREVIOUS = "botwrecomp-log-previous.txt";
+    private static final String PERF_NAME = "botwrecomp-performance.csv", PERF_PREVIOUS = "botwrecomp-performance-previous.csv";
 
     public static void pickLogFolder() {
         self.runOnUiThread(() -> {
@@ -819,6 +822,47 @@ public class BOTWRecompAndroidActivity extends SDLActivity {
             return pfd.getFd();
         } catch (Exception e) {
             Log.w(TAG, "log file in the picked folder", e);
+            return -1;
+        }
+    }
+
+    // Independent performance trace file; its descriptor and rotation never touch the ordinary log.
+    private static android.os.ParcelFileDescriptor perfPfd;
+
+    public static synchronized void closePerfLog() {
+        if (perfPfd == null) return;
+        try { perfPfd.close(); } catch (Exception e) { Log.w(TAG, "closing performance CSV", e); }
+        perfPfd = null;
+    }
+
+    public static synchronized int openPerfLog(boolean first) {
+        closePerfLog();
+        Uri tree = logTree();
+        if (tree == null) return -1;
+        try {
+            ContentResolver cr = self.getContentResolver();
+            String treeId = DocumentsContract.getTreeDocumentId(tree);
+            List<Doc> kids = self.children(tree, treeId);
+            Doc cur = named(kids, PERF_NAME), prev = named(kids, PERF_PREVIOUS);
+            if (first && cur != null) {
+                if (prev != null) DocumentsContract.deleteDocument(cr, DocumentsContract.buildDocumentUriUsingTree(tree, prev.id));
+                DocumentsContract.renameDocument(cr, DocumentsContract.buildDocumentUriUsingTree(tree, cur.id), PERF_PREVIOUS);
+                cur = null;
+            }
+            Uri file = cur != null ? DocumentsContract.buildDocumentUriUsingTree(tree, cur.id)
+                : DocumentsContract.createDocument(cr, DocumentsContract.buildDocumentUriUsingTree(tree, treeId), "text/csv", PERF_NAME);
+            if (file == null) return -1;
+            android.os.ParcelFileDescriptor pfd = null;
+            for (String mode : first ? new String[] {"wt", "w"} : new String[] {"wa", "rw"}) {
+                try { pfd = cr.openFileDescriptor(file, mode); }
+                catch (Exception e) { Log.w(TAG, "performance CSV mode " + mode, e); }
+                if (pfd != null) break;
+            }
+            if (pfd == null) return -1;
+            perfPfd = pfd;
+            return pfd.getFd();
+        } catch (Exception e) {
+            Log.w(TAG, "performance CSV in picked folder", e);
             return -1;
         }
     }
