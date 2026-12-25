@@ -119,8 +119,21 @@ static int device_ok(void) {
     return 1;
 }
 
+static void teardown(void);
+
 static int load(void) {
-    if (__atomic_exchange_n(&g_dll_reload, 0, __ATOMIC_ACQ_REL) && F.state < 0) F.state = 0, F.reason[0] = 0;
+    // The import callback may run after LSFG has already loaded successfully. Consume the
+    // request on the render thread, where the Vulkan chain can be retired safely, then
+    // discard the old modules so the next load reads the newly imported DLL.
+    if (__atomic_exchange_n(&g_dll_reload, 0, __ATOMIC_ACQ_REL)) {
+        if (F.chain || F.out[0]) teardown();
+        if (F.mods.n) lsfg_modules_free(&F.mods);
+        F.state = 0;
+        F.reason[0] = 0;
+        F.dll[0] = 0;
+        F.generating = 0;
+        F.no_room = 0;
+    }
     if (F.state) return F.state > 0;
     if (!device_ok()) return 0;
     const char *path = vk_fg_dll_path();
