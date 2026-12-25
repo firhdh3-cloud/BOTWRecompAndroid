@@ -738,10 +738,20 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     // A real finger interaction hands the screen back to touch controls.
     if (e->type == SDL_EVENT_FINGER_DOWN) hide_mouse_controls.store(false, std::memory_order_relaxed);
     // Physical mouse movement hands the pointer UI over to the mouse and hides touch buttons.
-    if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which != SDL_TOUCH_MOUSEID)
+    // In gameplay, mouse motion alone controls the camera: no mouse button is required. The first
+    // motion captures the pointer in relative mode; menus/edit mode retain normal pointer behavior.
+    if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which != SDL_TOUCH_MOUSEID) {
         hide_mouse_controls.store(true, std::memory_order_relaxed);
-    // A physical mouse has no finger events. Use the conventional right-button drag for the camera,
-    // with relative motion so the pointer can keep turning past the window edges.
+        if (!mouse_camera_drag.load(std::memory_order_relaxed) && !menu_input_captured() && !editing) {
+            mouse_camera_drag.store(true, std::memory_order_relaxed);
+            mouse_camera_id = e->motion.which;
+            mouse_camera_window_id = e->motion.windowID;
+            if (SDL_Window *window = SDL_GetWindowFromID(e->motion.windowID))
+                SDL_SetWindowRelativeMouseMode(window, true);
+            LOG("[mouse] camera capture started from motion-only input (mouse %u)\\n", mouse_camera_id);
+        }
+    }
+    // Right-button drag remains supported as an explicit way to recapture the camera after UI use.
     if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) {
         if (!menu_input_captured() && !editing) {
             mouse_camera_drag.store(true, std::memory_order_relaxed);
