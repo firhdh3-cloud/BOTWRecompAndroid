@@ -32,6 +32,8 @@ class PerfTraceAnalyzerTests(unittest.TestCase):
             {"record_type": "system", "monotonic_ns": 900_000_000, "available_mb": 220,
              "cpu_pct": 75, "soc_temp_c": 48, "thermal_status": 2, "thermal_headroom": .9,
              "dropped_records": 1},
+            {"record_type": "event", "monotonic_ns": 1_350_000_000,
+             "event": "[vk] fbcopy 18 (read 14, breaks 3) snapshot_image feedback"},
             {"record_type": "event", "monotonic_ns": 1_400_000_000,
              "event": "[vk] pipeline shader compile wait 45ms"},
             {"record_type": "frame", "monotonic_ns": 1_500_000_000, "frame_ms": 41,
@@ -46,6 +48,8 @@ class PerfTraceAnalyzerTests(unittest.TestCase):
         self.assertIn("30 FPS ceiling", report)
         self.assertIn("gpu_time_high [strong_component_signal]", report)
         self.assertIn("pipeline/shader", report)
+        self.assertIn("framebuffer feedback/copies", report)
+        self.assertIn("Event categories observed near late frames", report)
         self.assertIn("100 ms before", report)
         self.assertIn("blocked=4.00, cpu_busy=8.00, game=7.00, render=8.00, gpu=31.00", report)
         self.assertIn("low available RAM (220 MB)", report)
