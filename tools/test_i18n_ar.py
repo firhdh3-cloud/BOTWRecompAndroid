@@ -52,10 +52,24 @@ for name, value in arabic_resources.items():
 settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 
 # Arabic is a launcher-only Android app-locale override, independent of the game's selected language.
-arabic_override = settings_source.index('if (arabic) return "ar";')
-selected_game_locale = settings_source.index('if (!(e && *e) && chosen > LANG_AUTO')
+menu_language_source = settings_source.split("const char *settings_menu_language(void)", 1)[1].split(
+    "bool settings_host_portuguese", 1
+)[0]
+arabic_override = menu_language_source.index('if (!(e && *e) && !strcmp(l, "ar")) return "ar";')
+selected_game_locale = menu_language_source.index("chosen > LANG_AUTO && chosen < N_LANGUAGES")
 assert arabic_override < selected_game_locale, (
     "Arabic app locale must take precedence for launcher menus even when a game language is selected"
+)
+assert "pthread_once(&g_menu_locale_once, settings_cache_menu_locale)" in menu_language_source, (
+    "Android preferred locale must be cached instead of queried for every translated launcher label"
+)
+assert "SDL_GetPreferredLocales" not in menu_language_source, (
+    "settings_menu_language must not allocate an SDL locale list for every launcher label"
+)
+assert "SDL_GetPreferredLocales(&n)" in settings_source.split(
+    "static void settings_cache_menu_locale(void)", 1
+)[1].split("const char *settings_menu_language(void)", 1)[0], (
+    "cached Android locale resolver must read the preferred locale"
 )
 
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")

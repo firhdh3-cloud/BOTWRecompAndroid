@@ -124,41 +124,53 @@ const char *const g_language_names[N_LANGUAGES] = {"Auto", "Japanese", "English"
 // The app's own menus (ui/i18n.mm): Arabic Android app/system locale is an app-only override; otherwise the game's
 // Language when one is chosen - one setting for both, read once (the menus change when the app starts again) - else the
 // phone's first preferred language, which is the app's own when Android 13+ has one set for it (res/xml/locales_config.xml).
+#ifdef __ANDROID__
+// tr() asks for the menu table for every visible label. Resolve Android's preferred locale once,
+// rather than allocating/freeing an SDL locale list for every translated string on every frame.
+static pthread_once_t g_menu_locale_once = PTHREAD_ONCE_INIT;
+static char g_menu_locale_language[16];
+static char g_menu_locale_country[16];
+
+static void settings_cache_menu_locale(void) {
+    const char *e = getenv("LARECOMP_HOST_LANG");
+    if (e && *e) {
+        snprintf(g_menu_locale_language, sizeof g_menu_locale_language, "%s", e);
+        char *dash = strchr(g_menu_locale_language, '-');
+        if (dash) {
+            snprintf(g_menu_locale_country, sizeof g_menu_locale_country, "%s", dash + 1);
+            *dash = 0;
+        }
+        return;
+    }
+    int n = 0;
+    SDL_Locale **loc = SDL_GetPreferredLocales(&n);
+    if (loc && n > 0 && loc[0]->language) {
+        snprintf(g_menu_locale_language, sizeof g_menu_locale_language, "%s", loc[0]->language);
+        if (loc[0]->country)
+            snprintf(g_menu_locale_country, sizeof g_menu_locale_country, "%s", loc[0]->country);
+    }
+    SDL_free(loc);
+}
+#endif
+
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
+    pthread_once(&g_menu_locale_once, settings_cache_menu_locale);
     char l[16] = "", country[16] = "";
     const char *e = getenv("LARECOMP_HOST_LANG");
     int chosen = g_settings.language;
+    snprintf(l, sizeof l, "%s", g_menu_locale_language);
+    snprintf(country, sizeof country, "%s", g_menu_locale_country);
     // The Android app locale controls launcher menus independently of the game's RomFS language.
     // Keep Arabic as a menu-only override even when the player selects English or another game language.
-    if (!(e && *e)) {
-        int n = 0;
-        SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-        bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
-        SDL_free(loc);
-        if (arabic) return "ar";
-    }
+    if (!(e && *e) && !strcmp(l, "ar")) return "ar";
     // Resolve the selected game language on every call; non-Arabic menus follow it immediately.
     if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
         static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
                                                       "zh-Hans", "zh-Hant", "pt", "es", "fr"};
         return menu[chosen];
     }
-    if (e && *e) {
-        snprintf(l, sizeof l, "%s", e);
-        char *dash = strchr(l, '-');
-        if (dash) snprintf(country, sizeof country, "%s", dash + 1), *dash = 0;
-    } else {
-        int n = 0;
-        SDL_Locale **loc = SDL_GetPreferredLocales(&n);
-        if (loc && n > 0 && loc[0]->language) {
-            snprintf(l, sizeof l, "%s", loc[0]->language);
-            if (loc[0]->country) snprintf(country, sizeof country, "%s", loc[0]->country);
-        }
-        SDL_free(loc);
-    }
     static const char *const own[] = {"pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko"};
-    if (!strcmp(l, "ar")) return "ar";
     for (size_t i = 0; i < sizeof own / sizeof *own; i++)
         if (!strcmp(l, own[i])) return own[i];
     if (!strcmp(l, "zh"))
