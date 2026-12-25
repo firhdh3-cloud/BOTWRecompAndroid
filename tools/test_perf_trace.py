@@ -53,7 +53,12 @@ feedback = EXEC.split("static void resolve_feedback(Prog **ppr, uint32_t draw_wr
 assert "struct FeedbackCopy pending[4];" in feedback
 assert "pending[pending_n++] = (struct FeedbackCopy){t, src, dst};" in feedback
 batch = feedback.split("if (pending_n)", 1)[1]
-assert batch.count("vk_full_barrier(cb);") == 1
+assert "VkImageMemoryBarrier2 barriers[8];" in batch
+assert "VK_PIPELINE_STAGE_2_TRANSFER_BIT" in batch
+assert "VK_ACCESS_2_TRANSFER_READ_BIT" in batch
+assert "VK_ACCESS_2_TRANSFER_WRITE_BIT" in batch
+assert "vkCmdPipelineBarrier2(cb, &feedback_di);" in batch
+assert "vk_full_barrier(cb);" not in batch
 assert "vkCmdCopyImage(cb, src->image" in batch
 assert "for (int i = 0; i < pending_n; i++)" in batch
 
