@@ -1,0 +1,16 @@
+@nsobid-CD57B23FA4BBAD65803D9788C01821EE
+
+# The Legend of Zelda: Breath of the Wild [01007EF00011E000] v1.9.0 - korok icons on the HUD minimap (experiment)
+# Use together with Korok_Map. The minimap is the same map screen in "mini" mode.
+# Only korok icons are affected.
+
+@flag print_values
+@flag offset_shift 0x100
+
+@enabled
+00D7EE2C 1F2003D5
+00D7EEA0 1F2003D5
+00D7EFAC 06000014
+00D7EF4C 29008052
+00D88C9C 1F2003D5
+@stop
