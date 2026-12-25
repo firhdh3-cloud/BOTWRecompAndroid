@@ -260,7 +260,11 @@ static std::string g_gl_ranges_code;      // the cached ranges also depend on th
 static ImVector<ImWchar> *g_gl_ranges;
 
 static bool cp_cjk(unsigned c) {
-    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF);
+    // Include Hangul Jamo and both extended Jamo blocks as well as precomposed syllables.
+    // Some Korean translations and user-provided names use decomposed/compatibility forms.
+    return (c >= 0x1100 && c <= 0x11FF) || (c >= 0x2E80 && c <= 0x9FFF) ||
+           (c >= 0xA960 && c <= 0xA97F) || (c >= 0xAC00 && c <= 0xD7FF) ||
+           (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF);
 }
 static bool cp_cyr(unsigned c) { return c >= 0x400 && c <= 0x52F; }
 static bool cp_ar(unsigned c) { return (c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) || (c >= 0x08A0 && c <= 0x08FF) || (c >= 0xFB50 && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFF); }
@@ -362,10 +366,12 @@ static bool script_font(int script, const char *code, const char **path, int *fn
                                    "/system/fonts/DroidSansFallbackFull.ttf", "/system/fonts/DroidSansFallback.ttf"};
         static const char *const cyr_fonts[] = {"/system/fonts/RobotoStatic-Medium.ttf", "/system/fonts/Roboto-Medium.ttf",
                                                 "/system/fonts/RobotoStatic-Regular.ttf", "/system/fonts/Roboto-Regular.ttf",
-                                                "/system/fonts/NotoSans-Regular.ttf"};
+                                                "/system/fonts/NotoSansCyrillic-Regular.ttf", "/system/fonts/NotoSans-Medium.ttf",
+                                                "/system/fonts/NotoSans-Regular.ttf", "/system/fonts/DroidSansFallbackFull.ttf",
+                                                "/system/fonts/DroidSansFallback.ttf"};
         const char *const *list = cjk ? cjk_fonts : cyr_fonts;
         size_t n = cjk ? sizeof cjk_fonts / sizeof *cjk_fonts : sizeof cyr_fonts / sizeof *cyr_fonts;
-        const unsigned first = cjk ? 0x2E80 : 0x0400, last = cjk ? 0xFFEF : 0x052F;
+        const unsigned first = cjk ? 0x1100 : 0x0400, last = cjk ? 0xFFEF : 0x052F;
         for (size_t i = 0; i < n; i++) {
             FILE *f = fopen(list[i], "rb");  // a missing file is not passed to ImGui
             if (!f) continue;
