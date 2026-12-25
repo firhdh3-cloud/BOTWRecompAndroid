@@ -37,6 +37,9 @@ assert 'else if (!strcmp(key, "perf_file"))' in SETTINGS
 assert "perf_file = %d" in SETTINGS
 assert "حفظ تشخيص الأداء الكامل" in I18N
 assert "botwrecomp-performance.csv" in LAUNCHER
+assert "g_settings.perf_file && !folder.empty()" in LAUNCHER
+assert "g_settings.perf_file && has_folder" in LAUNCHER
+assert "اختر مجلداً لبدء حفظ تشخيص الأداء." in I18N
 assert "strong_component_signal" in ANDROID
 assert "correlation_only" in ANDROID
 assert "long_hitch_unresolved" in ANDROID
