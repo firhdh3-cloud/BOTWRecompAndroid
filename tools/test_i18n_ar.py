@@ -73,7 +73,7 @@ assert "SDL_GetPreferredLocales(&n)" in settings_source.split(
 )
 
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
-assert 'strcmp(loc[0]->language, "ar")' in settings_source, "Arabic app locale override is missing"
+assert '!strcmp(l, "ar")' in settings_source, "Arabic app locale override is missing"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
 assert "std::string shaped = arabic_shape_bidi(all.c_str())" in ui_source, "Arabic contextual glyphs are not collected from launcher translations"
 assert "b.AddText(shaped.c_str())" in ui_source, "Arabic contextual glyphs are not added to the font atlas"
