@@ -207,7 +207,11 @@ void output_scale(double dw, double dh, bool reshape_allowed, double now, double
         // smaller - and at most the scene's size in it: 50% on a 1440-line screen stays 720 lines, 75% is 1080)
         double base = out_auto ? h_screen * 1080.0 / SCENE_LINES : hs, share = 1.0;
         if (mode == RES_DYNAMIC) {
-            double min_share = floor900_on() && base >= 1.0 ? fmax(0.5, fmin(1.0, 0.8 / base)) : 0.5;  // (SM6450: 720 / 900)
+            // Keep at least 720 scene lines when the final output is 900p/1080p, and 540 when
+            // the final output itself is 720p. This prevents Dynamic from collapsing the scene to 360p
+            // on SM6450 while retaining a lower-cost 540p scene fallback for GPU-bound frames.
+            double min_scene = base >= 1.0 ? 720.0 : 540.0;
+            double min_share = floor900_on() ? fmax(0.5, fmin(1.0, min_scene / (SCENE_LINES * base))) : 0.5;
             dyn_update(now, gpu_ms, min_share);
             share = fmax(g_dyn, min_share);
         }
