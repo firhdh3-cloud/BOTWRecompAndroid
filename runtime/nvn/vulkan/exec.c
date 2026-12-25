@@ -5873,6 +5873,12 @@ static void resolve_feedback(Prog **ppr, uint32_t draw_written) {
             }
         }
     }
+    // Defer all feedback copies until every destination image has been prepared. A draw can sample
+    // multiple render targets; one pass break and one global dependency are sufficient for all of them.
+    // The old per-target barrier serialized each snapshot separately on Turnip.
+    struct FeedbackCopy { NvnTexture *texture; TexBackend *src, *dst; };
+    struct FeedbackCopy pending[4];
+    int pending_n = 0;
     for (int sg = 0; sg < 2; sg++)
         for (int i = 0; i < infos[sg]->ntex; i++) {
             NvnTexEntry *e = shader_texture_entry(sg, &infos[sg]->tex[i]);
@@ -5996,25 +6002,7 @@ static void resolve_feedback(Prog **ppr, uint32_t draw_written) {
             if (ct_on()) LOG("[ct] snapshot %p %ux%u (was %s, si %d)\n", (void *)t, src->width, src->height, si >= 0 ? snap_why[si] : "new", si);
             vk_end_pass();
             TexBackend *dst = snapshot_image(t, src);
-            VkCommandBuffer cb = vk_cmd();
-            vk_full_barrier(cb);
-            gp_mark(cb, "feedback snapshot %ux%u fmt %d", src->width, src->height, src->format);
-            for (uint32_t lv = 0; lv < dst->levels; lv++) {
-                uint32_t w = src->width >> lv, h = src->height >> lv;
-                stat_feedback_copy_pixels += (uint64_t)(w ? w : 1) * (h ? h : 1) * dst->layers;
-                VkImageCopy rg = {.srcSubresource = {src->aspect, lv, 0, dst->layers}, .dstSubresource = {src->aspect, lv, 0, dst->layers},
-                                  .extent = {w ? w : 1, h ? h : 1, 1}};
-                vkCmdCopyImage(cb, src->image, VK_IMAGE_LAYOUT_GENERAL, dst->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
-            }
-            if (g_debug_frame && (src->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) {
-                static int nd;
-                char path[128];
-                snprintf(path, sizeof path, "build/fbdepth_%03d_src.pgm", nd);
-                debug_save_depth(src, path);
-                snprintf(path, sizeof path, "build/fbdepth_%03d_snap.pgm", nd++);
-                debug_save_depth(dst, path);
-                cb = vk_cmd();
-            }
+            pending[pending_n++] = (struct FeedbackCopy){t, src, dst};
             feedback_tex[nfeedback] = t;
             feedback_snap[nfeedback] = dst;
             feedback_view[nfeedback++] = vk_image_view(dst, VK_IMAGE_VIEW_TYPE_2D, src->format, 0, 1, 0, 1, id, sa);
@@ -6026,6 +6014,35 @@ static void resolve_feedback(Prog **ppr, uint32_t draw_written) {
             if (in_pass && !st.rt_dirty) prof_dirty[1]++;
             st.rt_dirty = true;
         }
+    if (pending_n) {
+        VkCommandBuffer cb = vk_cmd();
+        // All source render-pass writes and destination initial-layout transitions are now ordered
+        // before this single dependency; the independent image copies can then be queued together.
+        vk_full_barrier(cb);
+        for (int i = 0; i < pending_n; i++) {
+            TexBackend *src = pending[i].src, *dst = pending[i].dst;
+            gp_mark(cb, "feedback snapshot %ux%u fmt %d", src->width, src->height, src->format);
+            for (uint32_t lv = 0; lv < dst->levels; lv++) {
+                uint32_t w = src->width >> lv, h = src->height >> lv;
+                stat_feedback_copy_pixels += (uint64_t)(w ? w : 1) * (h ? h : 1) * dst->layers;
+                VkImageCopy rg = {.srcSubresource = {src->aspect, lv, 0, dst->layers}, .dstSubresource = {src->aspect, lv, 0, dst->layers},
+                                  .extent = {w ? w : 1, h ? h : 1, 1}};
+                vkCmdCopyImage(cb, src->image, VK_IMAGE_LAYOUT_GENERAL, dst->image, VK_IMAGE_LAYOUT_GENERAL, 1, &rg);
+            }
+        }
+        if (g_debug_frame) {
+            static int nd;
+            for (int i = 0; i < pending_n; i++) {
+                TexBackend *src = pending[i].src, *dst = pending[i].dst;
+                if (!(src->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) continue;
+                char path[128];
+                snprintf(path, sizeof path, "build/fbdepth_%03d_src.pgm", nd);
+                debug_save_depth(src, path);
+                snprintf(path, sizeof path, "build/fbdepth_%03d_snap.pgm", nd++);
+                debug_save_depth(dst, path);
+            }
+        }
+    }
     if (large_taken) large_draws++;
 }
 
