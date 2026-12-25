@@ -87,6 +87,9 @@ typedef struct {
     int plugged;                   // BatteryManager's EXTRA_PLUGGED: 0 on battery, else the charger's kind
 } PlatDeviceStats;
 void plat_device_stats(PlatDeviceStats *out);
+// Queue one frame's timing for the independent Android performance trace (never performs file I/O).
+void plat_perf_frame(double period_ms, double blocked_ms, double busy_ms, double game_ms,
+                     double render_ms, double gpu_ms, double target_ms, int interval, int steps, int pace_slow);
 // ADPF: the calling thread's work for a frame (busy, ns) and its target (the frame time it must fit)
 void plat_frame_work(uint64_t work_ns, uint64_t target_ns);
 // (the presenting thread: cpu_ns is the frame's critical path - the longer of its own and the render thread's work -,
