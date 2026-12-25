@@ -748,7 +748,6 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
             mouse_camera_window_id = e->motion.windowID;
             if (SDL_Window *window = SDL_GetWindowFromID(e->motion.windowID))
                 SDL_SetWindowRelativeMouseMode(window, true);
-            LOG("[mouse] camera capture started from motion-only input (mouse %u)\\n", mouse_camera_id);
         }
     }
     // Right-button drag remains supported as an explicit way to recapture the camera after UI use.
