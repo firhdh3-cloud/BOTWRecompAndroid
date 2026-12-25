@@ -38,6 +38,7 @@ CMD_OP_RE = re.compile(
     rf"\(data {FLOAT} KB\), largest (\d+) bytes"
 )
 GPUPROF_RE = re.compile(r"\[gpuprof\]\s+([0-9]+(?:\.[0-9]+)?) ms\s+([0-9]+(?:\.[0-9]+)?)%\s+(.*?)(?:, (\d+) draws)?$")
+GPUDRAW_RE = re.compile(r"^draw vs ([0-9a-fA-F]+) fs ([0-9a-fA-F]+) n (\d+) inst (\d+)(?: idx)?$")
 ATTACH_RE = re.compile(r"\[gp-attachments\] mark=(\d+) area=(\d+)x(\d+) samples=(\d+) slots=(\d+) dropped=([0-9a-fA-F]+) active=([0-9a-fA-F]+) load=([0-9a-fA-F]+) clear=([0-9a-fA-F]+) store=([0-9a-fA-F]+) folded=(\d+) full=([0-9a-fA-F]+) partial=([0-9a-fA-F]+) formats=(.*)$")
 CBUF_RE = re.compile(r"\[cbuf\] fixed (\d+) x ([0-9]+(?:\.[0-9]+)?) KB, dynamic (\d+) x ([0-9]+(?:\.[0-9]+)?) KB; copied ([0-9]+(?:\.[0-9]+)?) MB; in place, patched (\d+)")
 
@@ -178,6 +179,19 @@ def analyze(text: str) -> str:
         out.append("  most expensive labels (aggregated across repeated rows):")
         for label, (ms, draws) in sorted(totals.items(), key=lambda item: item[1][0], reverse=True)[:8]:
             out.append(f"    {ms:.3f} ms, {draws} draws: {label}")
+        shader_totals = {}
+        for ms, _pct, label, draws in gpuprof:
+            match = GPUDRAW_RE.match(label)
+            if match:
+                key = (match.group(1), match.group(2))
+                item = shader_totals.setdefault(key, [0.0, 0, 0])
+                item[0] += ms
+                item[1] += draws
+                item[2] += int(match.group(3)) * int(match.group(4))
+        if shader_totals:
+            out.append("  draw shader pairs by GPU time (n is vertex/index elements per instance):")
+            for (vs, fs), (ms, draws, elements) in sorted(shader_totals.items(), key=lambda item: item[1][0], reverse=True)[:8]:
+                out.append(f"    {ms:.3f} ms, {draws} draws, {elements} elements: VS {vs} / FS {fs}")
     else:
         out.append("GPU pass/draw profile: none ([gpuprof] rows absent).")
 
