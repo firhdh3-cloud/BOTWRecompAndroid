@@ -113,7 +113,7 @@ float px_per_dp(float target_h) {
     if (!(screen_h > 0) || !(target_h > 0)) screen_h = target_h = 1;
     // (0.85: the user's call on the POCO, 2026-11-28 - the package's units at the phone's density came out 15% too big;
     // 0.78: "a bit smaller" again, 2026-12-01)
-    float v = density * target_h / screen_h * font_scale() * 1.08f;  // (slightly larger Android menus for legibility)
+    float v = density * target_h / screen_h * font_scale() * 0.78f;
     if (getenv("LARECOMP_UI_DP")) v = (float)atof(getenv("LARECOMP_UI_DP"));  // (test)
     return v > 0.5f ? v : 0.5f;
 }
