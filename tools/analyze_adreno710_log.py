@@ -69,7 +69,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof = [], [], [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments = [], [], [], [], [], [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -105,6 +105,12 @@ def analyze(text: str) -> str:
         if m:
             gpuprof.append((float(m.group(1)), float(m.group(2)), m.group(3).strip(),
                             int(m.group(4) or 0)))
+        m = ATTACH_RE.search(line)
+        if m:
+            attachments.append((int(m.group(1)), int(m.group(2)), int(m.group(3)),
+                                int(m.group(4)), int(m.group(5)),
+                                *[int(m.group(i), 16) for i in range(6, 11)],
+                                int(m.group(11)), int(m.group(12), 16), int(m.group(13), 16), m.group(14)))
         m = RENDER_STATS_RE.search(line)
         if m:
             render_stats.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
@@ -170,6 +176,14 @@ def analyze(text: str) -> str:
     else:
         out.append("GPU pass/draw profile: none ([gpuprof] rows absent).")
 
+    if attachments:
+        out.append(f"GPU attachment samples: {len(attachments)}; masks show per-slot operations (load/clear/store) and pass folding:")
+        for row in attachments[-24:]:
+            mark, w, h, samples, slots, dropped, active, load, clear, store, folded, full, partial, formats = row
+            out.append(f"  mark {mark}: {w}x{h} samples {samples} slots {slots}; load=0x{load:x} clear=0x{clear:x} store=0x{store:x}; folded={folded} full=0x{full:x} partial=0x{partial:x}; dropped=0x{dropped:x} active=0x{active:x}")
+    else:
+        out.append("GPU attachment samples: none ([gp-attachments] lines absent; enable LARECOMP_GPUPROF_ATTACHMENTS=1).")
+
     if texture:
         out.append(f"Texture trace windows: {len(texture)}")
         for kind in ("native", "bc-cpu", "astc-cpu"):
@@ -193,8 +207,12 @@ def analyze(text: str) -> str:
         out.append("Power/thermal samples: none ([power] lines absent).")
 
     if gpu:
-        out.append(f"GPU clock samples: {len(gpu)}; latest {gpu[-1][0]} MHz, floor {gpu[-1][1]}, "
-                   f"mode {gpu[-1][2]}, missed frames {gpu[-1][3]}, beats {gpu[-1][4]}")
+        if gpu[-1][0] < 0:
+            out.append(f"GPU clock samples: {len(gpu)}; latest clock unreadable (-1), floor {gpu[-1][1]}, "
+                       f"mode {gpu[-1][2]}, missed frames {gpu[-1][3]}, beats {gpu[-1][4]}; this does not prove whether the hardware clock rose.")
+        else:
+            out.append(f"GPU clock samples: {len(gpu)}; latest {gpu[-1][0]} MHz, floor {gpu[-1][1]}, "
+                       f"mode {gpu[-1][2]}, missed frames {gpu[-1][3]}, beats {gpu[-1][4]}")
     else:
         out.append("GPU clock samples: none ([gpufloor] clock lines absent).")
 
@@ -264,7 +282,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Texture memory pressure: no transition records.")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof):
+    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
