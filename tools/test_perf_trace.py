@@ -45,6 +45,18 @@ assert "strong_component_signal" in ANDROID
 assert "correlation_only" in ANDROID
 assert "long_hitch_unresolved" in ANDROID
 
+# Feedback copies for multiple render targets in one draw share one pass break
+# and one dependency instead of serializing a full barrier per attachment.
+feedback = EXEC.split("static void resolve_feedback(Prog **ppr, uint32_t draw_written)", 1)[1].split(
+    "// ================================================================== resource binding", 1
+)[0]
+assert "struct FeedbackCopy pending[4];" in feedback
+assert "pending[pending_n++] = (struct FeedbackCopy){t, src, dst};" in feedback
+batch = feedback.split("if (pending_n)", 1)[1]
+assert batch.count("vk_full_barrier(cb);") == 1
+assert "vkCmdCopyImage(cb, src->image" in batch
+assert "for (int i = 0; i < pending_n; i++)" in batch
+
 # The settings/render caller must only signal the writer; SAF I/O can block on Android providers.
 toggle = ANDROID.split("void android_perf_file(bool on)", 1)[1].split(
     "JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nativePerfLogSync", 1
