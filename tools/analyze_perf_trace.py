@@ -135,7 +135,7 @@ def analyze(path: Path) -> str:
         }
         drop_details.append((period, target, cause, evidence, metrics, nearby, signals))
 
-    total_dropped = sum(max(0, int(number(r, "dropped_records", 0) or 0)) for r in systems)
+    total_dropped = sum(max(0, int(number(row, "dropped_records", 0) or 0)) for _, row in systems)
     out = [
         "BOTWRecompAndroid performance-trace analysis",
         f"Frame rows: {len(frames)}; valid timing samples: {len(valid_frames)}; invalid timing rows: {invalid_timing}",
