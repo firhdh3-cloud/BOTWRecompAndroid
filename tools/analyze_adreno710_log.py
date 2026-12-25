@@ -39,6 +39,7 @@ CMD_OP_RE = re.compile(
 )
 GPUPROF_RE = re.compile(r"\[gpuprof\]\s+([0-9]+(?:\.[0-9]+)?) ms\s+([0-9]+(?:\.[0-9]+)?)%\s+(.*?)(?:, (\d+) draws)?$")
 ATTACH_RE = re.compile(r"\[gp-attachments\] mark=(\d+) area=(\d+)x(\d+) samples=(\d+) slots=(\d+) dropped=([0-9a-fA-F]+) active=([0-9a-fA-F]+) load=([0-9a-fA-F]+) clear=([0-9a-fA-F]+) store=([0-9a-fA-F]+) folded=(\d+) full=([0-9a-fA-F]+) partial=([0-9a-fA-F]+) formats=(.*)$")
+CBUF_RE = re.compile(r"\[cbuf\] fixed (\d+) x ([0-9]+(?:\.[0-9]+)?) KB, dynamic (\d+) x ([0-9]+(?:\.[0-9]+)?) KB; copied ([0-9]+(?:\.[0-9]+)?) MB; in place, patched (\d+)")
 
 RENDER_STATS_RE = re.compile(
     rf"(\d+) draws, (\d+) skipped, (\d+) passes, (\d+) dispatches "
@@ -69,7 +70,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments = [], [], [], [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments, cbuf = [], [], [], [], [], [], [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -111,6 +112,10 @@ def analyze(text: str) -> str:
                                 int(m.group(4)), int(m.group(5)),
                                 *[int(m.group(i), 16) for i in range(6, 11)],
                                 int(m.group(11)), int(m.group(12), 16), int(m.group(13), 16), m.group(14)))
+        m = CBUF_RE.search(line)
+        if m:
+            cbuf.append((int(m.group(1)), float(m.group(2)), int(m.group(3)),
+                         float(m.group(4)), float(m.group(5)), int(m.group(6))))
         m = RENDER_STATS_RE.search(line)
         if m:
             render_stats.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
@@ -243,6 +248,13 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
+    if cbuf:
+        out.append(f"Constant-buffer copy windows: {len(cbuf)}; average copied {mean(cbuf, 4):.2f} MB/window; "
+                   f"fixed {mean(cbuf, 0):.1f} binds x {mean(cbuf, 1):.2f} KB, dynamic {mean(cbuf, 2):.1f} binds x {mean(cbuf, 3):.2f} KB; "
+                   f"in-place patched {sum(row[5] for row in cbuf)}")
+    else:
+        out.append("Constant-buffer copy stats: none ([cbuf] lines absent; enable LARECOMP_LOG_CBUF_BYTES=1).")
+
     if render_stats:
         out.append(f"Renderer-stat windows: {len(render_stats)}; average GPU wait {mean(render_stats, 6):.1f} ms, "
                    f"shader-build wait {mean(render_stats, 8):.1f} ms, feedback copies {mean(render_stats, 9):.1f}, "
@@ -282,7 +294,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Texture memory pressure: no transition records.")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments):
+    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments or cbuf):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
