@@ -307,7 +307,10 @@ JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nati
 
 // Before a crash's message box and a quit: what was logged reaches the picked folder (the logcat thread gets a moment
 // to pass on the last lines first)
+static void perf_request_sync(void);
+
 static void log_file_final(bool crash) {
+    perf_request_sync();
     usleep(150000);
     log_file_sync(crash);
 }
@@ -344,9 +347,324 @@ void android_log_file(bool on) {
     pthread_mutex_unlock(&g_logf_lock);
 }
 
+// ---- independent performance trace. Frame producers only enqueue fixed-size records; a worker owns SAF I/O.
+// The trace is intentionally separate from botwrecomp-log.txt. The queue is bounded so a slow document provider
+// cannot stall the game's presenting thread. Any queue loss is counted and written into the next system row.
+#define PERF_QUEUE_CAP 1024
+#define PERF_EVENT_LEN 192
+#define PERF_SYNC_S 10
+
+typedef struct {
+    int type;  // 1 frame, 2 diagnostic event
+    uint64_t wall_ms, mono_ns;
+    double period_ms, blocked_ms, busy_ms, game_ms, render_ms, gpu_ms, target_ms;
+    int interval, steps, slow;
+    char event[PERF_EVENT_LEN];
+} PerfRecord;
+
+static PerfRecord g_perf_queue[PERF_QUEUE_CAP];
+static size_t g_perf_q_head, g_perf_q_count;
+static pthread_mutex_t g_perf_q_lock = PTHREAD_MUTEX_INITIALIZER;
+static _Atomic bool g_perf_enabled;
+static _Atomic uint64_t g_perf_dropped;
+static pthread_mutex_t g_perf_file_lock = PTHREAD_MUTEX_INITIALIZER;
+static FILE *g_perf_file;
+static bool g_perf_started, g_perf_dirty, g_perf_force_sync;
+static uint64_t g_perf_last_sync_ns;
+static pthread_mutex_t g_perf_wait_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_perf_wait_cv = PTHREAD_COND_INITIALIZER;
+static pthread_once_t g_perf_once = PTHREAD_ONCE_INIT;
+
+static uint64_t perf_mono_ns(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+}
+
+static uint64_t perf_wall_ms(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    return (uint64_t)ts.tv_sec * 1000ull + (uint64_t)ts.tv_nsec / 1000000ull;
+}
+
+static bool perf_enqueue(const PerfRecord *record) {
+    if (!atomic_load_explicit(&g_perf_enabled, memory_order_relaxed)) return false;
+    if (pthread_mutex_trylock(&g_perf_q_lock) != 0) {
+        atomic_fetch_add_explicit(&g_perf_dropped, 1, memory_order_relaxed);
+        return false;
+    }
+    if (g_perf_q_count == PERF_QUEUE_CAP) {
+        atomic_fetch_add_explicit(&g_perf_dropped, 1, memory_order_relaxed);
+        pthread_mutex_unlock(&g_perf_q_lock);
+        return false;
+    }
+    size_t at = (g_perf_q_head + g_perf_q_count) % PERF_QUEUE_CAP;
+    g_perf_queue[at] = *record;
+    g_perf_q_count++;
+    pthread_mutex_unlock(&g_perf_q_lock);
+    return true;
+}
+
+void plat_perf_frame(double period_ms, double blocked_ms, double busy_ms, double game_ms,
+                     double render_ms, double gpu_ms, double target_ms, int interval, int steps, int pace_slow) {
+    if (!atomic_load_explicit(&g_perf_enabled, memory_order_relaxed)) return;
+    PerfRecord r = {
+        .type = 1, .wall_ms = perf_wall_ms(), .mono_ns = perf_mono_ns(),
+        .period_ms = period_ms, .blocked_ms = blocked_ms, .busy_ms = busy_ms,
+        .game_ms = game_ms, .render_ms = render_ms, .gpu_ms = gpu_ms, .target_ms = target_ms,
+        .interval = interval, .steps = steps, .slow = pace_slow
+    };
+    perf_enqueue(&r);
+}
+
+static bool perf_interesting_line(const char *s) {
+    static const char *const keys[] = {
+        "[vk]", "[pace]", "[power]", "[framepace]", "[android]", "[perf]", "[shader]", "[texture]",
+        "[codemods]", "[memory]", "[thermal]", "out of memory", "allocation failed", "failed", "error",
+        "skipped", "evict", "pipeline", "fbcopy", "queue wait", "throttl"
+    };
+    for (size_t i = 0; i < sizeof keys / sizeof *keys; i++)
+        if (strcasestr(s, keys[i])) return true;
+    return false;
+}
+
+static void perf_event_line(const char *line) {
+    if (!line || !perf_interesting_line(line)) return;
+    PerfRecord r = {.type = 2, .wall_ms = perf_wall_ms(), .mono_ns = perf_mono_ns()};
+    snprintf(r.event, sizeof r.event, "%s", line);
+    perf_enqueue(&r);
+}
+
+static FILE *picked_folder_perf(bool first) {
+    int fd = log_java("openPerfLog", "(Z)I", first);
+    int own = fd >= 0 ? fcntl(fd, F_DUPFD_CLOEXEC, 0) : -1;
+    FILE *f = own >= 0 ? fdopen(own, "a") : NULL;
+    if (own >= 0 && !f) close(own);
+    if (f) fseek(f, 0, SEEK_END);
+    else if (fd >= 0) log_java("closePerfLog", "()V", false);
+    return f;
+}
+
+static const char perf_csv_header[] =
+    "record_type,wall_time_ms,monotonic_ns,frame_ms,fps,blocked_ms,cpu_busy_ms,game_ms,render_ms,gpu_ms,"
+    "target_ms,present_interval,steps,pace_slow,cause_hint,evidence_level,rss_mb,available_mb,cpu_pct,cluster_mhz,"
+    "soc_temp_c,battery_temp_c,battery_pct,power_w,thermal_status,thermal_headroom,plugged,dropped_records,event\n";
+
+static void perf_csv_text(FILE *f, const char *s) {
+    fputc('"', f);
+    for (; s && *s; s++) {
+        unsigned char ch = (unsigned char)*s;
+        if (ch == '"') fputc('"', f);
+        if (ch == '\n' || ch == '\r') fputc(' ', f);
+        else if (ch >= 0x20 || ch == '\t') fputc(ch, f);
+    }
+    fputc('"', f);
+}
+
+static void perf_blank(FILE *f, int n) {
+    while (n-- > 0) fputc(',', f);
+}
+
+static void perf_write_frame(FILE *f, const PerfRecord *r) {
+    const char *cause = "within_target", *level = "measured";
+    if (r->period_ms < 0 || r->busy_ms < 0) {
+        cause = "long_hitch_unresolved";
+        level = "unknown";
+    } else if (r->period_ms > r->target_ms * 1.08) {
+        double cpu = r->busy_ms;
+        if (r->gpu_ms > 0 && r->gpu_ms >= r->target_ms * 0.85 &&
+            r->gpu_ms >= r->game_ms && r->gpu_ms >= r->render_ms) {
+            cause = "gpu_time_high"; level = "strong_component_signal";
+        } else if (r->game_ms >= r->target_ms * 0.85 && r->game_ms >= r->render_ms) {
+            cause = "game_thread_work_high"; level = "strong_component_signal";
+        } else if (r->render_ms >= r->target_ms * 0.85) {
+            cause = "render_thread_work_high"; level = "strong_component_signal";
+        } else if (r->blocked_ms > r->period_ms * 0.40 && cpu < r->target_ms * 0.75) {
+            cause = "blocked_or_scheduler_gap"; level = "correlation_only";
+        } else {
+            cause = "unresolved_frame_drop"; level = "unknown";
+        }
+    } else if (r->period_ms > r->target_ms * 1.03) {
+        cause = "minor_late_frame"; level = "low_signal";
+    }
+    double fps = r->period_ms > 0 ? 1000.0 / r->period_ms : 0;
+    fprintf(f, "frame,%llu,%llu,%.3f,%.2f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%d,%d,%d,",
+            (unsigned long long)r->wall_ms, (unsigned long long)r->mono_ns,
+            r->period_ms, fps, r->blocked_ms, r->busy_ms, r->game_ms, r->render_ms, r->gpu_ms,
+            r->target_ms, r->interval, r->steps, r->slow);
+    perf_csv_text(f, cause); fputc(',', f); perf_csv_text(f, level);
+    perf_blank(f, 13);
+    fputc('\n', f);
+}
+
+static void perf_write_event(FILE *f, const PerfRecord *r) {
+    fprintf(f, "event,%llu,%llu", (unsigned long long)r->wall_ms, (unsigned long long)r->mono_ns);
+    perf_blank(f, 25);
+    fputc(',');
+    perf_csv_text(f, r->event);
+    fputc('\n', f);
+}
+
+static void perf_write_system(FILE *f) {
+    PlatDeviceStats s;
+    plat_device_stats(&s);
+    char clocks[96] = "";
+    size_t used = 0;
+    for (int i = 0; i < s.ncluster && i < 8 && used < sizeof clocks - 12; i++) {
+        int n = snprintf(clocks + used, sizeof clocks - used, "%s%u", i ? "/" : "", s.cluster_mhz[i]);
+        if (n > 0) used += (size_t)n;
+    }
+    uint64_t dropped = atomic_exchange_explicit(&g_perf_dropped, 0, memory_order_relaxed);
+    fprintf(f, "system,%llu,%llu", (unsigned long long)perf_wall_ms(), (unsigned long long)perf_mono_ns());
+    perf_blank(f, 13);
+    fprintf(f, "%u,%u,%.1f,", s.rss_mb, s.avail_mb, s.cpu_pct);
+    perf_csv_text(f, clocks);
+    fprintf(f, ",%.1f,%.1f,%.0f,%.2f,%d,%.2f,%d,%llu,",
+            s.soc_temp_c, s.batt_temp_c, s.batt_pct, s.watts, s.thermal, s.headroom, s.plugged,
+            (unsigned long long)dropped);
+    fputc('\n', f);
+}
+
+static bool perf_open_locked(void) {
+    FILE *f = picked_folder_perf(!g_perf_started);
+    if (!f) return false;
+    long end = ftell(f);
+    if (!g_perf_started || end == 0) {
+        if (fwrite(perf_csv_header, 1, sizeof perf_csv_header - 1, f) != sizeof perf_csv_header - 1) {
+            fclose(f);
+            log_java("closePerfLog", "()V", false);
+            return false;
+        }
+        fflush(f);
+    }
+    g_perf_file = f;
+    g_perf_started = true;
+    g_perf_dirty = false;
+    g_perf_last_sync_ns = perf_mono_ns();
+    return true;
+}
+
+static void perf_close_locked(void) {
+    if (g_perf_file) {
+        fflush(g_perf_file);
+        fclose(g_perf_file);
+        g_perf_file = NULL;
+    }
+    log_java("closePerfLog", "()V", false);
+}
+
+static void perf_reopen_locked(void) {
+    perf_close_locked();
+    g_perf_dirty = false;
+    if (atomic_load_explicit(&g_perf_enabled, memory_order_relaxed))
+        perf_open_locked();
+    g_perf_last_sync_ns = perf_mono_ns();
+}
+
+static size_t perf_take_batch(PerfRecord *out, size_t cap) {
+    pthread_mutex_lock(&g_perf_q_lock);
+    size_t n = g_perf_q_count < cap ? g_perf_q_count : cap;
+    for (size_t i = 0; i < n; i++) {
+        out[i] = g_perf_queue[g_perf_q_head];
+        g_perf_q_head = (g_perf_q_head + 1) % PERF_QUEUE_CAP;
+    }
+    g_perf_q_count -= n;
+    pthread_mutex_unlock(&g_perf_q_lock);
+    return n;
+}
+
+static void *perf_writer_loop(void *arg) {
+    (void)arg;
+    uint64_t last_system = 0;
+    for (;;) {
+        pthread_mutex_lock(&g_perf_wait_lock);
+        struct timespec until;
+        clock_gettime(CLOCK_REALTIME, &until);
+        until.tv_sec++;
+        pthread_cond_timedwait(&g_perf_wait_cv, &g_perf_wait_lock, &until);
+        bool force = g_perf_force_sync;
+        g_perf_force_sync = false;
+        pthread_mutex_unlock(&g_perf_wait_lock);
+
+        if (!atomic_load_explicit(&g_perf_enabled, memory_order_relaxed)) continue;
+        pthread_mutex_lock(&g_perf_file_lock);
+        if (!g_perf_file) perf_open_locked();
+        if (g_perf_file) {
+            PerfRecord batch[128];
+            size_t n;
+            do {
+                n = perf_take_batch(batch, sizeof batch / sizeof *batch);
+                for (size_t i = 0; i < n; i++) {
+                    if (batch[i].type == 1) perf_write_frame(g_perf_file, &batch[i]);
+                    else if (batch[i].type == 2) perf_write_event(g_perf_file, &batch[i]);
+                    g_perf_dirty = true;
+                }
+            } while (n == sizeof batch / sizeof *batch);
+            uint64_t now = perf_mono_ns();
+            if (!last_system || now - last_system >= 1000000000ull) {
+                perf_write_system(g_perf_file);
+                g_perf_dirty = true;
+                last_system = now;
+            }
+            if (g_perf_dirty) fflush(g_perf_file);
+            if (force || (g_perf_dirty && now - g_perf_last_sync_ns >= (uint64_t)PERF_SYNC_S * 1000000000ull))
+                perf_reopen_locked();
+        }
+        pthread_mutex_unlock(&g_perf_file_lock);
+    }
+    return NULL;
+}
+
+static void perf_writer_start(void) {
+    pthread_t t;
+    if (!pthread_create(&t, NULL, perf_writer_loop, NULL)) {
+        pthread_setname_np(t, "perf-trace");
+        pthread_detach(t);
+    } else {
+        __android_log_write(ANDROID_LOG_ERROR, "BOTWRecompAndroid", "performance trace writer thread could not start");
+    }
+}
+
+static void perf_request_sync(void) {
+    pthread_mutex_lock(&g_perf_wait_lock);
+    g_perf_force_sync = true;
+    pthread_cond_signal(&g_perf_wait_cv);
+    pthread_mutex_unlock(&g_perf_wait_lock);
+}
+
+void android_perf_file(bool on) {
+    bool was = atomic_exchange_explicit(&g_perf_enabled, on, memory_order_relaxed);
+    pthread_mutex_lock(&g_perf_file_lock);
+    if (!on) {
+        perf_close_locked();
+        g_perf_dirty = false;
+        pthread_mutex_lock(&g_perf_q_lock);
+        g_perf_q_head = g_perf_q_count = 0;
+        pthread_mutex_unlock(&g_perf_q_lock);
+    } else if (was && g_perf_file) {
+        perf_close_locked();
+        perf_open_locked();
+    } else if (!g_perf_file) {
+        perf_open_locked();
+    }
+    pthread_mutex_unlock(&g_perf_file_lock);
+    if (on) {
+        pthread_once(&g_perf_once, perf_writer_start);
+        pthread_mutex_lock(&g_perf_wait_lock);
+        pthread_cond_signal(&g_perf_wait_cv);
+        pthread_mutex_unlock(&g_perf_wait_lock);
+    }
+}
+
+JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nativePerfLogSync(JNIEnv *env, jclass cls) {
+    (void)env; (void)cls;
+    perf_request_sync();
+}
+
 static void log_line(const char *line) {
     __android_log_write(ANDROID_LOG_INFO, "BOTWRecompAndroid", line);
     log_file_line(line);
+    perf_event_line(line);
 }
 
 // ---- logcat: the runtime logs with fprintf(stderr), as on the desktop; a thread forwards the lines
