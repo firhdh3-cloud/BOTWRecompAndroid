@@ -573,6 +573,26 @@ static size_t perf_take_batch(PerfRecord *out, size_t cap) {
     return n;
 }
 
+static void perf_drain_locked(void) {
+    if (!g_perf_file) return;
+    PerfRecord batch[128];
+    size_t n;
+    do {
+        n = perf_take_batch(batch, sizeof batch / sizeof *batch);
+        for (size_t i = 0; i < n; i++) {
+            if (batch[i].type == 1) perf_write_frame(g_perf_file, &batch[i]);
+            else if (batch[i].type == 2) perf_write_event(g_perf_file, &batch[i]);
+            g_perf_dirty = true;
+        }
+    } while (n == sizeof batch / sizeof *batch);
+}
+
+static void perf_queue_clear(void) {
+    pthread_mutex_lock(&g_perf_q_lock);
+    g_perf_q_head = g_perf_q_count = 0;
+    pthread_mutex_unlock(&g_perf_q_lock);
+}
+
 static void *perf_writer_loop(void *arg) {
     (void)arg;
     uint64_t last_system = 0;
@@ -586,20 +606,26 @@ static void *perf_writer_loop(void *arg) {
         g_perf_force_sync = false;
         pthread_mutex_unlock(&g_perf_wait_lock);
 
-        if (!atomic_load_explicit(&g_perf_enabled, memory_order_relaxed)) continue;
         pthread_mutex_lock(&g_perf_file_lock);
+        if (!atomic_load_explicit(&g_perf_enabled, memory_order_relaxed)) {
+            // SAF/document-provider work belongs exclusively to this worker, never the launcher/render thread.
+            // Drain the final queued records before closing so disabling the option does not discard recent frames.
+            if (g_perf_file) {
+                perf_drain_locked();
+                perf_write_system(g_perf_file);  // also records any logger queue drops accumulated before disable
+                fflush(g_perf_file);
+                perf_close_locked();
+                g_perf_dirty = false;
+            } else {
+                perf_queue_clear();
+                atomic_store_explicit(&g_perf_dropped, 0, memory_order_relaxed);
+            }
+            pthread_mutex_unlock(&g_perf_file_lock);
+            continue;
+        }
         if (!g_perf_file) perf_open_locked();
         if (g_perf_file) {
-            PerfRecord batch[128];
-            size_t n;
-            do {
-                n = perf_take_batch(batch, sizeof batch / sizeof *batch);
-                for (size_t i = 0; i < n; i++) {
-                    if (batch[i].type == 1) perf_write_frame(g_perf_file, &batch[i]);
-                    else if (batch[i].type == 2) perf_write_event(g_perf_file, &batch[i]);
-                    g_perf_dirty = true;
-                }
-            } while (n == sizeof batch / sizeof *batch);
+            perf_drain_locked();
             uint64_t now = perf_mono_ns();
             if (!last_system || now - last_system >= 1000000000ull) {
                 perf_write_system(g_perf_file);
@@ -633,27 +659,13 @@ static void perf_request_sync(void) {
 }
 
 void android_perf_file(bool on) {
-    bool was = atomic_exchange_explicit(&g_perf_enabled, on, memory_order_relaxed);
-    pthread_mutex_lock(&g_perf_file_lock);
-    if (!on) {
-        perf_close_locked();
-        g_perf_dirty = false;
-        pthread_mutex_lock(&g_perf_q_lock);
-        g_perf_q_head = g_perf_q_count = 0;
-        pthread_mutex_unlock(&g_perf_q_lock);
-    } else if (was && g_perf_file) {
-        perf_close_locked();
-        perf_open_locked();
-    } else if (!g_perf_file) {
-        perf_open_locked();
-    }
-    pthread_mutex_unlock(&g_perf_file_lock);
-    if (on) {
-        pthread_once(&g_perf_once, perf_writer_start);
-        pthread_mutex_lock(&g_perf_wait_lock);
-        pthread_cond_signal(&g_perf_wait_cv);
-        pthread_mutex_unlock(&g_perf_wait_lock);
-    }
+    // Only publish the requested state here. The worker owns every SAF open/close/flush operation;
+    // a slow document provider must never block the launcher or the game's frame thread.
+    atomic_store_explicit(&g_perf_enabled, on, memory_order_relaxed);
+    if (on) pthread_once(&g_perf_once, perf_writer_start);
+    pthread_mutex_lock(&g_perf_wait_lock);
+    pthread_cond_signal(&g_perf_wait_cv);
+    pthread_mutex_unlock(&g_perf_wait_lock);
 }
 
 JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nativePerfLogSync(JNIEnv *env, jclass cls) {

@@ -44,4 +44,14 @@ assert "strong_component_signal" in ANDROID
 assert "correlation_only" in ANDROID
 assert "long_hitch_unresolved" in ANDROID
 
+# The settings/render caller must only signal the writer; SAF I/O can block on Android providers.
+toggle = ANDROID.split("void android_perf_file(bool on)", 1)[1].split(
+    "JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidActivity_nativePerfLogSync", 1
+)[0]
+assert "pthread_mutex_lock(&g_perf_file_lock)" not in toggle
+assert "perf_open_locked()" not in toggle and "perf_close_locked()" not in toggle
+assert "perf_writer_loop" in ANDROID and "perf_drain_locked();" in ANDROID
+assert "perf_write_system(g_perf_file);" in toggle or "perf_write_system(g_perf_file);" in ANDROID
+assert "perf_queue_clear();" in ANDROID
+
 print("independent Android performance trace contract passed")
