@@ -168,5 +168,16 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("folded=1 full=0x1 partial=0x2", result)
 
 
+    def test_summarizes_constant_buffer_copy_traffic(self):
+        log = (
+            "[cbuf] fixed 100 x 4.0 KB, dynamic 20 x 2.0 KB; copied 50.0 MB; in place, patched 400\\n"
+            "[cbuf] fixed 80 x 4.0 KB, dynamic 10 x 2.0 KB; copied 30.0 MB; in place, patched 300\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("Constant-buffer copy windows: 2", result)
+        self.assertIn("average copied 40.00 MB/window", result)
+        self.assertIn("in-place patched 700", result)
+
+
 if __name__ == "__main__":
     unittest.main()
