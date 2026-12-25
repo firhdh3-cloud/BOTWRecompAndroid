@@ -53,6 +53,11 @@ assert "pthread_mutex_lock(&g_perf_file_lock)" not in toggle
 assert "perf_open_locked()" not in toggle and "perf_close_locked()" not in toggle
 assert "perf_writer_loop" in ANDROID and "perf_drain_locked();" in ANDROID
 assert "perf_write_system(g_perf_file);" in toggle or "perf_write_system(g_perf_file);" in ANDROID
+
+# System rows have 13 empty frame/evidence columns before rss_mb; include the
+# delimiter that starts rss_mb so the CSV header and every row stay aligned.
+system_writer = ANDROID.split("static void perf_write_system(FILE *f)", 1)[1].split("static bool perf_open_locked", 1)[0]
+assert "perf_blank(f, 14);" in system_writer
 assert "perf_queue_clear();" in ANDROID
 assert "g_perf_reopen_requested" in ANDROID
 assert "if (reopen && g_perf_file) perf_reopen_locked()" in ANDROID
