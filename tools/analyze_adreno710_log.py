@@ -187,7 +187,7 @@ def analyze(text: str) -> str:
                 item = shader_totals.setdefault(key, [0.0, 0, 0])
                 item[0] += ms
                 item[1] += draws
-                item[2] += int(match.group(3)) * int(match.group(4))
+                item[2] += int(match.group(3)) * int(match.group(4)) * draws
         if shader_totals:
             out.append("  draw shader pairs by GPU time (n is vertex/index elements per instance):")
             for (vs, fs), (ms, draws, elements) in sorted(shader_totals.items(), key=lambda item: item[1][0], reverse=True)[:8]:
