@@ -170,6 +170,8 @@ int vk_ab(const char *what);
 static uint64_t hash_words(uint64_t h, const void *p, size_t n);
 
 static uint64_t stat_draws, stat_skipped, stat_passes, stat_dispatches, stat_wait_ns, stat_flushes, stat_feedback_copies, stat_feedback_copy_pixels;
+// Separate intentional effect/diagnostic skips from shader and pipeline readiness misses.
+static uint64_t stat_skipped_effects, stat_skipped_shaders, stat_skipped_pipelines, stat_skipped_shader_hash;
 static uint64_t stat_dchained;  // (dispatches with no barrier before them: dchain)
 static uint64_t stat_feedback_reads;  // (attachments sampled as they are: only read, resolve_feedback)
 static uint64_t stat_inplace_breaks;  // (passes ended so a draw reads a target the pass wrote: resolve_feedback)
@@ -2526,6 +2528,10 @@ const char *renderer_stats(void) {
              (unsigned long long)stat_dispatches, (unsigned long long)stat_dchained, (unsigned long long)stat_flushes, (double)stat_wait_ns / 1e6,
              compiles, (double)stat_build_wait_ns / 1e6, (unsigned long long)stat_feedback_copies, (double)stat_feedback_copy_pixels / 1e6, (unsigned long long)stat_feedback_reads, (unsigned long long)stat_inplace_breaks, (double)stat_upload_bytes / 1048576.0,
              (unsigned long long)stat_pipe_binds, (unsigned long long)stat_set_binds);
+    { size_t n = strlen(stats_text); snprintf(stats_text + n, sizeof stats_text - n,
+        ", skipped effects %llu, shaders %llu, shader-hash %llu, pipelines %llu",
+        (unsigned long long)stat_skipped_effects, (unsigned long long)stat_skipped_shaders,
+        (unsigned long long)stat_skipped_shader_hash, (unsigned long long)stat_skipped_pipelines); }
     stat_feedback_copies = stat_feedback_copy_pixels = stat_feedback_reads = stat_inplace_breaks = stat_upload_bytes = stat_build_wait_ns = stat_pipe_binds = stat_set_binds = 0;
     if (getenv("LARECOMP_LOG_CBUF_BYTES")) {
         LOG("[cbuf] fixed %llu x %.1f KB, dynamic %llu x %.1f KB; copied %.1f MB; in place, patched %llu\n",
@@ -2623,6 +2629,7 @@ const char *renderer_stats(void) {
         prof_exec = prof_draw = prof_sets = prof_vtx = prof_submit = prof_pre = prof_key = prof_dyn = prof_tex = prof_up = prof_gpu = 0;
     }
     stat_draws = stat_skipped = stat_passes = stat_dispatches = stat_dchained = stat_flushes = stat_wait_ns = 0;
+    stat_skipped_effects = stat_skipped_shaders = stat_skipped_pipelines = stat_skipped_shader_hash = 0;
     {
         extern void vk_texture_trace_tick(void);
         vk_texture_trace_tick();
@@ -10096,7 +10103,7 @@ static void draw_(CmdRec *r, bool indexed) {
     }
     if (pr && !atomic_load(&pr->state)) stat_skipped_building++;
     if (!pr || atomic_load(&pr->state) != 1) {
-        stat_skipped++;
+        stat_skipped++; stat_skipped_shaders++;
         skip_note("shader");
         if (pr && !atomic_load(&pr->state)) prog_bump(pr);
         return;
@@ -10109,7 +10116,7 @@ static void draw_(CmdRec *r, bool indexed) {
             Prog *sl = get_program(st.program, &vk2, &fk2, keep && urgent_shaders_on());
             if (sl && keep) wait_built_job(&sl->state, &sl->urgent, sl, sl->code[1]);
             int sl_state = sl ? atomic_load(&sl->state) : 2;
-            if (sl_state == 0) { stat_skipped_building++; stat_skipped++; skip_note("shader"); return; }
+            if (sl_state == 0) { stat_skipped_building++; stat_skipped++; stat_skipped_shaders++; skip_note("shader"); return; }
             if (sl_state == 1) { vkey = vk2; fkey = fk2; pr = sl; }
         }
     }
@@ -10145,7 +10152,7 @@ static void draw_(CmdRec *r, bool indexed) {
                 while (*p == ',' || *p == '+') p++;
             }
         }
-        for (int i = 0; i < nskip; i++) if (last_hash == skip[i]) { stat_skipped++; return; }
+        for (int i = 0; i < nskip; i++) if (last_hash == skip[i]) { stat_skipped++; stat_skipped_shader_hash++; return; }
         {   // Video > Shadows off (g_settings.shadows; LARECOMP_SHADOWS=0 / 1 over it): the draws of a depth-only pass into a
             // target outside the 3D scene's skipped - the shadow maps. In BOTW 1.8.2 that is one target, the sun's
             // cascades (896x896, 3 layers): no depth pre-pass or occlusion pass matched, and with them gone the scene
@@ -10165,7 +10172,7 @@ static void draw_(CmdRec *r, bool indexed) {
                 bool disabled = !(env >= 0 ? env : g_settings.shadows) && AB("shadow") != 1;
                 bool deferred = interval == 2 && sun_cascades && (renderer_present_count() & 1u);
                 if (disabled || deferred) {
-                    stat_skipped++;
+                    stat_skipped++; stat_skipped_effects++;
                     return;
                 }
             }
@@ -10192,7 +10199,7 @@ static void draw_(CmdRec *r, bool indexed) {
                 nvskip = n;
             }
             for (int i = 0; i < nvskip; i++)
-                if (st.program->stages[0].code_addr == vskip[i]) { stat_skipped++; return; }
+                if (st.program->stages[0].code_addr == vskip[i]) { stat_skipped++; stat_skipped_shaders++; return; }
         }
         {   // LARECOMP_LOG_FS_VB=<fs hash>:<stream> (diagnosis): that vertex stream's first 4 floats for the first draw of
             // that fragment shader each frame, as the draw reads them (beside LARECOMP_LOG_FS_CB: a per-instance
@@ -10249,11 +10256,11 @@ static void draw_(CmdRec *r, bool indexed) {
                         bloom = true;
                     }
                 }
-                if (bloom) { FX_SEEN(1, "bloom"); stat_skipped++; return; }
+                if (bloom) { FX_SEEN(1, "bloom"); stat_skipped++; stat_skipped_effects++; return; }
             }
             if (!g_settings.depth_of_field && h == FX_DOF_BLUR && !FX_DRAWN("dof")) {
                 FX_SEEN(2, "depth of field");
-                stat_skipped++;
+                stat_skipped++; stat_skipped_effects++;
                 return;
             }
             if (!g_settings.ambient_occlusion && (h == FX_AO_DRAW || h == FX_AO_BLUR || h == FX_AO_LAST) && !FX_DRAWN("ao")) {
@@ -10262,17 +10269,17 @@ static void draw_(CmdRec *r, bool indexed) {
                     static const float one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
                     clear(0, 0, one, 0xF, false, 0, false, 0, 0);
                 }
-                stat_skipped++;
+                stat_skipped++; stat_skipped_effects++;
                 return;
             }
             if (!g_settings.local_lights && h == FX_LOCAL_LIGHTS && !FX_DRAWN("lights")) {
                 FX_SEEN(8, "lamp and torch light");
-                stat_skipped++;
+                stat_skipped++; stat_skipped_effects++;
                 return;
             }
             if (!g_settings.light_shafts && h == FX_LIGHT_SHAFTS && !FX_DRAWN("shafts")) {
                 FX_SEEN(16, "light shafts");
-                stat_skipped++;
+                stat_skipped++; stat_skipped_effects++;
                 return;
             }
 #undef FX_SEEN
@@ -10718,7 +10725,7 @@ static void draw_(CmdRec *r, bool indexed) {
         if (pp && pp->prewarmed && memcmp(&k, &pp->k, sizeof k) != 0 &&
             !prewarm_resolve_collision(pp, &k)) {
             stat_skipped_building++;
-            stat_skipped++;
+            stat_skipped++; stat_skipped_pipelines++;
             skip_note("pipeline");
             return;
         }
@@ -10759,7 +10766,7 @@ static void draw_(CmdRec *r, bool indexed) {
     if (atomic_load(&pp->state) != 1) {
         if (g_debug_frame) LOG("[draw]   skipped: pipeline %s\n", atomic_load(&pp->state) ? "failed" : "still building");
         if (!atomic_load(&pp->state)) { stat_skipped_building++; build_bump(pp); }
-        stat_skipped++;
+        stat_skipped++; stat_skipped_pipelines++;
         skip_note("pipeline");
         return;
     }
