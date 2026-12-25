@@ -369,7 +369,7 @@ static _Atomic bool g_perf_enabled;
 static _Atomic uint64_t g_perf_dropped;
 static pthread_mutex_t g_perf_file_lock = PTHREAD_MUTEX_INITIALIZER;
 static FILE *g_perf_file;
-static bool g_perf_started, g_perf_dirty, g_perf_force_sync;
+static bool g_perf_started, g_perf_dirty, g_perf_force_sync, g_perf_reopen_requested;
 static uint64_t g_perf_last_sync_ns;
 static pthread_mutex_t g_perf_wait_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_perf_wait_cv = PTHREAD_COND_INITIALIZER;
@@ -609,7 +609,9 @@ static void *perf_writer_loop(void *arg) {
         until.tv_sec++;
         pthread_cond_timedwait(&g_perf_wait_cv, &g_perf_wait_lock, &until);
         bool force = g_perf_force_sync;
+        bool reopen = g_perf_reopen_requested;
         g_perf_force_sync = false;
+        g_perf_reopen_requested = false;
         pthread_mutex_unlock(&g_perf_wait_lock);
 
         pthread_mutex_lock(&g_perf_file_lock);
@@ -629,6 +631,7 @@ static void *perf_writer_loop(void *arg) {
             pthread_mutex_unlock(&g_perf_file_lock);
             continue;
         }
+        if (reopen && g_perf_file) perf_reopen_locked();  // the SAF folder may have changed while recording
         if (!g_perf_file) perf_open_locked();
         if (g_perf_file) {
             perf_drain_locked();
@@ -667,9 +670,10 @@ static void perf_request_sync(void) {
 void android_perf_file(bool on) {
     // Only publish the requested state here. The worker owns every SAF open/close/flush operation;
     // a slow document provider must never block the launcher or the game's frame thread.
-    atomic_store_explicit(&g_perf_enabled, on, memory_order_relaxed);
+    bool was = atomic_exchange_explicit(&g_perf_enabled, on, memory_order_relaxed);
     if (on) pthread_once(&g_perf_once, perf_writer_start);
     pthread_mutex_lock(&g_perf_wait_lock);
+    if (on && was) g_perf_reopen_requested = true;  // Settings > Log folder changed during an active trace
     pthread_cond_signal(&g_perf_wait_cv);
     pthread_mutex_unlock(&g_perf_wait_lock);
 }

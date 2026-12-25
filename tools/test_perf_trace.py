@@ -54,5 +54,8 @@ assert "perf_open_locked()" not in toggle and "perf_close_locked()" not in toggl
 assert "perf_writer_loop" in ANDROID and "perf_drain_locked();" in ANDROID
 assert "perf_write_system(g_perf_file);" in toggle or "perf_write_system(g_perf_file);" in ANDROID
 assert "perf_queue_clear();" in ANDROID
+assert "g_perf_reopen_requested" in ANDROID
+assert "if (reopen && g_perf_file) perf_reopen_locked()" in ANDROID
+assert "if (on && was) g_perf_reopen_requested = true" in ANDROID
 
 print("independent Android performance trace contract passed")
