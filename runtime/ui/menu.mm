@@ -1805,12 +1805,8 @@ void menu_render(void *cmd, uint32_t target_w, uint32_t target_h) {
     drain_events(io);
     // fonts are built at 34/56 px for a ~1080 px tall output; scale to the window
     float scale = (float)(th / 1080.0);
-#ifdef __ANDROID__
-    if (scale < 0.45f) scale = 0.45f;
-    // The 1080p design fonts looked too small on phone-sized Android displays.
-    // Enlarge glyphs without changing the layout's physical-pixel scale.
-    io.FontGlobalScale = scale * 1.15f;
-#endif // __ANDROID__
+if (scale < 0.45f) scale = 0.45f;
+    io.FontGlobalScale = scale;
 
 #ifdef __APPLE__
     MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
