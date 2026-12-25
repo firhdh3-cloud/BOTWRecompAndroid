@@ -506,7 +506,7 @@ static void perf_write_frame(FILE *f, const PerfRecord *r) {
 static void perf_write_event(FILE *f, const PerfRecord *r) {
     fprintf(f, "event,%llu,%llu", (unsigned long long)r->wall_ms, (unsigned long long)r->mono_ns);
     perf_blank(f, 25);
-    fputc(',');
+    fputc(',', f);
     perf_csv_text(f, r->event);
     fputc('\n', f);
 }
