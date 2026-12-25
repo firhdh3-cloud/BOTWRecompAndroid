@@ -522,7 +522,8 @@ static void perf_write_system(FILE *f) {
     }
     uint64_t dropped = atomic_exchange_explicit(&g_perf_dropped, 0, memory_order_relaxed);
     fprintf(f, "system,%llu,%llu", (unsigned long long)perf_wall_ms(), (unsigned long long)perf_mono_ns());
-    perf_blank(f, 13);
+    // Leave all 13 frame/evidence columns empty before the first system metric.
+    perf_blank(f, 14);
     fprintf(f, "%u,%u,%.1f,", s.rss_mb, s.avail_mb, s.cpu_pct);
     perf_csv_text(f, clocks);
     fprintf(f, ",%.1f,%.1f,%.0f,%.2f,%d,%.2f,%d,%llu,",
