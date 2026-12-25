@@ -393,6 +393,12 @@ static bool perf_enqueue(const PerfRecord *record) {
         atomic_fetch_add_explicit(&g_perf_dropped, 1, memory_order_relaxed);
         return false;
     }
+    // The setting can be disabled after the producer's first check but before it acquires the queue lock.
+    // Recheck under the lock so a late producer cannot leave stale rows for the next recording session.
+    if (!atomic_load_explicit(&g_perf_enabled, memory_order_relaxed)) {
+        pthread_mutex_unlock(&g_perf_q_lock);
+        return false;
+    }
     if (g_perf_q_count == PERF_QUEUE_CAP) {
         atomic_fetch_add_explicit(&g_perf_dropped, 1, memory_order_relaxed);
         pthread_mutex_unlock(&g_perf_q_lock);
