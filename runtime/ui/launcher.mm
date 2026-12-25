@@ -875,10 +875,11 @@ extern "C" JNIEXPORT void JNICALL Java_com_botwrecompandroid_BOTWRecompAndroidAc
     const char *t = env->GetStringUTFChars(name, NULL);
     pthread_mutex_lock(&g_lock);
     if (t && *t) g_log_folder = t;  // ("": cancelled - the folder before stays)
+    bool has_folder = !g_log_folder.empty();
     pthread_mutex_unlock(&g_lock);
     if (t) env->ReleaseStringUTFChars(name, t);
     if (g_settings.log_file) android_log_file(true);  // (the file moves to the folder, with this run's lines so far)
-    if (g_settings.perf_file) android_perf_file(true);  // independent performance CSV
+    if (g_settings.perf_file && has_folder) android_perf_file(true);  // independent performance CSV
 }
 
 // Saves (Settings > Saves; BOTWRecompAndroidActivity importSave / exportSave): this version's save_0, and the result
