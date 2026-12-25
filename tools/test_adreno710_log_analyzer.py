@@ -142,11 +142,11 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_ranks_gpu_profile_rows_and_aggregates_repeated_passes(self):
         log = (
-            "[gpuprof] 8 marks, 24.00 ms first to last (rows: the work after each mark, until the next)\\n"
-            "[gpuprof] 9.000 ms  37.5%  pass: 2 color 1600x900 fmt 0x1, depth yes\\n"
-            "[gpuprof] 4.000 ms  16.7%  draw vs abc fs def n 3 inst 1, 120 draws\\n"
-            "[gpuprof] 6.000 ms  25.0%  pass: 2 color 1600x900 fmt 0x1, depth yes\\n"
-            "[gpuprof] (last mark: present end)\\n"
+            "[gpuprof] 8 marks, 24.00 ms first to last (rows: the work after each mark, until the next)\n"
+            "[gpuprof] 9.000 ms  37.5%  pass: 2 color 1600x900 fmt 0x1, depth yes\n"
+            "[gpuprof] 4.000 ms  16.7%  draw vs abc fs def n 3 inst 1, 120 draws\n"
+            "[gpuprof] 6.000 ms  25.0%  pass: 2 color 1600x900 fmt 0x1, depth yes\n"
+            "[gpuprof] (last mark: present end)\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("GPU pass/draw profile rows: 3", result)
