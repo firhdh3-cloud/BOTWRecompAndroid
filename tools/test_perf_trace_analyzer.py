@@ -46,7 +46,7 @@ class PerfTraceAnalyzerTests(unittest.TestCase):
         self.assertIn("30 FPS ceiling", report)
         self.assertIn("gpu_time_high [strong_component_signal]", report)
         self.assertIn("pipeline/shader", report)
-        self.assertIn("500 ms before", report)
+        self.assertIn("100 ms before", report)
         self.assertIn("blocked=4.00, cpu_busy=8.00, game=7.00, render=8.00, gpu=31.00", report)
         self.assertIn("low available RAM (220 MB)", report)
         self.assertIn("Android thermal status 2", report)
