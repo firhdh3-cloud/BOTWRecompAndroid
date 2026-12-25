@@ -74,6 +74,48 @@ assert patch[10:14] == bytes.fromhex("29019F1A")
 assert patch[14:17] == (0x00D7EFCC).to_bytes(3, "big")
 assert len(patch) == 5 + (3 + 2 + 4) * 2 + 3
 
+# Exercise the exact two Korok .pchtxt mods shipped in this branch, not only a synthetic fixture.
+GAME_ID = "CD57B23FA4BBAD65803D9788C01821EE"
+
+def ips_records(blob: bytes):
+    assert blob[:5] == b"PATCH" and blob[-3:] == b"EOF"
+    pos = 5
+    records = []
+    while blob[pos:pos + 3] != b"EOF":
+        address = int.from_bytes(blob[pos:pos + 3], "big")
+        size = int.from_bytes(blob[pos + 3:pos + 5], "big")
+        pos += 5
+        payload = blob[pos:pos + size]
+        assert len(payload) == size
+        records.append((address, payload))
+        pos += size
+    assert pos == len(blob) - 3
+    return records
+
+KOROK_MODS = (
+    (
+        "mods/Korok_Map/exefs/korok_uncollected_1.9.0.pchtxt",
+        [(0x00D7EF58, bytes.fromhex("29019F1A")),
+         (0x00D7EFCC, bytes.fromhex("29019F1A"))],
+    ),
+    (
+        "mods/Korok_Minimap/exefs/korok_minimap_1.9.0.pchtxt",
+        [(0x00D7EF2C, bytes.fromhex("1F2003D5")),
+         (0x00D7EFA0, bytes.fromhex("1F2003D5")),
+         (0x00D7F0AC, bytes.fromhex("06000014")),
+         (0x00D7F04C, bytes.fromhex("29008052")),
+         (0x00D88D9C, bytes.fromhex("1F2003D5"))],
+    ),
+)
+for mod_path, expected in KOROK_MODS:
+    source = Path(mod_path)
+    assert source.is_file(), f"Korok mod file missing: {mod_path}"
+    text = source.read_text()
+    assert "@flag offset_shift 0x100" in text
+    assert "@enabled" in text and "@stop" in text
+    converted = ips_records(to_ips(text, GAME_ID))
+    assert converted == expected, f"unexpected converted records for {mod_path}: {converted}"
+
 try:
     to_ips(FIXTURE, "00000000000000000000000000000000")
 except AssertionError as exc:
