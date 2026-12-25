@@ -207,8 +207,8 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_reports_gpu_floor_policy_separately_from_clock_reading(self):
         log = (
-            "[gpufloor] mode off, floor off (frame 1)\\n"
-            "[gpufloor] clock -1 MHz, floor 0 (mode off), 0 frames missed in all, 0 beats\\n"
+            "[gpufloor] mode off, floor off (frame 1)\n"
+            "[gpufloor] clock -1 MHz, floor 0 (mode off), 0 frames missed in all, 0 beats\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("GPU floor policy: mode off, floor off", result)
