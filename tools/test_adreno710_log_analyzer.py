@@ -181,10 +181,10 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_groups_draw_gpu_cost_by_shader_pair(self):
         log = (
-            "[gpuprof] 8.000 ms  80.0%  draw vs a1 fs b2 n 300 inst 2, 4 draws\\n"
-            "[gpuprof] 2.000 ms  20.0%  draw vs c3 fs d4 n 100 inst 1, 2 draws\\n"
-            "[gpuprof] 5.000 ms  50.0%  draw vs a1 fs b2 n 300 inst 2, 3 draws\\n"
-            "[gpuprof] (last mark: present end)\\n"
+            "[gpuprof] 8.000 ms  80.0%  draw vs a1 fs b2 n 300 inst 2, 4 draws\n"
+            "[gpuprof] 2.000 ms  20.0%  draw vs c3 fs d4 n 100 inst 1, 2 draws\n"
+            "[gpuprof] 5.000 ms  50.0%  draw vs a1 fs b2 n 300 inst 2, 3 draws\n"
+            "[gpuprof] (last mark: present end)\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("draw shader pairs by GPU time", result)
