@@ -150,6 +150,7 @@ class AnalyzerTests(unittest.TestCase):
         )
         result = ANALYZER.analyze(log)
         self.assertIn("GPU pass/draw profile rows: 3", result)
+        self.assertNotIn("No recognized diagnostic records found", result)
         self.assertIn("15.000 ms, 0 draws: pass: 2 color 1600x900 fmt 0x1, depth yes", result)
         self.assertIn("4.000 ms, 120 draws: draw vs abc fs def n 3 inst 1", result)
 
