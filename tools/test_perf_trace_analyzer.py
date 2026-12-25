@@ -16,6 +16,7 @@ FIELDS = [
     "thermal_status", "thermal_headroom", "plugged", "dropped_records", "event",
 ]
 
+
 class PerfTraceAnalyzerTests(unittest.TestCase):
     def make_csv(self, rows):
         tmp = tempfile.NamedTemporaryFile("w", newline="", encoding="utf-8", suffix=".csv", delete=False)
@@ -35,18 +36,43 @@ class PerfTraceAnalyzerTests(unittest.TestCase):
              "event": "[vk] pipeline shader compile wait 45ms"},
             {"record_type": "frame", "monotonic_ns": 1_500_000_000, "frame_ms": 41,
              "target_ms": 33.33, "cause_hint": "gpu_time_high",
-             "evidence_level": "strong_component_signal", "gpu_ms": 31, "game_ms": 7, "render_ms": 8},
+             "evidence_level": "strong_component_signal", "gpu_ms": 31, "game_ms": 7, "render_ms": 8,
+             "blocked_ms": 4, "cpu_busy_ms": 8},
             {"record_type": "frame", "monotonic_ns": 2_500_000_000, "frame_ms": 30,
              "target_ms": 33.33, "cause_hint": "within_target", "evidence_level": "measured"},
         ])
         report = analyze(path)
-        self.assertIn("30 FPS deadline compliance: 1/2 frames (50.0%)", report)
+        self.assertIn("Target-deadline compliance: 1/2 (50.0%)", report)
+        self.assertIn("30 FPS ceiling", report)
         self.assertIn("gpu_time_high [strong_component_signal]", report)
         self.assertIn("pipeline/shader", report)
+        self.assertIn("500 ms before", report)
+        self.assertIn("blocked=4.00, cpu_busy=8.00, game=7.00, render=8.00, gpu=31.00", report)
         self.assertIn("low available RAM (220 MB)", report)
         self.assertIn("Android thermal status 2", report)
-        self.assertIn("correlations only", report)
-        self.assertIn("Queue records dropped by logger: 1", report)
+        self.assertIn("correlations, not proof of causation", report)
+        self.assertIn("logger-dropped records: 1", report)
+
+    def test_30fps_metric_is_independent_of_60fps_target(self):
+        path = self.make_csv([
+            {"record_type": "frame", "monotonic_ns": 1, "frame_ms": 30,
+             "target_ms": 16.67, "cause_hint": "game_thread_work_high", "evidence_level": "strong_component_signal"},
+            {"record_type": "frame", "monotonic_ns": 2, "frame_ms": 35,
+             "target_ms": 16.67, "cause_hint": "game_thread_work_high", "evidence_level": "strong_component_signal"},
+        ])
+        report = analyze(path)
+        self.assertIn("Target-deadline compliance: 0/2 (0.0%)", report)
+        self.assertIn("30 FPS ceiling (<= 34.33 ms): 1/2 (50.0%)", report)
+
+    def test_invalid_timing_rows_are_not_in_denominator(self):
+        path = self.make_csv([
+            {"record_type": "frame", "monotonic_ns": 1, "frame_ms": 30, "target_ms": 33.33},
+            {"record_type": "frame", "monotonic_ns": 2, "frame_ms": "", "target_ms": 33.33},
+            {"record_type": "frame", "monotonic_ns": 3, "frame_ms": 0, "target_ms": 33.33},
+        ])
+        report = analyze(path)
+        self.assertIn("valid timing samples: 1; invalid timing rows: 2", report)
+        self.assertIn("Target-deadline compliance: 1/1 (100.0%)", report)
 
     def test_unresolved_drop_stays_unresolved(self):
         path = self.make_csv([
@@ -56,11 +82,16 @@ class PerfTraceAnalyzerTests(unittest.TestCase):
         ])
         report = analyze(path)
         self.assertIn("unresolved_frame_drop [unknown]", report)
-        self.assertIn("cause remains unresolved", report)
+        self.assertIn("root cause remains unresolved", report)
 
     def test_missing_frames_is_clear(self):
         path = self.make_csv([{"record_type": "event", "monotonic_ns": 1, "event": "shader compile"}])
         self.assertIn("No frame records found", analyze(path))
+
+    def test_no_valid_timing_is_clear(self):
+        path = self.make_csv([{"record_type": "frame", "frame_ms": "nan", "target_ms": 33.33}])
+        self.assertIn("none has valid positive frame_ms", analyze(path))
+
 
 if __name__ == "__main__":
     unittest.main()
