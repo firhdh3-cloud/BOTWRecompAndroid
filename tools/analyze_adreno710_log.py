@@ -41,6 +41,9 @@ GPUPROF_RE = re.compile(r"\[gpuprof\]\s+([0-9]+(?:\.[0-9]+)?) ms\s+([0-9]+(?:\.[
 GPUDRAW_RE = re.compile(r"^draw vs ([0-9a-fA-F]+) fs ([0-9a-fA-F]+) n (\d+) inst (\d+)(?: idx)?$")
 ATTACH_RE = re.compile(r"\[gp-attachments\] mark=(\d+) area=(\d+)x(\d+) samples=(\d+) slots=(\d+) dropped=([0-9a-fA-F]+) active=([0-9a-fA-F]+) load=([0-9a-fA-F]+) clear=([0-9a-fA-F]+) store=([0-9a-fA-F]+) folded=(\d+) full=([0-9a-fA-F]+) partial=([0-9a-fA-F]+) formats=(.*)$")
 CBUF_RE = re.compile(r"\[cbuf\] fixed (\d+) x ([0-9]+(?:\.[0-9]+)?) KB, dynamic (\d+) x ([0-9]+(?:\.[0-9]+)?) KB; copied ([0-9]+(?:\.[0-9]+)?) MB; in place, patched (\d+)")
+DYNRES_RE = re.compile(r"\[dynres\] ([0-9]+(?:\.[0-9]+)?) -> ([0-9]+(?:\.[0-9]+)?) \(frame ([0-9]+(?:\.[0-9]+)?) ms, gpu ([0-9]+(?:\.[0-9]+)?) ms\)")
+POST_RE = re.compile(r"\[post\] scene (\d+)x(\d+) -> fsr1 (\d+)x(\d+) \(format (\d+)\)")
+FX_RE = re.compile(r"\[fx\] ([^:]+): its draws found \(fs ([0-9a-fA-F]+)\)")
 
 RENDER_STATS_RE = re.compile(
     rf"(\d+) draws, (\d+) skipped, (\d+) passes, (\d+) dispatches "
@@ -71,7 +74,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments, cbuf = [], [], [], [], [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments, cbuf, dynres, post, effects = [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -117,6 +120,15 @@ def analyze(text: str) -> str:
         if m:
             cbuf.append((int(m.group(1)), float(m.group(2)), int(m.group(3)),
                          float(m.group(4)), float(m.group(5)), int(m.group(6))))
+        m = DYNRES_RE.search(line)
+        if m:
+            dynres.append(tuple(float(m.group(i)) for i in range(1, 5)))
+        m = POST_RE.search(line)
+        if m:
+            post.append(tuple(int(m.group(i)) for i in range(1, 6)))
+        m = FX_RE.search(line)
+        if m:
+            effects.append((m.group(1).strip(), m.group(2).lower()))
         m = RENDER_STATS_RE.search(line)
         if m:
             render_stats.append((int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)),
@@ -262,6 +274,20 @@ def analyze(text: str) -> str:
     else:
         out.append("Command-list histogram: none ([cmdhist] lines absent).")
 
+    if post:
+        scenes = sorted({(row[0], row[1]) for row in post})
+        outputs = sorted({(row[2], row[3]) for row in post})
+        scene_text = ", ".join(str(w) + "x" + str(h) for w, h in scenes)
+        output_text = ", ".join(str(w) + "x" + str(h) for w, h in outputs)
+        out.append(f"Render-scale samples: {len(post)}; internal scene sizes: {scene_text}; output sizes: {output_text}")
+    else:
+        out.append("Render-scale samples: none ([post] scene lines absent).")
+    if dynres:
+        out.append(f"Dynamic-resolution changes: {len(dynres)}; latest scale {dynres[-1][1]:.2f}; latest frame/GPU {dynres[-1][2]:.1f}/{dynres[-1][3]:.1f} ms")
+    else:
+        out.append("Dynamic-resolution changes: none ([dynres] lines absent).")
+    if effects:
+        out.append("Detected effect fragment shaders: " + ", ".join(name + "=" + shader for name, shader in effects))
     if cbuf:
         out.append(f"Constant-buffer copy windows: {len(cbuf)}; average copied {mean(cbuf, 4):.2f} MB/window; "
                    f"fixed {mean(cbuf, 0):.1f} binds x {mean(cbuf, 1):.2f} KB, dynamic {mean(cbuf, 2):.1f} binds x {mean(cbuf, 3):.2f} KB; "
@@ -308,7 +334,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Texture memory pressure: no transition records.")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments or cbuf):
+    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments or cbuf or dynres or post or effects):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
