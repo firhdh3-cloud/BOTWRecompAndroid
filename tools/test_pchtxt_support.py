@@ -3,6 +3,7 @@
 from pathlib import Path
 
 SOURCE = Path("runtime/codemods.c").read_text()
+JAVA = Path("android/botwrecompandroid/app/src/main/java/com/botwrecompandroid/BOTWRecompAndroidActivity.java").read_text()
 REQUIRED = (
     "pchtxt_to_ips(",
     "@nsobid-",
@@ -18,6 +19,12 @@ REQUIRED = (
 )
 for token in REQUIRED:
     assert token in SOURCE, f"pchtxt loader contract missing: {token}"
+
+# The Android folder importer preserves both exefs/ patches and loose patch files in the selected mod folder.
+assert 'lower.endsWith(".pchtxt")' in JAVA
+assert 'lower.endsWith(".ips")' in JAVA and 'lower.endsWith(".ips32")' in JAVA
+assert 'copyDocs(tree, exefsDoc, new File(stage, "exefs"))' in JAVA
+assert 'new File(patchDir, k.name)' in JAVA
 
 FIXTURE = """@nsobid-CD57B23FA4BBAD65803D9788C01821EE
 @flag print_values
