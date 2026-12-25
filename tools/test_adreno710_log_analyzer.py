@@ -157,8 +157,8 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_reports_attachment_masks_and_unreadable_gpu_clock(self):
         log = (
-            "[gpufloor] clock -1 MHz, floor 1 (mode auto), 12 frames missed in all, 40 beats\\n"
-            "[gp-attachments] mark=3 area=1600x900 samples=1 slots=2 dropped=0 active=3 load=1 clear=2 store=3 folded=1 full=1 partial=2 formats=37,44\\n"
+            "[gpufloor] clock -1 MHz, floor 1 (mode auto), 12 frames missed in all, 40 beats\n"
+            "[gp-attachments] mark=3 area=1600x900 samples=1 slots=2 dropped=0 active=3 load=1 clear=2 store=3 folded=1 full=1 partial=2 formats=37,44\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("latest clock unreadable (-1)", result)
