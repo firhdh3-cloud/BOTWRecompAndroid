@@ -35,10 +35,9 @@ static int g_dyn_n, g_dyn_gpu_n, g_dyn_good;
 static double g_dyn_cool_until, g_dyn_probe_wait = 5.0, g_dyn_probe_at;
 static double g_dyn_last_raise = -100;
 
-// Snapdragon 6 Gen 1 (SM6450, Adreno 710): keep the Switch's 900-line default when the GPU has room, but let
-// Dynamic lower the 3D scene to 720 lines when GPU timings prove it is the bottleneck. The former 900-line floor
-// prevented Dynamic from helping at the default 900-line output setting. LARECOMP_DYNRES_FLOOR900=0/1 remains
-// a legacy override for A/B comparisons.
+// Snapdragon 6 Gen 1 (SM6450, Adreno 710): default to a 720-line final image; Dynamic may lower the 3D scene
+// to 540 lines under sustained GPU pressure (720 when the selected final output is 900/1080). Saved settings still
+// take precedence. LARECOMP_DYNRES_FLOOR900=0/1 remains a legacy override for A/B comparisons.
 static bool floor900_detect(void) {
     const char *e = getenv("LARECOMP_DYNRES_FLOOR900");
     if (e) return atoi(e) != 0;
