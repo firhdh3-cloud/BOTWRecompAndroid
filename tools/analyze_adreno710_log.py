@@ -21,6 +21,7 @@ POWER_RE = re.compile(
     rf"mhz (\S+) thermal (-?\d+) headroom {FLOAT} frame (\d+) ab (-?\d+)"
 )
 GPU_RE = re.compile(
+GPU_MODE_RE = re.compile(r"\[gpufloor\] mode (off|on|auto), floor (on|off) \(frame (\d+)\)")
     r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
     r"(\d+) frames missed in all, (\d+) beats"
 )
@@ -74,7 +75,7 @@ def fmt(value, suffix=""):
 
 
 def analyze(text: str) -> str:
-    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments, cbuf, dynres, post, effects = [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []
+    pace, texture, power, gpu, hitches, cmdhist, cmdops, render_stats, writebacks, pressure, gpuprof, attachments, cbuf, dynres, post, effects, gpu_modes = [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], [], []
     for line in text.splitlines():
         m = PACE_RE.search(line)
         if m:
@@ -94,6 +95,9 @@ def analyze(text: str) -> str:
         m = GPU_RE.search(line)
         if m:
             gpu.append((int(m.group(1)), int(m.group(2)), m.group(3), int(m.group(4)), int(m.group(5))))
+        m = GPU_MODE_RE.search(line)
+        if m:
+            gpu_modes.append((m.group(1), m.group(2), int(m.group(3))))
         m = HITCH_RE.search(line)
         if m:
             hitches.append(tuple(float(m.group(i)) for i in range(2, 7)) +
@@ -237,6 +241,12 @@ def analyze(text: str) -> str:
     else:
         out.append("Power/thermal samples: none ([power] lines absent).")
 
+    if gpu_modes:
+        mode, floor, frame = gpu_modes[-1]
+        out.append(f"GPU floor policy: mode {mode}, floor {floor} (last mode record at frame {frame}); this is policy state, not measured GPU frequency.")
+    else:
+        out.append("GPU floor policy: no [gpufloor] mode records.")
+
     if gpu:
         if gpu[-1][0] < 0:
             out.append(f"GPU clock samples: {len(gpu)}; latest clock unreadable (-1), floor {gpu[-1][1]}, "
@@ -334,7 +344,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Texture memory pressure: no transition records.")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments or cbuf or dynres or post or effects):
+    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof or attachments or cbuf or dynres or post or effects or gpu_modes):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
