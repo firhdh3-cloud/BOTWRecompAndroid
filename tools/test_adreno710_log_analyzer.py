@@ -191,5 +191,19 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("13.000 ms, 7 draws, 4200 elements: VS a1 / FS b2", result)
 
 
+    def test_reports_internal_resolution_output_resolution_and_effect_shaders(self):
+        log = (
+            "[dynres] 1.00 -> 0.90 (frame 76.4 ms, gpu 54.0 ms)\\n"
+            "[post] scene 1440x810 -> fsr1 1600x900 (format 64)\\n"
+            "[post] scene 1280x720 -> fsr1 1600x900 (format 64)\\n"
+            "[fx] grass: its draws found (fs 5f1310553db386a0)\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("internal scene sizes: 1280x720, 1440x810", result)
+        self.assertIn("output sizes: 1600x900", result)
+        self.assertIn("Dynamic-resolution changes: 1", result)
+        self.assertIn("grass=5f1310553db386a0", result)
+
+
 if __name__ == "__main__":
     unittest.main()
