@@ -15,7 +15,7 @@ for token in (
     'log_java("openPerfLog", "(Z)I", first)',
     "PERF_QUEUE_CAP 1024",
     "pthread_mutex_trylock(&g_perf_q_lock)",
-    "recheck under the lock so a late producer cannot leave stale rows",
+    "Recheck under the lock so a late producer cannot leave stale rows",
     "perf_write_frame",
     "perf_write_system",
     "perf_event_line(line)",
