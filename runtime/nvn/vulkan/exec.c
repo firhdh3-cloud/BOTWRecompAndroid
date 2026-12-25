@@ -755,6 +755,18 @@ void vk_pace_frame(void) {
     extern bool g_benchmark;
     extern void benchmark_frame(double period, double busy, double game, double render, double gpu);
     if (g_benchmark && !first && p > 100000000ull) benchmark_frame(p / 1e6, (p > wt ? p - wt : 0) / 1e6, (p > wt ? p - wt : 0) / 1e6, -1, -1);  // (its window keeps these too)
+#ifdef __ANDROID__
+    if (!first && p > 100000000ull) {
+        extern int g_present_interval;
+        int interval = g_present_interval, steps = interval < 1 ? 1 : interval;
+        double target = steps * (1000.0 / 60.0);
+        int mode = fps_mode_now();
+        if (mode == 1) target = 1000.0 / 30.0;
+        else if (mode == 3) target = 50.0;
+        else if (mode == 5) target = 1000.0 / 120.0;
+        plat_perf_frame(p / 1e6, wt / 1e6, -1, -1, -1, -1, target, interval, steps, pace_slow);
+    }
+#endif
     if (first || p > 100000000ull) return;  // (loading, a hitch: not a pace)
     double busy = (p > wt ? p - wt : 0) / 1e6;
 #ifdef __ANDROID__
@@ -834,6 +846,13 @@ void vk_pace_frame(void) {
     static _Atomic int per_frame = -1;
     int per_frame_enabled = env_present_cached(&per_frame, "LARECOMP_PACE_PER_FRAME");
     int steps = per_frame_enabled || g_present_interval < 1 ? 1 : g_present_interval;
+    double target_ms = steps * (1000.0 / 60.0);
+    int current_mode = fps_mode_now();
+    if (current_mode == 1) target_ms = 1000.0 / 30.0;
+    else if (current_mode == 3) target_ms = 50.0;
+    else if (current_mode == 5) target_ms = 1000.0 / 120.0;
+    plat_perf_frame(p / 1e6, wt / 1e6, busy, game_busy, render_busy,
+                    g_pace_gpu_ms > 0 ? g_pace_gpu_ms : -1.0, target_ms, g_present_interval, steps, pace_slow);
     double step_busy = busy / steps;
     avg = avg ? avg + (step_busy - avg) * 0.05 : step_busy;
 #else
