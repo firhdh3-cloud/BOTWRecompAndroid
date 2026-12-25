@@ -129,20 +129,20 @@ const char *settings_menu_language(void) {
     char l[16] = "", country[16] = "";
     const char *e = getenv("LARECOMP_HOST_LANG");
     int chosen = g_settings.language;
-    // Resolve on every call: the settings menu can change g_settings.language while it is open.
-    // Do not cache this value; i18n's table follows the selected language immediately.
-    if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
-        static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
-                                                      "zh-Hans", "zh-Hant", "pt", "es", "fr"};
-        return menu[chosen];
-    }
-    // Arabic is an app-menu language only when the game language is Auto.
+    // The Android app locale controls launcher menus independently of the game's RomFS language.
+    // Keep Arabic as a menu-only override even when the player selects English or another game language.
     if (!(e && *e)) {
         int n = 0;
         SDL_Locale **loc = SDL_GetPreferredLocales(&n);
         bool arabic = loc && n > 0 && loc[0]->language && !strcmp(loc[0]->language, "ar");
         SDL_free(loc);
         if (arabic) return "ar";
+    }
+    // Resolve the selected game language on every call; non-Arabic menus follow it immediately.
+    if (!(e && *e) && chosen > LANG_AUTO && chosen < N_LANGUAGES) {
+        static const char *const menu[N_LANGUAGES] = {"en", "ja", "en", "es", "fr", "de", "it", "nl", "ru", "ko",
+                                                      "zh-Hans", "zh-Hant", "pt", "es", "fr"};
+        return menu[chosen];
     }
     if (e && *e) {
         snprintf(l, sizeof l, "%s", e);
