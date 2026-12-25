@@ -2102,14 +2102,14 @@ static void prelaunch_tab(float sc) {
             g_log_folder_read = true;
             log_folder_read();
         }
-        static bool perf_setting_applied;
-        if (!perf_setting_applied) {
-            perf_setting_applied = true;
-            if (g_settings.perf_file) android_perf_file(true);
-        }
         pthread_mutex_lock(&g_lock);
         std::string folder = g_log_folder;
         pthread_mutex_unlock(&g_lock);
+        static bool perf_setting_applied;
+        if (!perf_setting_applied) {
+            perf_setting_applied = true;
+            if (g_settings.perf_file && !folder.empty()) android_perf_file(true);
+        }
         opt_section("Log file");
         if (opt_toggle("Save a log file", &g_settings.log_file, false,
                        "Writes what the app reports (GPU, driver, errors) to botwrecomp-log.txt in a folder you "
@@ -2130,10 +2130,12 @@ static void prelaunch_tab(float sc) {
             else android_perf_file(g_settings.perf_file);
         }
         char folder_d[1400];
-        if (folder.empty())
-            snprintf(folder_d, sizeof folder_d, "%s", tr("No folder chosen: the log stays in the app's own folder, which "
-                                                         "Android only lets a computer (adb) read."));
-        else snprintf(folder_d, sizeof folder_d, tr("Log folder: %s"), folder.c_str());
+        if (folder.empty()) {
+            const char *empty_folder = g_settings.perf_file
+                ? tr("Choose a folder to start saving performance diagnostics.")
+                : tr("No folder chosen: the log stays in the app's own folder, which Android only lets a computer (adb) read.");
+            snprintf(folder_d, sizeof folder_d, "%s", empty_folder);
+        } else snprintf(folder_d, sizeof folder_d, tr("Log folder: %s"), folder.c_str());
         if (opt_button("Log folder", folder_d, folder.empty() ? "Choose" : "Change")) android_call("pickLogFolder");
         if (changed) settings_save();
     }
