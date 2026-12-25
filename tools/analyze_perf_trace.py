@@ -17,6 +17,7 @@ EVENT_AFTER_NS = 2_000_000_000
 SYSTEM_MAX_AGE_NS = 2_000_000_000
 
 EVENT_RULES = (
+    ("framebuffer feedback/copies", ("fbcopy", "snapshot_image", "feedback read", "colour target copy", "color target copy")),
     ("pipeline/shader", ("pipeline", "shader", "spir-v", "spirv", "compile", "prewarm")),
     ("GPU queue/fence", ("gpu wait", "waiting for the gpu", "fence", "queue wait", "semaphore")),
     ("texture work", ("texture", "astc", "bc decode", "upload")),
@@ -86,6 +87,7 @@ def analyze(path: Path) -> str:
             if period > target + FRAME_TOLERANCE_MS]
 
     cause_counts = Counter()
+    correlated_event_counts = Counter()
     drop_details = []
     for r, period, target in late:
         cause = (r.get("cause_hint") or "unclassified").strip() or "unclassified"
@@ -101,6 +103,8 @@ def analyze(path: Path) -> str:
                 kinds = event_kinds(msg)
                 if kinds:
                     nearby.append((et - t, kinds, msg[:180]))
+                    for kind in set(kinds):
+                        correlated_event_counts[kind] += 1
 
         prior = None
         if t is not None:
@@ -145,6 +149,10 @@ def analyze(path: Path) -> str:
         f"System samples: {len(systems)}; diagnostic events: {len(events)}; logger-dropped records: {total_dropped}",
         f"Frames over target deadline (+{FRAME_TOLERANCE_MS:.1f} ms tolerance): {len(late)}",
     ]
+    if correlated_event_counts:
+        out.append("Event categories observed near late frames (correlation only):")
+        for name, count in correlated_event_counts.most_common():
+            out.append(f"  {name}: {count} event(s)")
     if cause_counts:
         out.append("Runtime frame classifications (not guaranteed root causes):")
         for name, count in cause_counts.most_common():
