@@ -39,6 +39,8 @@ jobs:
         run: python3 tools/test_nso_ips.py
       - name: Test NSOBID-checked pchtxt import and IPS conversion contract
         run: python3 tools/test_pchtxt_support.py
+      - name: Test independent Android performance trace wiring
+        run: python3 tools/test_perf_trace.py
       - name: Test Android display-upscaling UI scale
         run: python3 tools/test_android_display_ui_scale.py
       - name: Test Android menu font density under Display scaling
