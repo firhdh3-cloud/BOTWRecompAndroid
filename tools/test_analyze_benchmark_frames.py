@@ -14,5 +14,7 @@ class TestBenchmarkAnalyzer(unittest.TestCase):
  def test_no_window(self):
   self.assertIn("No measured-window rows",analyze(self.make([{"frame":1,"window":0,"period_ms":50}])))
  def test_unrelated_csv(self):
-  self.assertIn("missing columns",analyze(self.make([{"frame":1}])))
+  p=Path(tempfile.mktemp(suffix=".csv")); p.write_text("frame,period_ms\\n1,40\\n",encoding="utf-8")
+  self.addCleanup(lambda:p.unlink(missing_ok=True))
+  self.assertIn("missing columns",analyze(p))
 if __name__=="__main__": unittest.main()
