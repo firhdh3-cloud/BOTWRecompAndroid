@@ -155,5 +155,18 @@ class AnalyzerTests(unittest.TestCase):
         self.assertIn("4.000 ms, 120 draws: draw vs abc fs def n 3 inst 1", result)
 
 
+    def test_reports_attachment_masks_and_unreadable_gpu_clock(self):
+        log = (
+            "[gpufloor] clock -1 MHz, floor 1 (mode auto), 12 frames missed in all, 40 beats\\n"
+            "[gp-attachments] mark=3 area=1600x900 samples=1 slots=2 dropped=0 active=3 load=1 clear=2 store=3 folded=1 full=1 partial=2 formats=37,44\\n"
+        )
+        result = ANALYZER.analyze(log)
+        self.assertIn("latest clock unreadable (-1)", result)
+        self.assertIn("this does not prove whether the hardware clock rose", result)
+        self.assertIn("GPU attachment samples: 1", result)
+        self.assertIn("load=0x1 clear=0x2 store=0x3", result)
+        self.assertIn("folded=1 full=0x1 partial=0x2", result)
+
+
 if __name__ == "__main__":
     unittest.main()
