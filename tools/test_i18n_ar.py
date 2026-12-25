@@ -49,6 +49,8 @@ for name, value in arabic_resources.items():
     if sorted(PLACEHOLDER.findall(base_resources[name])) != sorted(PLACEHOLDER.findall(value)):
         raise AssertionError("Android resource placeholder mismatch: " + name)
 
+settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
+
 # Arabic is a launcher-only Android app-locale override, independent of the game's selected language.
 arabic_override = settings_source.index('if (arabic) return "ar";')
 selected_game_locale = settings_source.index('if (!(e && *e) && chosen > LANG_AUTO')
@@ -56,7 +58,6 @@ assert arabic_override < selected_game_locale, (
     "Arabic app locale must take precedence for launcher menus even when a game language is selected"
 )
 
-settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
 assert 'strcmp(loc[0]->language, "ar")' in settings_source, "Arabic app locale override is missing"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
