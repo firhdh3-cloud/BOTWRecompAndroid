@@ -81,6 +81,7 @@
 {"Log file", "ملف السجل"},
 {"Log folder", "مجلد السجلات"},
 {"Save full performance diagnostics", "حفظ تشخيص الأداء الكامل"},
+{"Choose a folder to start saving performance diagnostics.", "اختر مجلداً لبدء حفظ تشخيص الأداء."},
 {"A separate per-second CSV with frame drops, CPU and GPU timings, GPU waits, shader and pipeline build waits, texture and file I/O work, evictions, memory availability and Android thermal state. It records measured evidence and marks uncertain causes as correlations, not proven facts. Writes botwrecomp-performance.csv in the same chosen folder; independent of Save a log file.", "ملف CSV مستقل يسجل كل إطار ووقت حدوثه، ومعدل الإطارات، وانتظار CPU وGPU، وانتظار بناء Shaders وPipelines، وعمليات Textures وقراءة الملفات، والإخلاء، والذاكرة المتاحة، وحالة حرارة Android. يفصل بين القياسات الفعلية والأسباب المحتملة التي تحتاج إلى تأكيد. يُحفظ باسم botwrecomp-performance.csv في المجلد نفسه، ولا يعتمد على خيار حفظ ملف السجل."},
 {"Installed", "مثبت"},
 {"Not installed", "غير مثبت"},
