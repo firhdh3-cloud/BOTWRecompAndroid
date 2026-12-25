@@ -170,8 +170,8 @@ class AnalyzerTests(unittest.TestCase):
 
     def test_summarizes_constant_buffer_copy_traffic(self):
         log = (
-            "[cbuf] fixed 100 x 4.0 KB, dynamic 20 x 2.0 KB; copied 50.0 MB; in place, patched 400\\n"
-            "[cbuf] fixed 80 x 4.0 KB, dynamic 10 x 2.0 KB; copied 30.0 MB; in place, patched 300\\n"
+            "[cbuf] fixed 100 x 4.0 KB, dynamic 20 x 2.0 KB; copied 50.0 MB; in place, patched 400\n"
+            "[cbuf] fixed 80 x 4.0 KB, dynamic 10 x 2.0 KB; copied 30.0 MB; in place, patched 300\n"
         )
         result = ANALYZER.analyze(log)
         self.assertIn("Constant-buffer copy windows: 2", result)
