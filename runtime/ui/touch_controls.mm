@@ -331,7 +331,7 @@ static void stick_update(int s) {  // (t_lock held)
 // first 15% (the game's dead zone: slow drags would turn nothing).
 static float drag_dx, drag_dy, drag_vx, drag_vy;
 static uint64_t drag_last_ns;
-static std::atomic<bool> mouse_camera_drag{false};  // (physical mouse: right-button drag drives the virtual right stick)
+static std::atomic<bool> mouse_camera_drag{false};  // (physical mouse motion alone drives the virtual right stick)
 static SDL_MouseID mouse_camera_id;
 static Uint32 mouse_camera_window_id;
 // A physical mouse takes over the pointer UI: hide touch buttons on movement, restore them on the next real touch.
@@ -740,46 +740,32 @@ extern "C" bool touch_controls_event(const SDL_Event *e) {
     // Physical mouse movement hands the pointer UI over to the mouse and hides touch buttons.
     if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which != SDL_TOUCH_MOUSEID)
         hide_mouse_controls.store(true, std::memory_order_relaxed);
-    // A physical mouse has no finger events. Use the conventional right-button drag for the camera,
-    // with relative motion so the pointer can keep turning past the window edges.
-    if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) {
-        if (!menu_input_captured() && !editing) {
-            mouse_camera_drag.store(true, std::memory_order_relaxed);
-            mouse_camera_id = e->button.which;
-            mouse_camera_window_id = e->button.windowID;
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(e->button.windowID), true);
-            return true;
-        }
-    }
-    if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT &&
-        mouse_camera_drag.load(std::memory_order_relaxed) && e->button.which == mouse_camera_id) {
-        mouse_camera_drag.store(false, std::memory_order_relaxed);
-        SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
-        mouse_camera_id = 0;
-        mouse_camera_window_id = 0;
-        pthread_mutex_lock(&t_lock);
-        drag_dx = drag_dy = drag_vx = drag_vy = 0;
-        g_touch_rx = g_touch_ry = 0;
-        pthread_mutex_unlock(&t_lock);
-        return true;
-    }
-    if (e->type == SDL_EVENT_MOUSE_MOTION && mouse_camera_drag.load(std::memory_order_relaxed) &&
-        e->motion.which == mouse_camera_id) {
+    // A physical mouse controls the camera from motion alone: no mouse button is required.
+    // Capture relative mode only during gameplay, so menus keep their normal pointer behavior.
+    if (e->type == SDL_EVENT_MOUSE_MOTION && e->motion.which != SDL_TOUCH_MOUSEID) {
         if (menu_input_captured() || editing) {
-            mouse_camera_drag.store(false, std::memory_order_relaxed);
-            SDL_SetWindowRelativeMouseMode(SDL_GetWindowFromID(mouse_camera_window_id), false);
-            mouse_camera_id = 0;
-            mouse_camera_window_id = 0;
-            pthread_mutex_lock(&t_lock);
-            drag_dx = drag_dy = drag_vx = drag_vy = 0;
-            g_touch_rx = g_touch_ry = 0;
-            pthread_mutex_unlock(&t_lock);
+            if (mouse_camera_drag.exchange(false, std::memory_order_relaxed)) {
+                if (SDL_Window *window = SDL_GetWindowFromID(mouse_camera_window_id))
+                    SDL_SetWindowRelativeMouseMode(window, false);
+                mouse_camera_id = 0;
+                mouse_camera_window_id = 0;
+                pthread_mutex_lock(&t_lock);
+                drag_dx = drag_dy = drag_vx = drag_vy = 0;
+                g_touch_rx = g_touch_ry = 0;
+                pthread_mutex_unlock(&t_lock);
+            }
             return false;
         }
-        if (e->motion.xrel != 0.0f || e->motion.yrel != 0.0f) {
+        if (!mouse_camera_drag.load(std::memory_order_relaxed)) {
+            mouse_camera_id = e->motion.which;
+            mouse_camera_window_id = e->motion.windowID;
+            SDL_Window *window = SDL_GetWindowFromID(mouse_camera_window_id);
+            if (window) SDL_SetWindowRelativeMouseMode(window, true);
+            mouse_camera_drag.store(true, std::memory_order_relaxed);
+        }
+        if (e->motion.which == mouse_camera_id &&
+            (e->motion.xrel != 0.0f || e->motion.yrel != 0.0f)) {
             pthread_mutex_lock(&t_lock);
-            // Feed physical mouse travel into the virtual right-stick drag. The previous path only
-            // queued direct-camera degrees, which the game ignores when Direct camera is disabled.
             drag_dx += e->motion.xrel;
             drag_dy += e->motion.yrel;
             pthread_mutex_unlock(&t_lock);
