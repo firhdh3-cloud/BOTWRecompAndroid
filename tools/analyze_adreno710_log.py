@@ -37,6 +37,7 @@ CMD_OP_RE = re.compile(
     rf"\[cmdhist\]\s+(\S+)\s+(\d+) a frame,\s+{FLOAT} KB a frame "
     rf"\(data {FLOAT} KB\), largest (\d+) bytes"
 )
+GPUPROF_RE = re.compile(r"\[gpuprof\]\s+([0-9]+(?:\.[0-9]+)?) ms\s+([0-9]+(?:\.[0-9]+)?)%\s+(.*?)(?:, (\d+) draws)?$")
 
 RENDER_STATS_RE = re.compile(
     rf"(\d+) draws, (\d+) skipped, (\d+) passes, (\d+) dispatches "
