@@ -150,7 +150,7 @@ jobs:
 
   android-apk:
     # Keep expensive Android builds opt-in; every push still runs the lightweight regression suite.
-    if: github.event_name == 'workflow_dispatch' && inputs.build_apk == true
+    if: github.ref == 'refs/heads/performance/adreno-710' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.build_apk == true))
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
