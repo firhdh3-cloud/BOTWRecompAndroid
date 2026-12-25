@@ -154,6 +154,32 @@ static std::string arabic_shape_bidi(const char *text) {
 }
 #endif
 
+#ifdef __ANDROID__
+// The reordering moves "%s" / "%d" about. A left-to-right mark on each side keeps each one whole ("Auto (%s)" showed as
+// "(s)"; the marks are taken out after), and two or more are numbered ("%1$s"), so each still gets its own argument.
+static void isolate_formats(std::string &v) {
+    auto spec_end = [&v](size_t at) {  // the conversion letter of the specifier at `at`, npos: not one
+        size_t e = v.find_first_not_of("-+0123456789.l", at + 1);
+        return e != std::string::npos && strchr("sdiufxc%", v[e]) && v[e] ? e : std::string::npos;
+    };
+    int count = 0, n = 0;
+    for (size_t at = 0; (at = v.find('%', at)) != std::string::npos;) {
+        size_t e = spec_end(at);
+        if (e != std::string::npos && v[e] != '%') count++;
+        at = e == std::string::npos ? at + 1 : e + 1;
+    }
+    for (size_t at = 0; (at = v.find('%', at)) != std::string::npos;) {
+        size_t e = spec_end(at);
+        if (e == std::string::npos) { at++; continue; }
+        std::string f = v.substr(at, e - at + 1);
+        if (count > 1 && v[e] != '%') f.insert(1, std::to_string(++n) + "$");
+        f = "\xe2\x80\x8e" + f + "\xe2\x80\x8e";
+        v.replace(at, e - at + 1, f);
+        at += f.size();
+    }
+}
+#endif
+
 const char *tr(const char *en) {
 #ifdef __ANDROID__
     const Table *t = en && *en ? menu_table() : NULL;
@@ -171,7 +197,10 @@ const char *tr(const char *en) {
             // Neither Baloo 2 nor the Arabic system font has U+2190: it showed as '?'.
             if (!strcmp(t->code, "ar"))
                 for (size_t at; (at = value.find("\xe2\x86\x90")) != std::string::npos;) value.replace(at, 3, "-");
+            if (!strcmp(t->code, "ar")) isolate_formats(value);
             if (!strcmp(t->code, "ar")) value = arabic_shape_bidi(value.c_str());
+            if (!strcmp(t->code, "ar"))
+                for (size_t at; (at = value.find("\xe2\x80\x8e")) != std::string::npos;) value.erase(at, 3);
             it = map.emplace(cache_key, std::move(value)).first;
             break;
         }

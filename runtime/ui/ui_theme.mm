@@ -209,6 +209,13 @@ static void line_draw(ImDrawList *dl, ImFont *ft, float sz, ImVec2 p, ImU32 c, c
     }
 }
 
+// Shaped Arabic (presentation forms U+FB50..U+FEFF: UTF-8 EF AD..BB), already in visual order (ui/i18n.mm)
+static bool shaped_arabic(const char *s, const char *e) {
+    for (; s + 1 < e; s++)
+        if ((unsigned char)s[0] == 0xEF && (unsigned char)s[1] >= 0xAD && (unsigned char)s[1] <= 0xBB) return true;
+    return false;
+}
+
 // Lays the text out (paragraphs at '\n', words wrapped at `wrap`), calling fn(line start, end, x offset 0, y) per line
 template <class F>
 static ImVec2 layout(Font f, const char *s, const char *end, float wrap, float lh, float tracking, F fn) {
@@ -224,6 +231,30 @@ static ImVec2 layout(Font f, const char *s, const char *end, float wrap, float l
     while (true) {
         const char *pe = (const char *)memchr(p, '\n', (size_t)(end - p));
         if (!pe) pe = end;
+        // Arabic: no tracking (it pulls the joined letters apart), and the first words to read are at the string's end,
+        // so wrapped lines are taken from the end - wrapping from the start put the sentence's end on top
+        bool rtl = shaped_arabic(p, pe);
+        tr = rtl ? 0 : tracking * k;
+        const char *re = pe;
+        if (rtl && wrap > 0) {
+            do {
+                const char *b = p;
+                while (ft->CalcTextSizeA(sz, FLT_MAX, 0, b, re).x > wrap) {
+                    const char *sp = (const char *)memchr(b, ' ', (size_t)(re - b));
+                    if (!sp || sp + 1 >= re) break;  // (one word wider than the line: as it is)
+                    b = sp + 1;
+                }
+                float lw = ft->CalcTextSizeA(sz, FLT_MAX, 0, b, re).x;
+                fn(b, re, y + lead);
+                if (lw > w) w = lw;
+                y += adv;
+                re = b;
+                while (re > p && re[-1] == ' ') re--;
+            } while (re > p);
+            if (pe >= end) break;
+            p = pe + 1;
+            continue;
+        }
         const char *l = p;
         do {
             const char *le = pe;
@@ -256,7 +287,7 @@ float text(ImDrawList *dl, Font f, ImVec2 p, ImU32 c, const char *s, float wrap,
     ImFont *ft = font(f);
     float sz = size(f), tr = tracking * k;
     return layout(f, s, end, wrap, lh, tracking, [&](const char *l, const char *e, float y) {
-               line_draw(dl, ft, sz, ImVec2(roundf(p.x), roundf(p.y + y)), c, l, e, tr);
+               line_draw(dl, ft, sz, ImVec2(roundf(p.x), roundf(p.y + y)), c, l, e, shaped_arabic(l, e) ? 0 : tr);
            }).y;
 }
 
