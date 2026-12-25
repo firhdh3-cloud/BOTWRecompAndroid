@@ -263,7 +263,7 @@ def analyze(text: str) -> str:
     else:
         out.append("Texture memory pressure: no transition records.")
 
-    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure):
+    if not (pace or texture or power or gpu or hitches or cmdhist or render_stats or writebacks or pressure or gpuprof):
         out.append("No recognized diagnostic records found. Enable the runtime diagnostic flags and capture a fresh gameplay log.")
     out.append("This is a measurement summary, not proof of a fix or a guaranteed FPS prediction.")
     return "\n".join(out)
