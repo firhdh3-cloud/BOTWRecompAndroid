@@ -21,10 +21,10 @@ POWER_RE = re.compile(
     rf"mhz (\S+) thermal (-?\d+) headroom {FLOAT} frame (\d+) ab (-?\d+)"
 )
 GPU_RE = re.compile(
-GPU_MODE_RE = re.compile(r"\[gpufloor\] mode (off|on|auto), floor (on|off) \(frame (\d+)\)")
     r"\[gpufloor\] clock (-?\d+) MHz, floor ([01]) \(mode (\w+)\), "
     r"(\d+) frames missed in all, (\d+) beats"
 )
+GPU_MODE_RE = re.compile(r"\[gpufloor\] mode (off|on|auto), floor (on|off) \(frame (\d+)\)")
 HITCH_RE = re.compile(
     rf"\[hitch\] frame (\d+): {FLOAT} ms = backend exec {FLOAT} "
     rf"\(of which GPU waits {FLOAT}\) \+ present {FLOAT} \+ other {FLOAT}; "
