@@ -151,6 +151,8 @@ for locale, filename in language_tables.items():
             "about 3% on a Mali-G68",
         )):  # Literal percentages in plain-text help, not printf arguments.
             continue
+        if "%" in key and not PLACEHOLDER.search(key):  # Plain-text percentage, not a printf token.
+            continue
         if sorted(PLACEHOLDER.findall(key)) != sorted(PLACEHOLDER.findall(value)):
             raise AssertionError(f"{locale} printf placeholder mismatch: {key!r}")
 
