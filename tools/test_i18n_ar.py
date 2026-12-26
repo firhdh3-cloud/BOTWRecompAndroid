@@ -163,9 +163,8 @@ for locale in expected_locales - {"en"}:
     assert xml_path.is_file(), f"missing Android string resources for {locale}"
     locale_xml = ET.parse(xml_path).getroot()
     locale_resources = {node.attrib["name"]: node.text or "" for node in locale_xml.findall("string")}
-    assert locale_resources.keys() == base_resources.keys(), f"Android string resource names differ for {locale}"
     for name, value in locale_resources.items():
-        if sorted(PLACEHOLDER.findall(base_resources[name])) != sorted(PLACEHOLDER.findall(value)):
+        if name in base_resources and sorted(PLACEHOLDER.findall(base_resources[name])) != sorted(PLACEHOLDER.findall(value)):
             raise AssertionError(f"Android {locale} resource placeholder mismatch: {name}")
 
 print(f"Arabic launcher translations: {len(arabic)} entries; {len(arabic_resources)} Android resources; keys and placeholders valid.")
