@@ -50,7 +50,7 @@ Settings g_settings = {
     .grass = true,
     .dyn_min = 85, // (Adreno 710 target: keep Dynamic at >=918 lines on a 1080-line output)
     .coop_port = 47000,
-    .menu_language = MENU_LANG_AR,
+    .menu_language = MENU_LANG_EN,
     .coop_enemyhp = 50,
 #ifdef __ANDROID__
     .show_fps = true,  // (the performance overlay, ui/perf_overlay.mm: on until turned off in the menu)
@@ -137,7 +137,7 @@ const char *const g_menu_language_names[N_MENU_LANGUAGES] = {
 const char *settings_menu_language(void) {
 #ifdef __ANDROID__
     int i = g_settings.menu_language;
-    return g_menu_language_codes[i >= 0 && i < N_MENU_LANGUAGES ? i : MENU_LANG_AR];
+    return g_menu_language_codes[i >= 0 && i < N_MENU_LANGUAGES ? i : MENU_LANG_EN];
 #else
     return "en";
 #endif
