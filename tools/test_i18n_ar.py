@@ -97,7 +97,8 @@ for hardware_name in ("Adreno", "Snapdragon", "Qualcomm", "Turnip", "Mesa", "Mal
     assert hardware_name in launcher, f"Missing Arabic hardware-name mapping: {hardware_name}"
 locale_root = ET.parse(root / "android/botwrecompandroid/app/src/main/res/xml/locales_config.xml").getroot()
 locales = {node.attrib.get("{http://schemas.android.com/apk/res/android}name") for node in locale_root.findall("locale")}
-assert locales == {"ar"}, "Arabic must be the only Android per-app language"
+expected_locales = {"en", "ar", "pt", "es", "fr", "de", "it", "nl", "ru", "ja", "ko", "zh-Hans", "zh-Hant"}
+assert locales == expected_locales, "Android per-app languages must match all supported launcher languages"
 
 base_xml = ET.parse(root / "android/botwrecompandroid/app/src/main/res/values/strings.xml").getroot()
 arabic_xml = ET.parse(root / "android/botwrecompandroid/app/src/main/res/values-ar/strings.xml").getroot()
@@ -110,8 +111,11 @@ for name, value in arabic_resources.items():
 
 settings_source = (root / "runtime/settings.c").read_text(encoding="utf-8")
 ui_source = (root / "runtime/ui/i18n.mm").read_text(encoding="utf-8")
+assert ".menu_language = MENU_LANG_EN" in settings_source, "English must be the fresh-install launcher language"
+assert ': MENU_LANG_EN]' in settings_source, "Invalid launcher language must safely fall back to English"
 assert "g_settings.menu_language" in settings_source, "Android launcher menu language is not selectable"
 assert "g_menu_language_codes[N_MENU_LANGUAGES]" in settings_source, "Supported app menu languages are missing"
+assert 'selected = MENU_LANG_EN;' in launcher_settings, "Invalid launcher selection must fall back to English"
 assert "menu_language = %s" in settings_source, "App menu language is not persisted"
 assert 'return "en";' in settings_source, "Non-Android launcher language must remain English"
 assert "const char *settings_language(void)" in settings_source, "game text language selection must remain separate from launcher locale"
