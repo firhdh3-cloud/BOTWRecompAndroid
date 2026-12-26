@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PAIR = re.compile(r'\{"((?:\\.|[^"\\])*)",\s*"((?:\\.|[^"\\])*)"\},', re.S)
-PLACEHOLDER = re.compile(r'%(?:\\d+\\$)?[-+#0 \'\\d]*(?:\\.\\d+)?[hljztL]*[diuoxXfFeEgGaAcspn]|%%')
+PLACEHOLDER = re.compile(r'%(?:\d+\$)?[-+#0 \'\d]*(?:\.\d+)?[hljztL]*[diuoxXfFeEgGaAcspn]|%%')
 
 def pairs(path):
     raw = path.read_text(encoding="utf-8")
