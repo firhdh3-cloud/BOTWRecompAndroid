@@ -2004,7 +2004,7 @@ static void prelaunch_tab(float sc) {
     {
         static bool language_restart = false;
         int selected = g_settings.menu_language;
-        if (selected < 0 || selected >= N_MENU_LANGUAGES) selected = MENU_LANG_AR;
+        if (selected < 0 || selected >= N_MENU_LANGUAGES) selected = MENU_LANG_EN;
         if (opt_choice("Menu language", &selected, g_menu_language_names, N_MENU_LANGUAGES, 0,
                        "Choose the language used by the launcher and its menus. The game text language is a separate setting. Restart the app to rebuild the selected language's fonts.")) {
             g_settings.menu_language = selected;
