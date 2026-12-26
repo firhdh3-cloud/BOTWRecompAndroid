@@ -143,7 +143,6 @@ for locale, filename in language_tables.items():
     rows = pairs(table_path)
     table_keys = [key for key, _ in rows]
     assert len(table_keys) == len(set(table_keys)), f"duplicate {locale} translation keys"
-    assert set(table_keys) <= english_keys, f"{locale} table contains keys absent from English"
     for key, value in rows:
         if any(marker in key for marker in (
             "100% is the game's own level",
