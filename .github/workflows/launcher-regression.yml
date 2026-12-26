@@ -85,6 +85,8 @@ jobs:
         run: python tools/test_mod_zip_import.py
       - name: Validate mouse camera input without button press
         run: python tools/test_mouse_camera_input.py
+      - name: Compile and run Lossless Scaling frame pacing tests with ASan and UBSan
+        run: bash tools/test_lsfg_pacer.sh
       - name: Validate Adreno 710 performance defaults and GPU-bound clock policy
         run: python tools/test_adreno710_defaults.py
       - name: Validate 900p internal resolution floor
