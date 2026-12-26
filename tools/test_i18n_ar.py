@@ -115,11 +115,11 @@ assert ".menu_language = MENU_LANG_EN" in settings_source, "English must be the 
 assert ': MENU_LANG_EN]' in settings_source, "Invalid launcher language must safely fall back to English"
 assert "g_settings.menu_language" in settings_source, "Android launcher menu language is not selectable"
 assert "g_menu_language_codes[N_MENU_LANGUAGES]" in settings_source, "Supported app menu languages are missing"
-assert 'selected = MENU_LANG_EN;' in launcher_settings, "Invalid launcher selection must fall back to English"
 assert "menu_language = %s" in settings_source, "App menu language is not persisted"
 assert 'return "en";' in settings_source, "Non-Android launcher language must remain English"
 assert "const char *settings_language(void)" in settings_source, "game text language selection must remain separate from launcher locale"
 launcher_settings = (root / "runtime/ui/launcher.mm").read_text(encoding="utf-8")
+assert 'selected = MENU_LANG_EN;' in launcher_settings, "Invalid launcher selection must fall back to English"
 assert 'opt_choice("Menu language", &selected, g_menu_language_names, N_MENU_LANGUAGES' in launcher_settings, "Launcher language selector is missing"
 assert 'android_call("restartApp")' in launcher_settings, "Language selector does not offer a font-atlas restart"
 assert 'android/icu/text/ArabicShaping' in ui_source and 'android/icu/text/Bidi' in ui_source, "Arabic shaping/bidi integration is missing"
