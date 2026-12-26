@@ -116,14 +116,49 @@ static void renumber(uint32_t *w, size_t nw) {
     for (int i = 0; i < n; i++) w[s[i].lit] = (uint32_t)i;
 }
 
+#define LSFG_MAX_DLL_SIZE (128u * 1024u * 1024u)
+
 static int read_file(const char *path, uint8_t **out, size_t *n) {
+    if (!out || !n) return LSFG_UNREADABLE;
+    *out = NULL;
+    *n = 0;
+    if (!path || !*path) return LSFG_NOT_INSTALLED;
+
     FILE *f = fopen(path, "rb");
     if (!f) return errno == EACCES || errno == EPERM ? LSFG_NO_PERMISSION : LSFG_NOT_INSTALLED;
-    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
-    if (sz <= 0) { fclose(f); return LSFG_UNREADABLE; }
-    uint8_t *b = malloc((size_t)sz);
-    if (!b || fread(b, 1, (size_t)sz, f) != (size_t)sz) { free(b); fclose(f); return LSFG_UNREADABLE; }
-    fclose(f); *out = b; *n = (size_t)sz; return LSFG_OK;
+
+    // Do not trust seek/tell on imported files: providers and damaged storage can fail either call.
+    if (fseek(f, 0, SEEK_END) != 0) {
+        fclose(f);
+        return LSFG_UNREADABLE;
+    }
+    long end = ftell(f);
+    if (end <= 0 || (unsigned long)end > LSFG_MAX_DLL_SIZE) {
+        fclose(f);
+        return LSFG_UNREADABLE;
+    }
+    if (fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return LSFG_UNREADABLE;
+    }
+
+    size_t sz = (size_t)end;
+    uint8_t *b = malloc(sz);
+    if (!b) {
+        fclose(f);
+        return LSFG_UNREADABLE;
+    }
+    size_t got = fread(b, 1, sz, f);
+    int read_error = ferror(f);
+    int close_error = fclose(f) != 0;
+    if (got != sz || read_error || close_error) {
+        free(b);
+        return LSFG_UNREADABLE;
+    }
+
+    *out = b;
+    *n = sz;
+    return LSFG_OK;
 }
 
 static int parse(const img_t *im, res_t *res, int *nres) {
