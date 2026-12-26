@@ -1283,8 +1283,7 @@
  "Copiar código de convite"},
 {"Copies the code with your addresses, port and password. Friends paste it in Join a room. It contains your IP address: send it only to friends.",
  "Copia o código com seus endereços, a porta e a senha. Os amigos colam em Entrar em uma sala. Ele contém o seu endereço IP: envie só para amigos."},
-{"Copy",
- "Copiar"},
+
 {"Invite code copied.",
  "Código de convite copiado."},
 {"Paste reply code",
@@ -1341,8 +1340,7 @@
  "Este código de convite não é válido. Peça ao anfitrião para copiá-lo de novo."},
 {"Could not read this address. Use IP, IP:port, [IPv6]:port, an invite code or a botwcoop:// link.",
  "Não foi possível ler este endereço. Use IP, IP:porta, [IPv6]:porta, um código de convite ou um link botwcoop://."},
-{"Address copied.",
- "Endereço copiado."},
+
 // The host's world (ui/coop_menu.mm, coop_draw.mm: co-op sessions)
 {"the host",
  "seu amigo"},
@@ -1486,8 +1484,7 @@
  "Remover jogador"},
 {"Disconnect this player from the room.",
  "Desconecte este jogador da sala."},
-{"Remove",
- "Remover"},
+
 {"Remove %s from the room and disconnect their voice?",
  "Remover %s da sala e desconectar a voz desse jogador?"},
 {"Remove player?",
