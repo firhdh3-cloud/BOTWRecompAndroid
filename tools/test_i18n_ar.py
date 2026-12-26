@@ -128,4 +128,36 @@ assert "stbtt_FindGlyphIndex(&info, 0xFE8D) != 0" in ui_source, "Arabic font fal
 assert "if (!strcmp(t->code, \"ar\")) value = arabic_shape_bidi(value.c_str())" in ui_source, "Arabic text is not shaped on demand"
 assert "Also shape dynamic Arabic messages" in ui_source, "Dynamic Arabic messages outside translation tables are not shaped"
 
+# Every selectable launcher language must have a table; partial tables may fall back to English,
+# but duplicate/unknown keys or changed printf placeholders make switching unsafe.
+language_tables = {
+    "ar": "i18n_ar.inc", "pt": "i18n_pt.inc", "es": "i18n_es.inc", "fr": "i18n_fr.inc",
+    "de": "i18n_de.inc", "it": "i18n_it.inc", "nl": "i18n_nl.inc", "ru": "i18n_ru.inc",
+    "ja": "i18n_ja.inc", "ko": "i18n_ko.inc", "zh-Hans": "i18n_zh_hans.inc",
+    "zh-Hant": "i18n_zh_hant.inc",
+}
+assert set(language_tables) == expected_locales - {"en"}, "Selectable launcher locales and translation tables differ"
+for locale, filename in language_tables.items():
+    table_path = root / "runtime/ui" / filename
+    validate_initializer(table_path)
+    rows = pairs(table_path)
+    table_keys = [key for key, _ in rows]
+    assert len(table_keys) == len(set(table_keys)), f"duplicate {locale} translation keys"
+    assert set(table_keys) <= english_keys, f"{locale} table contains keys absent from English"
+    for key, value in rows:
+        if sorted(PLACEHOLDER.findall(key)) != sorted(PLACEHOLDER.findall(value)):
+            raise AssertionError(f"{locale} printf placeholder mismatch: {key!r}")
+
+# Android must package a resource directory for every locale advertised to system settings.
+for locale in expected_locales - {"en"}:
+    resource_dir = "values-" + ("zh-rCN" if locale == "zh-Hans" else "zh-rTW" if locale == "zh-Hant" else locale)
+    xml_path = root / "android/botwrecompandroid/app/src/main/res" / resource_dir / "strings.xml"
+    assert xml_path.is_file(), f"missing Android string resources for {locale}"
+    locale_xml = ET.parse(xml_path).getroot()
+    locale_resources = {node.attrib["name"]: node.text or "" for node in locale_xml.findall("string")}
+    assert locale_resources.keys() == base_resources.keys(), f"Android string resource names differ for {locale}"
+    for name, value in locale_resources.items():
+        if sorted(PLACEHOLDER.findall(base_resources[name])) != sorted(PLACEHOLDER.findall(value)):
+            raise AssertionError(f"Android {locale} resource placeholder mismatch: {name}")
+
 print(f"Arabic launcher translations: {len(arabic)} entries; {len(arabic_resources)} Android resources; keys and placeholders valid.")
